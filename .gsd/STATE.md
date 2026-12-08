@@ -25,7 +25,6 @@ The full history, task by task, is in `.gsd/LOG.md` (not imported automatically)
 - **R1 notes:** `GET /api/facts/verbs` was added to the three routes of the spec so screens can draw buttons from a customised `controls/verbs.json`; schema is now 12 (11 resolutions, 12 the token flag); an agent with the resolve flag and the personal scope can delete facts in the person's own brain (the form says so).
 - **Owner-run checks not yet done:** the real-model comparisons (`npm run eval -- --capability status|focus`, `npm run brain-eval` with and without `--no-replace`, and with `maxFacts` 1 against 8); the Tailscale hand run on the Pi (the doctor's JSON field names are from memory); a real agent connecting to `/mcp`; the join-link pages in a browser (G3's hand check was not done); `npm run usage` after real use.
 - `usage-prices.json` prices only `demo` and Haiku 4.5; Sonnet and Opus calls are reported as unpriced until prices are added.
-- Constitution wording (`system_prompt.md` line 45, "M5 onward") is out of date and says the decision log lives in STATE.md; the owner decides whether to change it. Until then, dated decision entries go to `.gsd/LOG.md`.
 - Confirm `upsertNode` `replace` semantics (omitted `data` clears) before 1.0.0.
 - Privacy: see the release gates above; pseudonymisation is in the Backlog.
 - Working tree: `--keep/` (see below) is an ignored stray folder holding a test backup snapshot; deleting it waits for the owner's say.
