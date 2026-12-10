@@ -79,6 +79,13 @@ describe('sending an update', () => {
     await s.send('Dad moved to ward C');
     expect(s.getState().messages.at(-1).lines).toEqual(['Dad: ward: ward C', 'only a summary', 'only a title', 'Replaced: Dad: ward: ward B', 'Replaced: old']);
   });
+  it('a conflict keeps the brain\'s value: the thread says what was kept, what was not used, and how to use it (R-027 D15)', async () => {
+    const conflicts = [{ conflict: 1, kind: 'restates', current: { title: 'Start', summary: 'HydraRide starts at 9:00.' }, proposed: { title: 'Start', summary: 'Start is 8am.' } }];
+    const { s, calls } = await make({ propose: () => okv({ id: 'p1', summary: SUMMARY({ facts: [] }), conflicts }) });
+    await s.send('Start is 8am');
+    expect(calls.find((c) => c[0] === 'approve')).toEqual(['approve', 'p1']);
+    expect(s.getState().messages.at(-1).lines).toEqual(['Kept: HydraRide starts at 9:00', 'Not used: Start is 8am (an earlier value). To use it, send the update again starting with !']);
+  });
   it('a blank update is refused beside the field and sends nothing; an update over 8,000 characters too', async () => {
     const { s, calls } = await make();
     expect(await s.send('   ')).toMatchObject({ ok: false, kind: 'invalid' });

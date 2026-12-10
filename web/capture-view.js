@@ -122,3 +122,19 @@ export function outcomeText(outcome) {
 export function withWait(message, seconds) {
   return Number.isSafeInteger(seconds) && seconds > 0 ? `${message} Try again in ${seconds} ${seconds === 1 ? 'second' : 'seconds'}.` : message;
 }
+
+/**
+ * One conflict in plain words (R-027 D14): "The brain holds: Start 9am (confirmed). This note says: Start is 8am (an earlier
+ * value)." Approving keeps the brain's value unless the person chooses the note's.
+ */
+export function conflictText(c) {
+  const said = (f) => (f.summary !== '' ? f.summary : f.title).replace(/[.]+$/u, '');
+  return `The brain holds: ${said(c.current)}${c.kind === 'confirmed' ? ' (confirmed)' : ''}. This note says: ${said(c.proposed)}${c.kind === 'restates' ? ' (an earlier value)' : ''}.`;
+}
+
+/** The words on a conflict's choice button, saying which value approving will write for it. */
+export const conflictChoiceText = (useNew) => (useNew ? 'Will use the note\'s value (choose to keep the brain\'s)' : 'Will keep the brain\'s value (choose to use the note\'s)');
+
+/** The sentence above the conflicts. */
+export const CONFLICTS_HINT = 'This note disagrees with what the brain already holds. Approving keeps the brain\'s value unless you choose the note\'s for a conflict.';
+

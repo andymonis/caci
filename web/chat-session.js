@@ -152,7 +152,13 @@ export function createChatSession({ notes, ledger, facts, onSignedOut, timeZone 
     }
     const facts = proposal.summary.facts.map((f) => (f.summary === '' ? f.title : f.title === '' ? f.summary : `${f.title}: ${f.summary}`));
     const replaced = proposal.summary.removed.map((r) => `Replaced: ${r.summary === '' ? r.title : r.title === '' ? r.summary : `${r.title}: ${r.summary}`}`);
-    say('cacci', 'recorded', label, { lines: [...facts, ...replaced] });
+    // R-027 D15: the chat has no preview, so a conflict keeps the brain's value; the thread says so and how to use the note's
+    const said = (f) => (f.summary !== '' ? f.summary : f.title).replace(/[.]+$/u, '');
+    const kept = (Array.isArray(proposal.conflicts) ? proposal.conflicts : []).flatMap((c) => [
+      `Kept: ${said(c.current)}${c.kind === 'confirmed' ? ' (confirmed)' : ''}`,
+      `Not used: ${said(c.proposed)}${c.kind === 'restates' ? ' (an earlier value)' : ''}. To use it, send the update again starting with !`,
+    ]);
+    say('cacci', 'recorded', label, { lines: [...facts, ...replaced, ...kept] });
     return Object.freeze({ ok: true });
   }
 

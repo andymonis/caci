@@ -578,3 +578,53 @@ describe('a note of several facts (R-015)', () => {
     expect(rows(page, 'capture-lines')).toEqual([]);
   });
 });
+
+describe('conflicts (R-027 D14, D15)', () => {
+  const CONFLICTS = [
+    { conflict: 1, kind: 'restates', current: { title: 'Start', summary: 'HydraRide starts at 9:00.' }, proposed: { title: 'Start', summary: 'Start is 8am.' } },
+    { conflict: 2, kind: 'confirmed', current: { title: 'Date', summary: 'Sunday 6 June 2027.' }, proposed: { title: 'Date', summary: 'Sunday 13 June 2027.' } },
+  ];
+  it('lists each conflict in plain words, with a choice that keeps the brain\'s value by default', async () => {
+    const { page } = await start({ 'POST /api/capture/propose': proposed({ conflicts: CONFLICTS }) });
+    await propose(page);
+    expect(page.el('capture-conflicts').hidden).toBe(false);
+    expect(page.el('capture-conflicts-hint').textContent).toContain('Approving keeps the brain\'s value unless you choose the note\'s');
+    expect(rows(page, 'capture-conflicts').map(text)).toEqual([
+      '1. The brain holds: HydraRide starts at 9:00. This note says: Start is 8am (an earlier value).',
+      '2. The brain holds: Sunday 6 June 2027 (confirmed). This note says: Sunday 13 June 2027.',
+    ]);
+    const button = rows(page, 'capture-conflicts')[0].querySelector('[data-slot="choice"]');
+    expect(button.getAttribute('aria-pressed')).toBe('false');
+    expect(button.textContent).toBe('Will keep the brain\'s value (choose to use the note\'s)');
+  });
+
+  it('approving with no choice sends no choices; choosing the note\'s value for one sends just that one', async () => {
+    const approvals = [];
+    const ok = async () => ({ status: 200, body: { written: { id: P, applied: 3, summary: SUMMARY } } });
+    const table = { 'POST /api/capture/propose': proposed({ conflicts: CONFLICTS }), [`POST /api/capture/proposals/${P}/approve`]: ok };
+    const first = await start(table);
+    await propose(first.page);
+    first.page.el('capture-approve').fire('click');
+    await settle();
+    approvals.push(first.svc.calls.find((c) => c.key.endsWith('/approve')));
+    expect(approvals[0].body).toBeUndefined();
+
+    const second = await start(table);
+    await propose(second.page);
+    rows(second.page, 'capture-conflicts')[1].querySelector('[data-slot="choice"]').fire('click');
+    const pressed = rows(second.page, 'capture-conflicts')[1].querySelector('[data-slot="choice"]');
+    expect(pressed.getAttribute('aria-pressed')).toBe('true');
+    expect(pressed.textContent).toBe('Will use the note\'s value (choose to keep the brain\'s)');
+    second.page.el('capture-approve').fire('click');
+    await settle();
+    const sent = second.svc.calls.find((c) => c.key.endsWith('/approve'));
+    expect(sent.body).toEqual({ choices: [{ conflict: 2, use: 'new' }] });
+  });
+
+  it('a proposal with no conflicts shows none', async () => {
+    const { page } = await start({ 'POST /api/capture/propose': proposed() });
+    await propose(page);
+    expect(page.el('capture-conflicts').hidden).toBe(true);
+    expect(page.el('capture-conflicts-hint').hidden).toBe(true);
+  });
+});

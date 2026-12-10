@@ -4,7 +4,7 @@
 // person's note are only ever text.
 
 import { createCaptureSession } from './capture-session.js';
-import { countText, expiresText, modeNotice, noteLines, opText, outcomeText, previewNotice, problemLines, readOnlyLine, replaceLines, factLines, scopeLine, scopeNotice, withWait } from './capture-view.js';
+import { conflictChoiceText, conflictText, CONFLICTS_HINT, countText, expiresText, modeNotice, noteLines, opText, outcomeText, previewNotice, problemLines, readOnlyLine, replaceLines, factLines, scopeLine, scopeNotice, withWait } from './capture-view.js';
 import { createScopeSession, PERSONAL_LABEL } from './scope-session.js';
 
 export function mountCapturePage(document, { client, onWritten, onSignedOut }) {
@@ -49,6 +49,11 @@ export function mountCapturePage(document, { client, onWritten, onSignedOut }) {
   const again = $('capture-again');
   const opTemplate = $('capture-op-template');
   const lineTemplate = $('capture-line-template');
+  const conflictTemplate = $('capture-conflict-template');
+  const conflictsHint = $('capture-conflicts-hint');
+  const conflictsList = $('capture-conflicts');
+  // R-027 D15: which conflicts of the shown proposal the person chose the note's value for; the default keeps the brain's
+  const choice = { proposalId: null, useNew: new Set() };
 
   const rowOf = (template, value) => {
     const row = template.content.firstElementChild.cloneNode(true);
@@ -115,9 +120,35 @@ export function mountCapturePage(document, { client, onWritten, onSignedOut }) {
       expires.textContent = expiresText(proposal.expiresAt);
       approve.disabled = state.busy;
       reject.disabled = state.busy;
+      if (choice.proposalId !== proposal.id) {
+        choice.proposalId = proposal.id;
+        choice.useNew = new Set();
+      }
+      const conflicts = Array.isArray(proposal.conflicts) ? proposal.conflicts : [];
+      conflictsHint.hidden = conflicts.length === 0;
+      conflictsHint.textContent = conflicts.length === 0 ? '' : CONFLICTS_HINT;
+      conflictsList.hidden = conflicts.length === 0;
+      conflictsList.replaceChildren(...conflicts.map((c) => {
+        const row = conflictTemplate.content.firstElementChild.cloneNode(true);
+        row.querySelector('[data-slot="text"]').textContent = `${c.conflict}. ${conflictText(c)}`;
+        const button = row.querySelector('[data-slot="choice"]');
+        const useNew = choice.useNew.has(c.conflict);
+        button.textContent = conflictChoiceText(useNew);
+        button.setAttribute('aria-pressed', useNew ? 'true' : 'false');
+        button.disabled = state.busy;
+        button.addEventListener('click', () => {
+          if (choice.useNew.has(c.conflict)) choice.useNew.delete(c.conflict);
+          else choice.useNew.add(c.conflict);
+          render(session.getState());
+        });
+        return row;
+      }));
     } else {
       ops.replaceChildren();
       lines.replaceChildren();
+      conflictsList.replaceChildren();
+      conflictsList.hidden = true;
+      conflictsHint.hidden = true;
     }
 
     outcomeSection.hidden = !(state.phase === 'done' && state.outcome !== null);
@@ -155,7 +186,7 @@ export function mountCapturePage(document, { client, onWritten, onSignedOut }) {
 
   approve.addEventListener('click', async () => {
     setError(actionError, '');
-    const r = await session.approve();
+    const r = await session.approve([...choice.useNew].sort((a, b) => a - b).map((n) => ({ conflict: n, use: 'new' })));
     if (r.ok) {
       note.value = '';
       outcomeHeading.focus();

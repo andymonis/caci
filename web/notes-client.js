@@ -126,7 +126,21 @@ function proposalOf(json) {
     if (op === undefined) return undefined;
     operations.push(op);
   }
-  return Object.freeze({ id: p.id, createdAt: p.createdAt, expiresAt: p.expiresAt, mode: p.mode, text: p.text, summary, operations: Object.freeze(operations), ...(p.rationale === undefined || p.rationale === '' ? {} : { rationale: p.rationale }), ...(scope === undefined ? {} : { scope }) });
+  const conflicts = p.conflicts === undefined ? undefined : conflictsOf(p.conflicts);
+  if (p.conflicts !== undefined && conflicts === undefined) return undefined;
+  return Object.freeze({ id: p.id, createdAt: p.createdAt, expiresAt: p.expiresAt, mode: p.mode, text: p.text, summary, operations: Object.freeze(operations), ...(p.rationale === undefined || p.rationale === '' ? {} : { rationale: p.rationale }), ...(scope === undefined ? {} : { scope }), ...(conflicts === undefined ? {} : { conflicts }) });
+}
+
+/** A proposal's conflicts (R-027 D14): numbered from 1, each what the brain holds and what the note says, as text. */
+function conflictsOf(list) {
+  if (!Array.isArray(list) || list.length > 50) return undefined;
+  const fact = (f) => isObject(f) && typeof f.title === 'string' && typeof f.summary === 'string';
+  const out = [];
+  for (const [i, c] of list.entries()) {
+    if (!isObject(c) || c.conflict !== i + 1 || (c.kind !== 'confirmed' && c.kind !== 'restates') || !fact(c.current) || !fact(c.proposed)) return undefined;
+    out.push(Object.freeze({ conflict: c.conflict, kind: c.kind, current: Object.freeze({ title: c.current.title, summary: c.current.summary }), proposed: Object.freeze({ title: c.proposed.title, summary: c.proposed.summary }) }));
+  }
+  return Object.freeze(out);
 }
 
 function writtenOf(json) {
@@ -386,7 +400,8 @@ export function createNotesClient({ fetchFn }) {
       return call({ method: 'POST', path: () => '/api/status', body: { check: name, ...(personal ? { scope: Object.freeze({ kind: 'personal' }) } : target === undefined ? {} : { scope: target }), ...(zone === undefined ? {} : { timeZone: zone }) }, parse: statusOf, what: 'status', fields: ['check', 'scope', 'timeZone'] });
     },
     getProposal: (id) => call({ method: 'GET', proposal: [id], path: (p) => `/api/capture/proposals/${p}`, parse: proposalOf }),
-    approve: (id) => call({ method: 'POST', proposal: [id], path: (p) => `/api/capture/proposals/${p}/approve`, parse: writtenOf }),
+    /** Writes a proposal; `choices` (R-027 D15), when given, picks the note's value for conflicts: `[{ conflict, use: 'new' | 'current' }]`. */
+    approve: (id, choices) => call({ method: 'POST', proposal: [id], path: (p) => `/api/capture/proposals/${p}/approve`, ...(Array.isArray(choices) && choices.length > 0 ? { body: { choices } } : {}), parse: writtenOf, fields: ['choices'] }),
     reject: (id) => call({ method: 'POST', proposal: [id], path: (p) => `/api/capture/proposals/${p}/reject`, parse: () => true }),
     categories: (page) => call({ method: 'GET', path: () => '/api/graph/categories', parse: pageOf(categoryOf), page, what: 'category', fields: ['limit', 'cursor'] }),
     categoryItems: (id, page) => call({ method: 'GET', path: () => '/api/graph/category', parse: categoryItemsOf, page, node: [id], what: 'category', fields: ['limit', 'cursor', 'id'] }),

@@ -116,12 +116,15 @@ export function createCaptureSession({ client, onSignedOut, onWritten }) {
       });
     },
 
-    /** Write the current proposal. A refused write keeps it; a gone or expired one ends it in words. */
-    approve() {
+    /**
+     * Write the current proposal. A refused write keeps it; a gone or expired one ends it in words. `choices` picks the note's
+     * value for conflicts (R-027 D15); without it the brain's values are kept.
+     */
+    approve(choices) {
       if (proposal === null) return Promise.resolve({ ok: false, kind: 'nothing-pending', message: 'There is nothing to approve.' });
       const held = proposal;
       return exclusive(async (mine) => {
-        const r = await client.approve(held.id);
+        const r = Array.isArray(choices) && choices.length > 0 ? await client.approve(held.id, choices) : await client.approve(held.id);
         if (mine !== epoch) return DROPPED;
         if (!r.ok) {
           if (r.error.kind === 'not-found' || r.error.kind === 'expired') {
