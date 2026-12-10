@@ -1,7 +1,7 @@
 # State
 
 **Milestone:** R1 verbs and fact resolution complete (R-025, T-336 to T-351, 2026-11-25). X1 usage metering complete (T-328 to T-335). Every earlier milestone in `spec.md` is complete: P1, U1, C1, C2, W1 to W3, S1, S2, D1, Q1, K1, B1, V1, F1, N1, N2, L2, L3, T1, G2, G3, H1 Part A.
-**Current task:** T-371 (B2 the reliable brain, R-027, confirmed 2026-12-10, T-369 to T-390; T-369 and T-370 done). E1 (sign-up sheets, T-352 to T-368) is paused (R-027 D2).
+**Current task:** T-381 (B2 the reliable brain, R-027, T-369 to T-390). Done on 2026-12-10: T-369 to T-380 (T-373 split: T-373b, the paid baseline, is the owner's; T-379 split: T-379a, the ledger action). Replaced facts are now kept as earlier versions and every reader shows current facts only. E1 (sign-up sheets, T-352 to T-368) is paused (R-027 D2).
 **Next (needs the owner):** the owner's Chrome hand check of R1 (below). G1 relevant category context (R-021, T-299 to T-304) waits for the owner to confirm R-021's decisions. H1 Parts B and C (T-282 to T-292) are not being pursued since the 2026-11-06 direction change (CaCi is the brain, not a reminder engine); R-020 is withdrawn; R-019 (a better long-term view for an agent surface) is linked in `spec.md` but not planned.
 **Last updated:** 2026-12-10
 
@@ -25,6 +25,8 @@ The full history, task by task, is in `.gsd/LOG.md` (not imported automatically)
 - The owner's 8 December work (Replay tab, Hydra scenario, story) is committed (`5789ded`). The API key was checked on 2026-12-10 (`npm run llm:try`, one call, answered by Haiku 4.5).
 - **R1 hand check not done (T-350):** in Chrome on the real service: Pulse then the number and buttons (`pay`, `clear`, `remove` for an owner only), `/pay 2` typed in both boxes, a mistyped verb filing nothing, focus after each step, the console free of policy violations, and an access key made with the resolve box. The journey test covers the same through the page code only.
 - **R1 notes:** `GET /api/facts/verbs` was added to the three routes of the spec so screens can draw buttons from a customised `controls/verbs.json`; schema is now 12 (11 resolutions, 12 the token flag); an agent with the resolve flag and the personal scope can delete facts in the person's own brain (the form says so).
+- **T-373b, the paid baseline, waits for the owner:** run it from commit `71ff6f4` (before any B2 code), in a `git worktree`, so it is a true before; about $0.60 within the $3 B2 ceiling.
+- **users.db is schema 13** (T-379a: the ledger action `superseded`); the Pi's next deploy migrates it, with the usual snapshot first.
 - **The 2,000-oldest defect is fixed (T-377):** the status context and the filing candidates read newest-first and stop at their caps of 2,000.
 - **Owner-run checks not yet done:** the real-model comparisons (`npm run eval -- --capability status|focus`, `npm run brain-eval` with and without `--no-replace`, and with `maxFacts` 1 against 8); the Tailscale hand run on the Pi (the doctor's JSON field names are from memory); a real agent connecting to `/mcp`; the join-link pages in a browser (G3's hand check was not done); `npm run usage` after real use.
 - `usage-prices.json` prices only `demo` and Haiku 4.5; Sonnet and Opus calls are reported as unpriced until prices are added.
