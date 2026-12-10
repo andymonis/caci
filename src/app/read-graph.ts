@@ -26,7 +26,7 @@ export async function readCategories(adapter: StorageAdapter, graphId: string, m
       traverse: { depth: 0 },
       filter: { partition: 'category' },
       return: { shape: 'nodes', includeData: true },
-      page: { limit: Math.min(CATEGORY_PAGE, max + 1), cursor },
+      page: { limit: Math.min(CATEGORY_PAGE, max + 1), cursor, order: 'asc' },
     };
     const r = await query(adapter, q, options);
     if (!r.ok) return r;
@@ -58,7 +58,7 @@ export async function readExisting(adapter: StorageAdapter, graphId: string, wan
         from: { partition, ids },
         traverse: { depth: 0 },
         return: { shape: 'ids' },
-        page: { limit: ID_PAGE, cursor },
+        page: { limit: ID_PAGE, cursor, order: 'asc' },
       };
       const r = await query(adapter, q, options);
       if (!r.ok) return r;

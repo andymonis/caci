@@ -361,6 +361,7 @@ export interface QueryPage {
     cursor: string | null;
     // (undocumented)
     limit: number;
+    order: 'asc' | 'desc';
 }
 
 // @public (undocumented)

@@ -9,7 +9,7 @@ const query = (over: Partial<Query> = {}): Query => ({
   from: { partition: 'category', ids: ['doctor-x'] },
   traverse: { depth: 1 },
   return: { shape: 'subgraph', includeData: true },
-  page: { limit: 50, cursor: null },
+  page: { limit: 50, cursor: null, order: 'asc' },
   ...over,
 });
 const after: NodeRef = { partition: 'item', id: 'visit-17' };
@@ -30,7 +30,7 @@ describe('canonicalJson', () => {
 
 describe('queryFingerprint', () => {
   it('ignores the page, so every page of one query shares a fingerprint', () => {
-    expect(queryFingerprint(query({ page: { limit: 10, cursor: null } }))).toBe(queryFingerprint(query({ page: { limit: 500, cursor: 'abc' } })));
+    expect(queryFingerprint(query({ page: { limit: 10, cursor: null, order: 'asc' } }))).toBe(queryFingerprint(query({ page: { limit: 500, cursor: 'abc', order: 'asc' } })));
   });
 
   it('ignores key order', () => {
@@ -78,8 +78,8 @@ describe('query cursors', () => {
   });
 
   it('works for any page size of the same query', () => {
-    const cursor = encodeQueryCursor(queryFingerprint(query({ page: { limit: 10, cursor: null } })), after);
-    expect(decodeQueryCursor(cursor, queryFingerprint(query({ page: { limit: 1000, cursor: null } }))).ok).toBe(true);
+    const cursor = encodeQueryCursor(queryFingerprint(query({ page: { limit: 10, cursor: null, order: 'asc' } })), after);
+    expect(decodeQueryCursor(cursor, queryFingerprint(query({ page: { limit: 1000, cursor: null, order: 'asc' } }))).ok).toBe(true);
   });
 
   it('is refused by a different query (foreign cursor)', () => {

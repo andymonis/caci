@@ -23,6 +23,8 @@ export interface QueryPlan {
   limit: number;
   /** Continue after this node, or `null` for the first page. */
   after: NodeRef | null;
+  /** The fixed order, or its reverse (R-027 D16). */
+  order: 'asc' | 'desc';
   /** Identifies the query apart from its page; cursors are bound to it. */
   fingerprint: string;
 }
@@ -54,7 +56,7 @@ export function planQuery(query: Query): Result<QueryPlan> {
     if (query.return.shape === 'count') {
       return err(graphError('VALIDATION_ERROR', 'a count result is not paged, so it takes no cursor', ['page', 'cursor']));
     }
-    const decoded = decodeQueryCursor(query.page.cursor, fingerprint);
+    const decoded = decodeQueryCursor(query.page.cursor, fingerprint, query.page.order);
     if (!decoded.ok) return decoded;
     after = decoded.value;
   }
@@ -69,6 +71,7 @@ export function planQuery(query: Query): Result<QueryPlan> {
     includeData: query.return.includeData ?? DEFAULT_INCLUDE_DATA,
     limit: query.page.limit,
     after,
+    order: query.page.order,
     fingerprint,
   });
 }

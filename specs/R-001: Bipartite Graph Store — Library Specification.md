@@ -166,7 +166,7 @@ Result for a `subgraph` shape:
 | `traverse` | `depth` 0 to 3 (default 1) | Walks edges from the seeds. In a bipartite graph each hop flips partition, and the result holds everything within `depth` hops (the seeds included). From a category: depth 1 adds its items, depth 2 adds the other categories those items belong to, depth 3 adds the items of those categories. From an item: depth 1 adds its categories and depth 2 adds the items that share a category with it, which is the basis of "related items". Each node appears once however many paths reach it. |
 | `filter` | `partition`, `where`, and set clauses `all` / `any` / `none` over category ids | Applied to reached nodes. Seeds are always kept unless `excludeSeeds: true`. |
 | `return` | `subgraph` (nodes + edges), `nodes`, `ids`, `count`; `includeData` | `subgraph` returns only edges whose both ends are in the result. |
-| `page` | `limit` (default 50, max 1000), `cursor` | Keyset cursor; `truncated: true` when a size cap cut the result. |
+| `page` | `limit` (default 50, max 1000), `cursor`, `order` (`asc` default, `desc`) | Keyset cursor; `truncated: true` when a size cap cut the result. `desc` lists the fixed order exactly reversed, so newest-minted ids come first (added by R-027 D16); a cursor works only with the order that made it. |
 
 Rules:
 

@@ -31,9 +31,12 @@ export function queryFingerprint(query: Query): string {
 
 const bad = (message: string) => err(graphError('VALIDATION_ERROR', message, ['page', 'cursor']));
 
-/** An opaque cursor meaning "continue after this node" for the query with this fingerprint. */
-export function encodeQueryCursor(fingerprint: string, after: NodeRef): string {
-  const body = JSON.stringify({ v: CURSOR_VERSION, q: fingerprint, p: after.partition, id: after.id });
+/**
+ * An opaque cursor meaning "continue after this node" for the query with this fingerprint, listed in this order. A cursor
+ * of the fixed order carries no order field, so it is byte for byte what it was before `desc` existed (NFR-04).
+ */
+export function encodeQueryCursor(fingerprint: string, after: NodeRef, order: 'asc' | 'desc' = 'asc'): string {
+  const body = JSON.stringify({ v: CURSOR_VERSION, q: fingerprint, p: after.partition, id: after.id, ...(order === 'desc' ? { o: 'desc' } : {}) });
   return Buffer.from(`${sha256(body).slice(0, 8)}.${body}`, 'utf8').toString('base64url');
 }
 
@@ -42,7 +45,7 @@ export function encodeQueryCursor(fingerprint: string, after: NodeRef): string {
  * query (corrupted, edited, from another query or version, or not a cursor at all) is a
  * `VALIDATION_ERROR` pointing at `page.cursor`. Pure; never throws.
  */
-export function decodeQueryCursor(cursor: string, fingerprint: string): Result<NodeRef> {
+export function decodeQueryCursor(cursor: string, fingerprint: string, order: 'asc' | 'desc' = 'asc'): Result<NodeRef> {
   const refused = 'cursor is not valid for this query (it may be corrupted, or from a different query)';
   if (typeof cursor !== 'string' || cursor.length === 0 || cursor.length > MAX_CURSOR_LENGTH) return bad(refused);
   try {
@@ -54,8 +57,10 @@ export function decodeQueryCursor(cursor: string, fingerprint: string): Result<N
     if (sha256(body).slice(0, 8) !== checksum) return bad(refused);
     const parsed: unknown = JSON.parse(body);
     if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) return bad(refused);
-    const { v, q, p, id, ...extra } = parsed as Record<string, unknown>;
+    const { v, q, p, id, o, ...extra } = parsed as Record<string, unknown>;
     if (Object.keys(extra).length > 0 || v !== CURSOR_VERSION || q !== fingerprint) return bad(refused);
+    // a cursor made in one order is refused in the other (R-027 D16)
+    if (order === 'desc' ? o !== 'desc' : o !== undefined) return bad(refused);
     if ((p !== 'item' && p !== 'category') || typeof id !== 'string' || id.length === 0) return bad(refused);
     return ok({ partition: p, id });
   } catch {

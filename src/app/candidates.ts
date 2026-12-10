@@ -139,7 +139,7 @@ export async function readCandidates(adapter: StorageAdapter, graphId: string, n
   const rows: ItemRow[] = [];
   let cursor: string | null = null;
   do {
-    const q: Query = { version: 1, graphId, from: { all: true }, traverse: { depth: 0 }, filter: { partition: 'item' }, return: { shape: 'nodes', includeData: true }, page: { limit: Math.min(PAGE, maxRead - rows.length), cursor } };
+    const q: Query = { version: 1, graphId, from: { all: true }, traverse: { depth: 0 }, filter: { partition: 'item' }, return: { shape: 'nodes', includeData: true }, page: { limit: Math.min(PAGE, maxRead - rows.length), cursor, order: 'asc' } };
     const r = await query(adapter, q, graphOptions);
     if (!r.ok) return r;
     if (!('nodes' in r.value)) return err({ code: 'STORAGE_ERROR', message: 'an items listing did not return nodes' });

@@ -13,12 +13,18 @@ export function compareNodeRefs(a: NodeRef, b: NodeRef): number {
   return a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
 }
 
-/** True when `node` comes strictly after `position` in the result order (what a keyset cursor means). */
-export function isAfter(node: NodeRef, position: NodeRef): boolean {
-  return compareNodeRefs(node, position) > 0;
+/** Which way a result is listed: the fixed order, or exactly its reverse (R-027 D16). */
+export type ResultOrder = 'asc' | 'desc';
+
+/** The comparison for a listing in this order. */
+export const compareInOrder = (order: ResultOrder) => (a: NodeRef, b: NodeRef): number => (order === 'asc' ? compareNodeRefs(a, b) : compareNodeRefs(b, a));
+
+/** True when `node` comes strictly after `position` in the listing order (what a keyset cursor means). */
+export function isAfter(node: NodeRef, position: NodeRef, order: ResultOrder = 'asc'): boolean {
+  return compareInOrder(order)(node, position) > 0;
 }
 
-/** Returns a sorted copy; the input is not changed. */
-export function sortNodeRefs<T extends NodeRef>(nodes: readonly T[]): T[] {
-  return [...nodes].sort(compareNodeRefs);
+/** Returns a sorted copy in the listing order; the input is not changed. */
+export function sortNodeRefs<T extends NodeRef>(nodes: readonly T[], order: ResultOrder = 'asc'): T[] {
+  return [...nodes].sort(compareInOrder(order));
 }

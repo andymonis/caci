@@ -53,6 +53,8 @@ const returnSpec = z.strictObject({
 const page = z.strictObject({
   limit: z.number().int().min(1).max(MAX_PAGE_LIMIT).default(DEFAULT_PAGE_LIMIT),
   cursor: z.string().min(1).nullable().default(null),
+  /** `asc` (the default) lists in the one fixed result order; `desc` lists in exactly the reverse order (R-027 D16). */
+  order: z.enum(['asc', 'desc']).default('asc'),
 });
 
 export const querySchema = z.strictObject({
@@ -62,7 +64,7 @@ export const querySchema = z.strictObject({
   traverse: traverse.default({ depth: 1 }),
   filter: filter.optional(),
   return: returnSpec,
-  page: page.default({ limit: DEFAULT_PAGE_LIMIT, cursor: null }),
+  page: page.default({ limit: DEFAULT_PAGE_LIMIT, cursor: null, order: 'asc' }),
 });
 
 export type ParsedQuery = z.infer<typeof querySchema>;

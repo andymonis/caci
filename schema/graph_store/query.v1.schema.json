@@ -319,7 +319,8 @@
     "page": {
       "default": {
         "limit": 50,
-        "cursor": null
+        "cursor": null,
+        "order": "asc"
       },
       "type": "object",
       "properties": {
@@ -339,6 +340,14 @@
             {
               "type": "null"
             }
+          ]
+        },
+        "order": {
+          "default": "asc",
+          "type": "string",
+          "enum": [
+            "asc",
+            "desc"
           ]
         }
       },

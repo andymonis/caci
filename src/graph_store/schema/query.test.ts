@@ -38,9 +38,9 @@ describe('querySchema', () => {
   it('applies defaults: depth 1, limit 50, cursor null', () => {
     const r = querySchema.parse(wholeGraph);
     expect(r.traverse).toEqual({ depth: 1 });
-    expect(r.page).toEqual({ limit: 50, cursor: null });
+    expect(r.page).toEqual({ limit: 50, cursor: null, order: 'asc' });
     expect(querySchema.parse({ ...wholeGraph, traverse: {} }).traverse.depth).toBe(1);
-    expect(querySchema.parse({ ...wholeGraph, page: {} }).page).toEqual({ limit: 50, cursor: null });
+    expect(querySchema.parse({ ...wholeGraph, page: {} }).page).toEqual({ limit: 50, cursor: null, order: 'asc' });
   });
 
   it('accepts depth 0 to 3 and rejects 4, negatives and fractions', () => {

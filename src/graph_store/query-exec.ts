@@ -26,17 +26,35 @@ const pages = walkPages; // fails loudly, rather than looping for ever, if the a
 
 const pagesOf = (tx: ReadTx, partition: Partition) => pages((page) => tx.listNodes(partition, page), `${partition} nodes`);
 
-const partitionsOf = (plan: QueryPlan): Partition[] => (plan.partition === undefined ? ['item', 'category'] : [plan.partition]);
+/**
+ * The pages of one partition in the plan's order. Newest-first (`desc`) is read whole and reversed here for now; the adapters
+ * gain a direction of their own (T-375), so the reverse order costs what the fixed order costs.
+ */
+async function* pagesInOrder(tx: ReadTx, partition: Partition, order: 'asc' | 'desc'): AsyncGenerator<readonly NodeRecord[]> {
+  if (order === 'asc') {
+    yield* pagesOf(tx, partition);
+    return;
+  }
+  const all: NodeRecord[] = [];
+  for await (const items of pagesOf(tx, partition)) all.push(...items);
+  all.reverse();
+  for (let at = 0; at < all.length; at += READ_PAGE) yield all.slice(at, at + READ_PAGE);
+}
+
+const partitionsOf = (plan: QueryPlan): Partition[] => {
+  const fixed: Partition[] = plan.partition === undefined ? ['item', 'category'] : [plan.partition];
+  return plan.order === 'asc' ? fixed : fixed.reverse();
+};
 
 /** The first `want` nodes after the plan's position, and whether any more follow. */
 async function firstNodes(tx: ReadTx, plan: QueryPlan, want: number): Promise<{ nodes: NodeRecord[]; more: boolean }> {
   const nodes: NodeRecord[] = [];
   for (const partition of partitionsOf(plan)) {
-    for await (const items of pagesOf(tx, partition)) {
+    for await (const items of pagesInOrder(tx, partition, plan.order)) {
       const last = items.at(-1);
-      if (plan.after !== null && last !== undefined && !isAfter(last, plan.after)) continue; // whole page is before the cursor
+      if (plan.after !== null && last !== undefined && !isAfter(last, plan.after, plan.order)) continue; // whole page is before the cursor
       for (const node of items) {
-        if (plan.after !== null && !isAfter(node, plan.after)) continue;
+        if (plan.after !== null && !isAfter(node, plan.after, plan.order)) continue;
         if (nodes.length === want) return { nodes, more: true };
         nodes.push(node);
       }
@@ -177,7 +195,7 @@ async function shapeNodes(
   cap: number,
 ): Promise<QueryOutput> {
   const last = nodes.at(-1);
-  const nextCursor = more && last !== undefined ? encodeQueryCursor(plan.fingerprint, toRef(last)) : null;
+  const nextCursor = more && last !== undefined ? encodeQueryCursor(plan.fingerprint, toRef(last), plan.order) : null;
   if (plan.shape === 'ids') return { ids: nodes.map(toRef), nextCursor, truncated };
   const shown = nodes.map((n) => toNode(n, plan.includeData));
   if (plan.shape !== 'subgraph') return { nodes: shown, nextCursor, truncated };
@@ -215,9 +233,9 @@ export async function executePlan(tx: ReadTx, plan: QueryPlan, maxReachedNodes: 
   let nodes = reachedSet.nodes;
   if (plan.excludeSeeds) nodes = nodes.filter((n) => !reachedSet.seedKeys.has(keyOf(n.partition, n.id)));
   if (plan.partition !== undefined) nodes = nodes.filter((n) => n.partition === plan.partition);
-  nodes = sortNodeRefs(nodes);
+  nodes = sortNodeRefs(nodes, plan.order);
   if (plan.shape === 'count') return ok({ count: nodes.length, truncated: reachedSet.truncated });
-  const remaining = nodes.filter((n) => plan.after === null || isAfter(n, plan.after));
+  const remaining = nodes.filter((n) => plan.after === null || isAfter(n, plan.after, plan.order));
   const inResult = new Set(nodes.filter((n) => n.partition === 'category').map((n) => n.id));
   const members: InResult = async (ids) => new Set(ids.filter((id) => inResult.has(id)));
   return ok(await shapeNodes(tx, plan, remaining.slice(0, plan.limit), remaining.length > plan.limit, reachedSet.truncated, members, maxReachedNodes));

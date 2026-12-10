@@ -68,6 +68,8 @@ export interface QueryReturn {
 export interface QueryPage {
   limit: number;
   cursor: string | null;
+  /** `asc`: the fixed result order (items, then categories, each by id). `desc`: exactly the reverse. A cursor works only with the order that made it. */
+  order: 'asc' | 'desc';
 }
 
 export interface Query {
