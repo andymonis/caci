@@ -57,7 +57,7 @@ describe('every reader leaves a superseded fact out', () => {
     expect(found.ok && found.value.map((h) => h.id)).toEqual([NEW]);
   });
 
-  it('browse counts and lists only the current fact; the old fact\'s own view still shows it, marked', async () => {
+  it('browse counts and lists only the current fact; the item view of the old fact still shows it, marked', async () => {
     const browser = createBrowser(await ride());
     const categories = await browser.categories('g', undefined);
     expect(categories.ok && categories.value.items).toEqual([{ id: 'hydra-ride', name: 'Hydra Ride', itemCount: 1 }]);

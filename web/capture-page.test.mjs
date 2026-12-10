@@ -584,7 +584,7 @@ describe('conflicts (R-027 D14, D15)', () => {
     { conflict: 1, kind: 'restates', current: { title: 'Start', summary: 'HydraRide starts at 9:00.' }, proposed: { title: 'Start', summary: 'Start is 8am.' } },
     { conflict: 2, kind: 'confirmed', current: { title: 'Date', summary: 'Sunday 6 June 2027.' }, proposed: { title: 'Date', summary: 'Sunday 13 June 2027.' } },
   ];
-  it('lists each conflict in plain words, with a choice that keeps the brain\'s value by default', async () => {
+  it('lists each conflict in plain words, with a choice that keeps the value in the brain by default', async () => {
     const { page } = await start({ 'POST /api/capture/propose': proposed({ conflicts: CONFLICTS }) });
     await propose(page);
     expect(page.el('capture-conflicts').hidden).toBe(false);

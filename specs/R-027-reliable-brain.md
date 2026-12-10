@@ -2,7 +2,7 @@
 
 Dec 10, 2026 · @Andy
 
-**Status: confirmed 2026-12-10.** D1 to D6 are the owner's (2026-12-10, answers to `docs/research/2026-12-10-brain-reliability-analysis.md`). D7 to D24 were proposed; the owner reviewed them and confirmed D12 explicitly ("a mistake can be made and facts may want to be completely removed"); the rest stand as written. Planned as milestone B2 (T-369 to T-390). Part E is an outline only, to be planned after Parts A to D are measured.
+**Status: built as B2, 2026-12-10 (T-369 to T-390).** D1 to D6 are the owner's (2026-12-10); D7 to D24 were proposed and confirmed, D12 explicitly. Owner decisions taken while building: filing and answers on Opus 5.5, and B2's model budget raised to $6 (about $5.52 spent). Every acceptance criterion is met except RB-AC-07 (see below and the Backlog). Part E is an outline, to plan next.
 
 ## Overview
 
@@ -119,20 +119,40 @@ The Hydra Ride (`docs/stories/2026-12-08-hydra-ride.md`) is the test case throug
 4. **Milestone run:** fast model, `--repeat 2`; one `balanced` run of the Hydra scenario; the replay arm once, without seeded facts.
 5. **Before any paid run,** check the account balance and the estimate the command prints.
 
-## Threats
+## Threats and controls
 
 | Threat | Covered by |
 |--------|------------|
-| The model forges history fields | RB-04 (guard), D8 |
-| A superseded value shown as current | RB-05, D11 wording, RB-AC-07 |
-| A crafted note sets `confirmed` to lock a fact | Only the note's author approves it, and `!` from any capturer can still replace it; a circle's ledger shows who did it |
-| A conflict default hides a correct change | The preview lists the conflict and the choice; the ledger records what was kept |
-| Retrieval reads another brain | Retrieval runs per readable scope, through the same resolver as today |
-| A slow request on a huge brain | RB-14, D17 bounded reads |
+| The model forges history fields to hide or lock a fact | The guard refuses `state`, `supersededBy` and `supersededAt` by name and accepts only `confirmed: true` (D8): `src/llm/capabilities/categorise/guard.test.ts` — "refuses state, supersededBy and supersededAt by name, on facts and on categories, and lists them all at once"; `src/llm/capabilities/categorise/guard.test.ts` — "confirmed may only be true, and only on a fact" |
+| A superseded value is shown as current | Every reader leaves superseded facts out (D10); earlier versions travel only as an "earlier:" line (D11): `src/caci/current-facts.test.ts` — "the answer context sends only the current fact and does not count the old one as left out"; `src/caci/current-facts.test.ts` — "browse counts and lists only the current fact; the item view of the old fact still shows it, marked"; `src/sharing/shared-reads.test.ts` — "are neither counted nor listed; the current fact is" |
+| A stale note silently overwrites a confirmed or current value | Conflicts are found in code and the default keeps the current fact (D14, D15): `src/app/conflicts.test.ts` — "holds a stale restatement two ways: the default keeps 9am, the other is the note as proposed; approving writes the default"; `src/api/capture-routes.test.ts` — "approving with no choice keeps the current value" |
+| A conflict's default hides a correct change from the person | The preview lists each conflict and offers the note's value; the chat says what was kept and how to use the note's: `web/capture-page.test.mjs` — "lists each conflict in plain words, with a choice that keeps the value in the brain by default"; `web/chat-session.test.mjs` — "a conflict keeps the value in the brain: the thread says what was kept, what was not used, and how to use it (R-027 D15)"; `src/api/capture-routes.test.ts` — "choosing the new value writes it and keeps the old one as an earlier version" |
+| A crafted choice writes something the proposal did not offer | Choices are strict and checked against the proposal before it is taken: `src/api/capture-routes.test.ts` — "a bad choice is a 422 naming choices, and the proposal can still be approved"; `src/api/capture-routes.test.ts` — "a choice for a proposal with no conflicts is refused" |
+| A fact deleted after the preview is brought back as an empty item | Marks apply only to facts that still exist at approval: `src/app/replace.test.ts` — "a fact already gone when the proposal is approved is not brought back: marking it is skipped" |
+| A person removes a fact but its old values stay readable | Verbs delete the whole thread (D12): `src/caci/controller-resolve-delete.test.ts` — "clear on a fact with two earlier versions deletes all three in one go, records each as removed, and tidies the category" |
+| Retrieval reads a brain the person may not read | Retrieval runs per readable scope from the same resolver: `src/caci/controller-status-scope.test.ts` — "a stranger, a person in another circle only and a made-up circle get the one not-found, and nothing is asked, read or counted"; `src/caci/controller-status-scope.test.ts` — "reads only that circle and names it as the source" |
+| A large brain makes requests slow or drops the newest facts | Bounded, newest-first reads and retrieval through categories (D16 to D18): `src/caci/bounded-reads.test.ts` — "on a brain of 5,000 facts neither reader lists more than its cap and one page of look-ahead, so not the whole brain"; `src/graph_store/query-desc.test.ts` — "120 items over 3 pages, each once, in reverse order" |
 
-## Residual risks
+### Where each criterion is checked
 
-- Lexical retrieval misses a question that shares no word with the category names ("when do we set off?" against "start time"). RB-AC-01 measures it; the fallback (newest facts) softens it; embeddings stay a later option.
-- D14 (b) compares values in code and will miss paraphrases ("eight" against "8am" is handled; "first thing" is not).
-- Checks still read the newest facts until Part E.
-- History makes brains grow faster; D17 keeps requests bounded, but storage grows.
+| ID | Checked by |
+|----|------------|
+| RB-AC-01 | Retrieval reaches every needed fact that is in the brain at 0, 500, 2,000 and 10,000 seeded facts (LOG, T-387): `src/caci/current-facts.test.ts` — "a question finds an old fact through the category its words name, and it comes first"; `dev/brain-eval/retrieval.test.mjs` — "with a big seeded brain, a fact left out of the context is a retrieval miss, said as lost at context" |
+| RB-AC-02 | The confirmed date and its history answered on Opus in T-389: `src/caci/current-facts.test.ts` — "a current fact carries the facts it replaced, and theirs, newest first, at most 3, with the date each was replaced" |
+| RB-AC-03 | `src/app/conflicts.test.ts` — "holds a stale restatement two ways: the default keeps 9am, the other is the note as proposed; approving writes the default"; `src/api/capture-routes.test.ts` — "approving with no choice keeps the current value" |
+| RB-AC-04 | `src/app/conflicts.test.ts` — "with !, the model gets the note without it, there is no conflict, the new fact is confirmed, and the note keeps its !" |
+| RB-AC-05 | `src/caci/current-facts.test.ts` — "browse counts and lists only the current fact; the item view of the old fact still shows it, marked"; `web/brain-view.test.mjs` — "gets one plain line saying it is an earlier version, by what and when; a current fact gets none" |
+| RB-AC-06 | `src/caci/bounded-reads.test.ts` — "on a brain of 2,500 facts the newest fact is in the status context (RB-02)"; `src/caci/bounded-reads.test.ts` — "on a brain of 2,500 facts the newest fact is a filing candidate (RB-AC-06)" |
+| RB-AC-07 | **Not met in T-389**: no superseded fact was given as current, but notes that report an old value ("Gav's old notes say 8am") were filed as facts of their own and their values given as current (Backlog). The control that holds: `src/caci/current-facts.test.ts` — "the answer context sends only the current fact and does not count the old one as left out" |
+| RB-AC-08 | B2's ceiling was raised by the owner to $6; spent about $5.52 (LOG, T-389), priced from `usage-prices.json`: `src/service/usage-command.test.ts` — "the price table in the repository is the default, and it prices the demo and the cheap model" |
+
+### Residual risks (not covered, with the reason)
+
+1. **Lexical retrieval misses a question that shares no word with the category names** ("when do we set off?" against "start time"). The fallback to the newest facts softens it; embeddings stay a later option, measured first.
+2. **D14 (b) compares values in code** and misses paraphrases ("first thing" against "8am"), and only sees a current fact among the candidates shown.
+3. **A note that reports an old value is filed as its own fact** (T-389), so no conflict is raised and the answer may give the old value as current; a Backlog item.
+4. **Checks (Pulse, Coming up, Long range) still read the newest facts** until Part E gives facts dates.
+5. **History makes brains grow faster**; requests stay bounded (D17), storage does not.
+6. **An earlier version that shares no category with its replacement** is not found by a verb delete and stays as an orphaned earlier version (T-382).
+7. **The chat cannot choose per conflict**: it keeps the brain's value and tells the person to use `!` (T-386).
+8. **One run per measurement** (the owner accepted less precision for cost): differences of a few points are noise; failing questions are the signal.

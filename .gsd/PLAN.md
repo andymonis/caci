@@ -4,7 +4,7 @@ Format: `- [ ] T-001 (R-xxx) Imperative task title — acceptance: <how we know 
 Tasks must be atomic: one commit, one context window.
 Detailed requirement/AC ids (FR-xx, NFR-xx, AC-xx) come from `specs/R-001: Bipartite Graph Store — Library Specification.md`.
 
-## Current milestone: B2 The reliable brain (R-027, T-369 to T-390, planned 2026-12-10); E1 paused. Earlier: L2 The input ledger and the brain export is complete (T-258 to T-265, R-017); N2 A Circle screen per circle with a Pulse is complete (T-250 to T-257, R-016 D16 to D22); N1 The minimal user app is complete (T-242 to T-249, R-016; F1 T-232 to T-241 is complete and awaiting the owner's further runs; V1, B1, K1 and everything before it is complete; D1 is running on the owner's Pi)
+## Current milestone: none open; B2 The reliable brain is complete (R-027, T-369 to T-390, 2026-12-10); E1 paused. Earlier: L2 The input ledger and the brain export is complete (T-258 to T-265, R-017); N2 A Circle screen per circle with a Pulse is complete (T-250 to T-257, R-016 D16 to D22); N1 The minimal user app is complete (T-242 to T-249, R-016; F1 T-232 to T-241 is complete and awaiting the owner's further runs; V1, B1, K1 and everything before it is complete; D1 is running on the owner's Pi)
 
 Order of work: **P1** (SQLite persistence: a contract fix and a guard first, then the adapter, durability, the capture flow on it, the explorer, a benchmark, and optional export/import) → then choose from the Later milestones. Decided 2026-10-05 (owner): persistence is **SQLite via `node:sqlite`** (built into Node, no new dependency); the file (JSON) adapter, M5, is **deferred** (kept as an idea, not removed) because SQLite now covers "zero-dependency local storage" with real transactions. SQL push-down for set queries and `data` matching arrives with M4b, because the core does not issue those queries yet.
 
@@ -326,7 +326,7 @@ Part D: retrieval through the graph
 
 Close
 - [x] T-389 (R-027 RB-AC-01 to 08) The milestone run (scaled to the budget, see LOG) — acceptance: **the owner's paid run**: the library and the Hydra scenario re-filed with the fast model (`--repeat 2`, seed sizes 0 and 2,000), one `balanced` run of the Hydra scenario, and the replay arm once without seeded facts; all within the $3 ceiling (`npm run usage`); results, failing questions and where each was lost recorded in LOG.md; any failing question becomes a Backlog item or a new task
-- [ ] T-390 (R-027) Security review, documentation and close — acceptance: R-027's threat table gains a *Covered by* column naming tests; a *Where each criterion is checked* table; README sections on history, conflicts, `!` and the brain-eval's new options; STATE.md and the milestone line in `spec.md` updated; Part E proposed for planning with the evidence from T-389
+- [x] T-390 (R-027) Security review, documentation and close — acceptance: R-027's threat table gains a *Covered by* column naming tests; a *Where each criterion is checked* table; README sections on history, conflicts, `!` and the brain-eval's new options; STATE.md and the milestone line in `spec.md` updated; Part E proposed for planning with the evidence from T-389
 
 ## E1 Sign-up sheets: limited places in a circle (R-026; T-352 to T-368; planned 2026-11-27)
 **Paused 2026-12-10 (R-027 D2):** the brain comes first; resume after B2.
