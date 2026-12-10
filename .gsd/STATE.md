@@ -1,7 +1,7 @@
 # State
 
-**Milestone:** B2 the reliable brain complete (R-027, T-369 to T-390, 2026-12-10; RB-AC-07 not met, in the Backlog). E1 (sign-up sheets) is paused. Earlier: R1, X1 and every milestone before them.
-**Current task:** none. Next: plan R-027 Part E (checks over an unlimited brain: dates on facts) or the two B2 Backlog items (notes that report an old value; the weather distractor on Opus), the owner's choice.
+**Milestone:** B2 the reliable brain complete (R-027, T-369 to T-390, 2026-12-10; all acceptance criteria met after the scorer fix). E1 (sign-up sheets) is paused. Earlier: R1, X1 and every milestone before them.
+**Current task:** none. Next: plan R-027 Part E (checks over an unlimited brain: dates on facts), the owner's choice.
 **Next (needs the owner):** the owner's Chrome hand check of R1 (below). G1 relevant category context (R-021, T-299 to T-304) waits for the owner to confirm R-021's decisions. H1 Parts B and C (T-282 to T-292) are not being pursued since the 2026-11-06 direction change (CaCi is the brain, not a reminder engine); R-020 is withdrawn; R-019 (a better long-term view for an agent surface) is linked in `spec.md` but not planned.
 **Last updated:** 2026-12-10 (B2 closed)
 

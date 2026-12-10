@@ -2,7 +2,7 @@
 
 Dec 10, 2026 · @Andy
 
-**Status: built as B2, 2026-12-10 (T-369 to T-390).** D1 to D6 are the owner's (2026-12-10); D7 to D24 were proposed and confirmed, D12 explicitly. Owner decisions taken while building: filing and answers on Opus 5.5, and B2's model budget raised to $6 (about $5.52 spent). Every acceptance criterion is met except RB-AC-07 (see below and the Backlog). Part E is an outline, to plan next.
+**Status: built as B2, 2026-12-10 (T-369 to T-390).** D1 to D6 are the owner's (2026-12-10); D7 to D24 were proposed and confirmed, D12 explicitly. Owner decisions taken while building: filing and answers on Opus 5.5, and B2's model budget raised to $6 (about $5.52 spent). Every acceptance criterion is met (RB-AC-07 after the scorer was corrected, rules version 3). Part E is an outline, to plan next.
 
 ## Overview
 
@@ -143,14 +143,14 @@ The Hydra Ride (`docs/stories/2026-12-08-hydra-ride.md`) is the test case throug
 | RB-AC-04 | `src/app/conflicts.test.ts` — "with !, the model gets the note without it, there is no conflict, the new fact is confirmed, and the note keeps its !" |
 | RB-AC-05 | `src/caci/current-facts.test.ts` — "browse counts and lists only the current fact; the item view of the old fact still shows it, marked"; `web/brain-view.test.mjs` — "gets one plain line saying it is an earlier version, by what and when; a current fact gets none" |
 | RB-AC-06 | `src/caci/bounded-reads.test.ts` — "on a brain of 2,500 facts the newest fact is in the status context (RB-02)"; `src/caci/bounded-reads.test.ts` — "on a brain of 2,500 facts the newest fact is a filing candidate (RB-AC-06)" |
-| RB-AC-07 | **Not met in T-389**: no superseded fact was given as current, but notes that report an old value ("Gav's old notes say 8am") were filed as facts of their own and their values given as current (Backlog). The control that holds: `src/caci/current-facts.test.ts` — "the answer context sends only the current fact and does not count the old one as left out" |
+| RB-AC-07 | Met: re-scored with rules version 3, both T-389 runs give no old value as current (the "8am" and "60 km" were mentioned as out of date, which version 2 did not recognise): `dev/brain-eval/score.test.mjs` — "an old value reported as out of date is mentioned as old, not given as current"; `src/caci/current-facts.test.ts` — "the answer context sends only the current fact and does not count the old one as left out" |
 | RB-AC-08 | B2's ceiling was raised by the owner to $6; spent about $5.52 (LOG, T-389), priced from `usage-prices.json`: `src/service/usage-command.test.ts` — "the price table in the repository is the default, and it prices the demo and the cheap model" |
 
 ### Residual risks (not covered, with the reason)
 
 1. **Lexical retrieval misses a question that shares no word with the category names** ("when do we set off?" against "start time"). The fallback to the newest facts softens it; embeddings stay a later option, measured first.
 2. **D14 (b) compares values in code** and misses paraphrases ("first thing" against "8am"), and only sees a current fact among the candidates shown.
-3. **A note that reports an old value is filed as its own fact** (T-389), so no conflict is raised and the answer may give the old value as current; a Backlog item.
+3. **A note that reports an old value is filed as its own fact** (T-389: "Gav's old notes say 8am"), so no conflict is raised; Opus then answers correctly and mentions the old value as out of date, but a weaker answering model might not.
 4. **Checks (Pulse, Coming up, Long range) still read the newest facts** until Part E gives facts dates.
 5. **History makes brains grow faster**; requests stay bounded (D17), storage does not.
 6. **An earlier version that shares no category with its replacement** is not found by a verb delete and stays as an orphaned earlier version (T-382).

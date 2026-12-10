@@ -136,7 +136,7 @@ describe('a demo run', () => {
     expect(h.text()).toContain('Saved: brain-eval-results/2026-10-14T12-00-00-000Z-demo.json');
     const { json } = h.saved[0];
     expect(h.saved[0].dir).toBe('brain-eval-results');
-    expect(json).toMatchObject({ kind: 'brain-eval', rulesVersion: 2, mode: 'demo', controls: null, repeat: 1, arms: ['brain', 'replay'], order: 'oldest-first', windowTokens: 150000, fileWith: 'fast', answerWith: ['fast', 'deep'], aborted: false, startedAt: '2026-10-14T12:00:00.000Z' });
+    expect(json).toMatchObject({ kind: 'brain-eval', rulesVersion: 3, mode: 'demo', controls: null, repeat: 1, arms: ['brain', 'replay'], order: 'oldest-first', windowTokens: 150000, fileWith: 'fast', answerWith: ['fast', 'deep'], aborted: false, startedAt: '2026-10-14T12:00:00.000Z' });
     expect(json.models).toEqual({ fast: DEFAULT_TIERS.fast, deep: DEFAULT_TIERS.deep });
     expect(json.scenarios).toEqual([{ id: 'a', hash: hashOf(sc('a')), notes: 2, questions: [{ id: 'q1', kind: 'recall' }] }, { id: 'b', hash: hashOf(sc('b')), notes: 2, questions: [{ id: 'q1', kind: 'recall' }] }]);
     expect(json.results).toHaveLength(8);
@@ -299,7 +299,7 @@ describe('--rescore', () => {
   it('re-scores offline, prints the report and saves a new file beside the original name', async () => {
     const { code, h } = await rescore([], savedRun(hashOf(scenario)));
     expect(code).toBe(0);
-    expect(h.text()).toContain('Re-scored with rules version 2 (was 1); 1 verdicts changed.');
+    expect(h.text()).toContain('Re-scored with rules version 3 (was 1); 1 verdicts changed.');
     expect(h.text()).toContain('Brain against replay');
     expect(h.saved).toHaveLength(1);
     expect(h.saved[0].name).toBe('run-rescored.json');

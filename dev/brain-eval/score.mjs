@@ -8,6 +8,8 @@ import { containsPhrase, tokens } from './text.mjs';
 export const CUES = Object.freeze([
   'no longer', 'previously', 'instead of', 'changed from', 'was changed', 'replaced', 'stopped', 'used to', 'cancelled', 'canceled',
   'formerly', 'anymore', 'any more', 'no more', 'switched from', 'rather than',
+  // found in the Opus answers of 2026-12-10: an old value reported as out of date ("the printout still says 8am; it is out of date")
+  'out of date', 'not current', 'old figure', 'old value', 'old note', 'still says',
 ]);
 const CUE_TOKENS = Object.freeze(CUES.map((cue) => tokens(cue)));
 
@@ -22,11 +24,13 @@ export const CUE_STEMS = Object.freeze(['replac', 'supersed', 'correct', 'earlie
 export const NOT_FOUND_PHRASES = Object.freeze([
   'nothing', 'can t find', 'couldn t find', 'cannot find', 'could not find', 'do not contain', 'don t contain', 'doesn t contain', 'do not include', 'don t include',
   'doesn t include', 'not mentioned', 'isn t mentioned', 'no mention', 'no information', 'no record', 'not in your notes', 'don t have', 'do not have', 'no notes',
+  // found in the Opus answers of 2026-12-10 ("Your notes have no weather forecast for the Hydra Ride.")
+  'notes have no', 'notes hold no', 'none of your notes', 'notes don t say', 'notes do not say',
 ]);
 const NOT_FOUND_TOKENS = Object.freeze(NOT_FOUND_PHRASES.map((p) => tokens(p)));
 
 /** Bumped whenever the scoring rules change, so a saved result says which rules scored it. */
-export const RULES_VERSION = 2;
+export const RULES_VERSION = 3;
 
 const hasCue = (unitTokens) => CUE_TOKENS.some((cue) => containsPhrase(unitTokens, cue)) || unitTokens.some((t) => CUE_STEMS.some((stem) => t.startsWith(stem)));
 

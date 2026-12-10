@@ -109,7 +109,7 @@ describe('no answer', () => {
 
 describe('the cues', () => {
   it('are a fixed list of phrases', () => {
-    expect([...CUES]).toEqual(['no longer', 'previously', 'instead of', 'changed from', 'was changed', 'replaced', 'stopped', 'used to', 'cancelled', 'canceled', 'formerly', 'anymore', 'any more', 'no more', 'switched from', 'rather than']);
+    expect([...CUES]).toEqual(['no longer', 'previously', 'instead of', 'changed from', 'was changed', 'replaced', 'stopped', 'used to', 'cancelled', 'canceled', 'formerly', 'anymore', 'any more', 'no more', 'switched from', 'rather than', 'out of date', 'not current', 'old figure', 'old value', 'old note', 'still says']);
   });
   it.each(CUES)('"%s" excuses the old fact in the same point', (cue) => {
     expect(scoreAnswer(meds, answer('Tablets', `1 x Tablet B ${cue} 2 x Tablet A`)).stale[0].status).toBe('superseded');
@@ -165,7 +165,7 @@ describe('the phrasings real models used to explain a change (first real run, 20
   it('the stems and phrases are lists the README can name', () => {
     expect(CUE_STEMS).toContain('replac');
     expect(CUE_STEMS).toContain('origin');
-    expect(RULES_VERSION).toBe(2);
+    expect(RULES_VERSION).toBe(3);
   });
   it('a stem inside a longer unrelated word in another point does not excuse it', () => {
     const s = scoreAnswer(appt, answer('Tablets', 'Appointment is 10 March.', 'The movie night is 12 March.'));
@@ -194,4 +194,26 @@ describe('a question that expects nothing', () => {
     expect(scoreAnswer(none, { headline: 'x', points: [{ text: 'y' }], nothing: true }).pass).toBe(false);
   });
   it('the phrases are listed', () => expect(NOT_FOUND_PHRASES).toContain('can t find'));
+});
+
+describe('rules version 3: wordings from the Opus answers of 2026-12-10', () => {
+  const start = { id: 's', kind: 'override', ask: 'What time does the ride start?', must: [['9am']], stale: ['8am'] };
+  it('an old value reported as out of date is mentioned as old, not given as current', () => {
+    const a = { headline: 'The Hydra Ride starts at 9am.', points: [{ text: 'The meeting 1 printout still says 8am. It is out of date, so bin it.' }], nothing: false };
+    expect(scoreAnswer(start, a)).toMatchObject({ pass: true, stale: [{ phrase: '8am', status: 'superseded' }] });
+    const old = { headline: 'Start is 9am.', points: [{ text: "Gav's old notes say 8am, an old figure." }], nothing: false };
+    expect(scoreAnswer(start, old).pass).toBe(true);
+  });
+  it('an old value given plainly is still caught', () => {
+    expect(scoreAnswer(start, { headline: 'The ride starts at 8am.', points: [], nothing: false })).toMatchObject({ pass: false, stale: [{ phrase: '8am', status: 'surfaced' }] });
+    expect(scoreAnswer(start, { headline: 'Start is 9am.', points: [{ text: 'Riders gather before the 8am start.' }], nothing: false }).pass).toBe(false);
+  });
+  it('a headline that says the notes have none of it answers a question with no answer', () => {
+    const weather = { id: 'w', kind: 'distractor', ask: 'What will the weather be?', expectNothing: true };
+    expect(scoreAnswer(weather, { headline: 'Your notes have no weather forecast for the Hydra Ride.', points: [{ text: 'Check nearer the time.' }], nothing: false }).pass).toBe(true);
+    expect(scoreAnswer(weather, { headline: 'It will be sunny.', points: [], nothing: false }).pass).toBe(false);
+  });
+  it('the rules version says these rules scored it', () => {
+    expect(RULES_VERSION).toBe(3);
+  });
 });
