@@ -428,3 +428,15 @@ Run from commit `71ff6f4` in a throwaway `git worktree`, filing with Haiku 4.5, 
 **Retrieval recall (every needed fact in the context), size 0:** 90% (192/213); 11 scenarios 100%, `group-event-plans-change` 75%, `medication-change` 50%. **Every miss at size 0 is a fact no longer in the brain**, not a context failure, and they come from wrong replacements by the model: in `medication-change`, "the tablets make her dizzy" replaced the prescription (2 x Tablet A) and "she feels less dizzy since the change" replaced the current dose (1 x Tablet B); in the Hydra scenario, the out-of-date printout note (n10, "still says 8am and 60 km, out of date, bin it") replaced the correct 9am and 80 km facts, the stale "8am" note (n25) replaced the printout fact, and the `!` note (n26) replaced the confirmed date as intended. The two history questions fail by design (deleted facts).
 **Hydra at scale:** 500 seeded: 80% (48/60), one filing failed (NODE_NOT_FOUND: the model linked to a category it did not create, `food-stop-provider`); 2,000: 70% (42/60), with the first context misses (`route-after-printout`, `start-time-after-printout`: in the brain, not in the context); 10,000: 70% (42/60), with **context** misses for the history and printout questions, and only 2 notes replaced anything (10 to 11 at smaller sizes) because the old candidate reader saw only the oldest 2,000 facts, so new facts were never offered for replacement (the defect fixed in T-377).
 **What it means for B2:** at small sizes the brain loses facts to the model's wrong replacements (with B2 they become recoverable earlier versions, but answers are still wrong until a person notices); at 2,000 and more, the context drops facts as predicted. Both need work: retrieval through the graph (T-387) for the second, and better control of replacement (a candidate for D14-style checks or a stricter `replaces` rule in the controls) for the first. Recorded for T-389 and Part E; no task changed yet.
+
+## 2026-12-10 Filing model comparison (owner's request, part of B2's budget)
+Current code (after T-380), `medication-change` and `group-event-plans-change` (40 notes), one run each, `--answer-with none`; results and saved brains in `brain-eval-results/model-compare-2026-12-10/` (git-ignored).
+
+| Filing model | Retrieval recall | Model calls (repairs) | Cost for 40 notes | Wrong replacements seen |
+| --- | --- | --- | --- | --- |
+| Haiku 4.5 (today) | 21/24 | 52 (12) | $0.195 | n25 the stale "8am" replaced the current 9am start; n17 "Rider3 has paid" replaced "Rider1 and Rider2 have paid" |
+| Haiku 5.5 | 22/24 | 40 (0) | $0.027 | none |
+| Sonnet 5.5 | 22/24 | 40 (0) | $0.423 | none |
+| Opus 5.5 | 22/24 | 40 (0) | $0.889 | none |
+
+The two misses every model shares are the history questions, which need T-381 (earlier versions in the context). The printout note that replaced the 9am and 80 km facts in the baseline did not do so on any model this time, Haiku 4.5 included, so one run per model is noisy: the comparison separates Haiku 4.5 from the rest, not the three newer models from each other. Cost of the comparison: $1.53; B2 has spent $2.78 of its $3 ceiling.
