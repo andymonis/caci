@@ -70,6 +70,31 @@ To use a real model: `source ./set-key.sh && npm run dev:explorer -- --real-mode
 "use the real model" switch then becomes available, off by default, per proposal. **A real call sends the
 note and the category names to Anthropic and costs money.**
 
+## Replay a scenario (where do facts get lost?)
+
+The **Replay a scenario** panel runs one of the brain-eval scenarios (`dev/brain-eval/scenarios/`) through the real
+filing, note by note, and keeps the whole graph after each note. Press **Run and replay**, then use the slider,
+**◀ ▶** or **Play** to walk through it. The graph on the stage is the one after the note you are on, and what
+changed since the last note glows in and fades out as in the other scenarios.
+
+The right-hand panel says, for the note you are on:
+
+- **The note**, and what filing did with it: the facts it became (`+`), facts updated (`~`), categories new or reused, and, in red,
+  **REPLACED**: an older fact the note deleted (R-014).
+- **Facts the questions need**: one row per fact (the first phrase of each `must` group in the scenario) with where it stands:
+  `·` not said yet, `●` in the brain, `✕` deleted when a later note replaced it, `○` said in a note but never stored.
+  Lost facts are listed first, in red, with the questions that need them.
+- **Questions asked after this note**: pass or fail, where a fact was lost (filing, replace, context or answer), and when opened,
+  the answer and the exact **context the model was shown** (which entries were used and which were left out).
+- **Facts lost in the whole run**: the first note at which each lost fact went missing.
+
+Tick **a note that changes an older one replaces it** off to file every note as an addition (`--no-replace` in `brain-eval`)
+and compare the two runs. The free demo model checks the plumbing and shows the shape of a run; it does not show how the real model files.
+To see that, start with `--real-model` (see above) and tick **use the real model**: **that sends every note and question
+in the scenario to Anthropic and costs money** (about one call per note and per question; use invented scenarios only).
+A real run takes a minute or two. While a replay is shown, the other panels are locked so nothing changes the store behind
+it; **Back to the graph** returns to your own graph. A replay uses its own in-memory graph and never touches yours.
+
 ## Layout
 
 | File | Purpose |
@@ -77,7 +102,7 @@ note and the category names to Anthropic and costs money.**
 | `server.mjs` | Entry point: loads the built library and starts the server |
 | `capture-model.mjs` | The free demo model for the capture panel |
 | `app.mjs` | The explorer's JSON API, mounted on the shared loopback server (`../shared/server-kit.mjs`: host, origin and content-type checks, body limit, file allow-list, production guard) |
-| `public/` | The page: `index.html`, `style.css`, `app.js` (rendering and animation), `layout.js` (pure layout and diff logic), `capture.js` (pure helpers: how a proposal is laid over the graph), `scenarios.js` (sample data) |
+| `public/` | The page: `index.html`, `style.css`, `app.js` (rendering and animation), `layout.js` (pure layout and diff logic), `capture.js` (pure helpers: how a proposal is laid over the graph), `replay.js` (pure helpers: a replay's events as steps), `scenarios.js` (sample data) |
 | `*.test.mjs` | Tests for the API and the layout logic (the server kit and the "never published" guarantees are tested in `../shared/` and `../`) |
 
 The page uses no libraries and loads nothing from the network.

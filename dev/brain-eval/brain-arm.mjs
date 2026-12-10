@@ -62,8 +62,9 @@ export function lostAt(inBrain, inContext, inAnswer, inRemoved = []) {
  * @param {boolean} [p.replace] whether a note that changes an existing one replaces it (the product's behaviour, R-014); false files notes only, adding
  * @param {AbortSignal} [p.signal]
  * @param {(event:object)=>void} [p.onResult]
+ * @param {(event:object)=>void} [p.onEvent] a running commentary for the replay view: `start`, then per note a `note` (the filing, the whole graph and where each fact a question needs now stands), an `answer` per answer (with the context sent) and `end`
  */
-export async function runBrainArm({ lib, controls, scenario, fileWith, answerWith, makeClient, repeat = 1, replace = true, signal, onResult }) {
+export async function runBrainArm({ lib, controls, scenario, fileWith, answerWith, makeClient, repeat = 1, replace = true, signal, onResult, onEvent }) {
   const filing = [];
   const answers = [];
   const clock = { value: timeOf(scenario.notes[0].at) };
@@ -120,6 +121,45 @@ export async function runBrainArm({ lib, controls, scenario, fileWith, answerWit
   const removedTexts = [];
   const stopped = () => signal?.aborted === true;
 
+  /** The whole graph as it stands, for the replay view only. */
+  async function snapshot() {
+    const items = [];
+    const categories = [];
+    const edges = [];
+    let cursor = null;
+    do {
+      const r = await lib.query(adapter, { version: 1, graphId: login.value.graphId, from: { all: true }, return: { shape: 'subgraph', includeData: true }, page: { limit: 500, ...(cursor === null ? {} : { cursor }) } });
+      if (!r.ok) throw new Error(`could not read the brain: ${r.error.message}`);
+      for (const n of r.value.nodes) (n.partition === 'item' ? items : categories).push(n);
+      edges.push(...r.value.edges);
+      cursor = r.value.nextCursor ?? null;
+    } while (cursor !== null);
+    return { items, categories, edges, info: { itemCount: items.length, categoryCount: categories.length, edgeCount: edges.length } };
+  }
+
+  /** Every fact some question needs (the first phrase of each must group), told apart by that phrase. */
+  const tracked = [];
+  for (const q of scenario.questions) {
+    if (q.expectNothing === true) continue;
+    for (const group of q.must ?? []) {
+      const known = tracked.find((t) => t.label === group[0]);
+      if (known === undefined) tracked.push({ label: group[0], alternatives: group, questions: [q.id] });
+      else known.questions.push(q.id);
+    }
+  }
+  const said = []; // the tokens of every note filed so far
+
+  /** Where each tracked fact stands: not said yet, stored, stored and then replaced, or said but never stored. */
+  function standing(shot) {
+    const texts = shot.items.map((n) => tokens(Object.values(n.data ?? {}).filter((v) => typeof v === 'string').join(' ')));
+    return tracked.map((t) => {
+      const [mentioned] = groupsIn([t.alternatives], said);
+      const [inBrain] = groupsIn([t.alternatives], texts);
+      const [wasReplaced] = groupsIn([t.alternatives], removedTexts);
+      return { label: t.label, status: !mentioned ? 'not-yet' : inBrain ? 'stored' : wasReplaced ? 'replaced' : 'missing' };
+    });
+  }
+
   async function ask(question) {
     const items = await stored();
     for (const a of answerers) {
@@ -149,13 +189,22 @@ export async function runBrainArm({ lib, controls, scenario, fileWith, answerWit
         };
         answers.push(record);
         onResult?.(record);
+        onEvent?.({ type: 'answer', after: question.after, record, context: requests[0] === undefined ? '' : entriesOf(requests[0].content) });
       }
     }
     return true;
   }
 
+  onEvent?.({
+    type: 'start',
+    scenario: { id: scenario.id, title: scenario.title, description: scenario.description ?? '', notes: scenario.notes, questions: scenario.questions },
+    tracked: tracked.map((t) => ({ label: t.label, questions: t.questions })),
+  });
   for (const note of scenario.notes) {
-    if (stopped()) return { filing, answers, aborted: true };
+    if (stopped()) {
+      onEvent?.({ type: 'end', aborted: true });
+      return { filing, answers, aborted: true };
+    }
     clock.value = Math.max(clock.value, timeOf(note.at));
     const before = filer.log.length;
     const proposed = await filerCaci.propose(token, { text: note.text });
@@ -173,10 +222,24 @@ export async function runBrainArm({ lib, controls, scenario, fileWith, answerWit
     }
     const requests = filer.log.slice(before).filter((e) => e.capability === 'categorise');
     filing.push({ note: note.id, at: note.at, ok: error === null, error, attempts: requests.length, tokens: sum(requests.map((e) => e.usage).filter((u) => u !== null)), replaced: error === null ? replaced : [], tidied, facts: error === null && proposed.ok ? (proposed.value.summary.newItems?.length ?? 0) : 0 });
+    said.push(tokens(note.text));
+    if (onEvent !== undefined) {
+      const shot = await snapshot();
+      const summary = proposed.ok ? proposed.value.summary : null;
+      const ids = (list) => (Array.isArray(list) ? list : []);
+      onEvent({
+        type: 'note', index: filing.length - 1, note, filing: filing.at(-1), graph: shot, tracked: standing(shot),
+        added: summary === null ? null : { items: ids(summary.newItems), updatedItems: ids(summary.updatedItems), categories: ids(summary.newCategories), reusedCategories: ids(summary.reusedCategories) },
+      });
+    }
     for (const q of scenario.questions.filter((x) => x.after === note.id)) {
-      if (!(await ask(q))) return { filing, answers, aborted: true };
+      if (!(await ask(q))) {
+        onEvent?.({ type: 'end', aborted: true });
+        return { filing, answers, aborted: true };
+      }
       clock.value = Math.max(clock.value, timeOf(note.at));
     }
   }
+  onEvent?.({ type: 'end', aborted: false });
   return { filing, answers, aborted: false };
 }

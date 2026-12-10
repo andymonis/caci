@@ -4,6 +4,9 @@
 // Data is in memory unless you start with `--db ./data/caci.db`, which keeps it in a SQLite file.
 import { assertLocalDevelopment, createApp } from './app.mjs';
 import { openStorage } from './storage.mjs';
+import { loadBuiltPieces } from '../brain-eval/built-pieces.mjs';
+import { runReplay } from '../brain-eval/replay.mjs';
+import { loadScenarios } from '../brain-eval/scenario.mjs';
 
 assertLocalDevelopment();
 
@@ -25,6 +28,24 @@ if (realModel && !key.ok) {
   console.error(`--real-model needs a key: ${key.error.message}. Starting with the demo model only.`);
 }
 
+// The replay tab: the brain-eval scenarios, run note by note. Models are free demo ones unless the page asks for the real one.
+const pieces = await loadBuiltPieces();
+const loaded = loadScenarios(new URL('../brain-eval/scenarios', import.meta.url).pathname);
+if (!loaded.ok) {
+  console.error(`The replay tab is off: ${loaded.problems.join('; ')}`);
+}
+const replayScenarios = loaded.ok ? loaded.scenarios : [];
+let realClient = null;
+const replay = {
+  scenarios: replayScenarios.map((s) => ({ id: s.id, title: s.title, description: s.description ?? '', notes: s.notes.length, questions: s.questions.length })),
+  realAvailable: realModel && key?.ok === true,
+  run: ({ scenario, replace, network }) => {
+    const chosen = replayScenarios.find((s) => s.id === scenario);
+    if (network) realClient ??= anthropic.createAnthropicClient({ apiKey: key.value });
+    return runReplay({ lib: pieces.lib, controls, scenario: chosen, replace, makeClient: network ? () => realClient : () => pieces.lib.createDemoModelClient() });
+  },
+};
+
 let store;
 try {
   store = openStorage(lib, process.argv);
@@ -36,6 +57,7 @@ try {
 const explorer = createApp(lib, {
   adapter: store.adapter,
   storage: store.storage,
+  ...(loaded.ok ? { replay } : {}),
   capture: {
     createController: app.createController,
     createLlm: withControls(llm.createLlm, controls),
@@ -55,6 +77,6 @@ process.on('SIGINT', async () => {
 });
 console.log(
   key?.ok
-    ? 'Capture can use the real model (a per-request switch). That sends the note and the category names to Anthropic.'
+    ? 'Capture and Replay can use the real model (a per-request switch). That sends notes and questions to Anthropic and costs money.'
     : 'Capture uses the free demo model.',
 );

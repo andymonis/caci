@@ -2,6 +2,7 @@ import { computeLayout, describeDiff, diffGraphs, edgeKey, edgePath, mergeOrder,
 import { queryPresets, rejected, scenarios } from './scenarios.js';
 import { applyGhosts, describeFailure, FINAL_CODES, proposalHeadline, realModelSwitch } from './capture.js';
 import { resetLabels, resetTitle, storageLabel } from './storage.js';
+import { answerSummary, buildSteps, filingLines, losses, stepHeadline, trackerRows } from './replay.js';
 const $ = (id) => document.getElementById(id);
 const SVG_NS = 'http://www.w3.org/2000/svg';
 const svg = $('canvas');
@@ -25,6 +26,10 @@ const state = {
   hit: null, // { nodes: Set, edges: Set } of the last query result, shown highlighted
   capture: null, // { proposal, ghosts } while a proposal waits for approval; drawn over the graph, never part of state.data
   captureAvailable: false,
+  replay: null, // { trace, steps, index, timer } while a replay is shown; the graph on the stage is then the replay's, not the store's
+  replayAvailable: false,
+  replayRealAvailable: false,
+  replayScenarios: [],
 };
 
 function svgEl(name, attrs = {}) {
@@ -366,6 +371,7 @@ async function loadGraphs() {
 }
 
 async function refresh({ animate = true } = {}) {
+  if (state.replay !== null) return;
   await loadGraphs();
   if (state.graphId === null) return render(null, { animate: false });
   const result = await api(`/api/graphs/${encodeURIComponent(state.graphId)}`);
@@ -373,9 +379,7 @@ async function refresh({ animate = true } = {}) {
   render(result.value, { animate });
 }
 
-async function switchGraph(graphId) {
-  clearCapture();
-  state.graphId = graphId;
+function clearStage() {
   state.data = null;
   state.selection = null;
   state.order = { item: [], category: [] };
@@ -385,6 +389,12 @@ async function switchGraph(graphId) {
   highlight(null);
   renderSelection();
   setChange('');
+}
+
+async function switchGraph(graphId) {
+  clearCapture();
+  state.graphId = graphId;
+  clearStage();
   if (!state.rawDirty) $('raw').value = sampleRaw();
   clearQuery();
   if (!state.queryDirty) $('query-json').value = queryTemplate();
@@ -778,6 +788,158 @@ async function startCapture() {
   refreshCaptureSwitch();
 }
 
+// ---------- replay: a brain-eval scenario run note by note, with the graph after each note ----------
+
+const REPLAY_PAUSE_MS = 1200;
+
+function replayStatus(text, bad = false) {
+  const el = $('replay-status');
+  el.textContent = text;
+  el.className = bad ? 'hint bad' : 'hint';
+}
+
+function refreshReplaySwitch() {
+  const available = state.replayRealAvailable;
+  $('replay-real').disabled = !available;
+  if (!available) $('replay-real').checked = false;
+  const on = $('replay-real').checked;
+  $('replay-real-hint').textContent = !available
+    ? 'Off. Start the explorer with --real-model and ANTHROPIC_API_KEY set to use a real model.'
+    : on ? 'This sends every note and question in the scenario to Anthropic and costs money.' : 'Optional. Calls the real model.';
+  $('replay-real-hint').className = on ? 'hint bad' : 'hint';
+}
+
+function showReplaySummary() {
+  const found = state.replayScenarios.find((x) => x.id === $('replay-scenario').value);
+  $('replay-summary').textContent = found === undefined ? '' : `${found.notes} notes, ${found.questions} questions. ${found.description}`;
+}
+
+/** While a replay is on the stage, the rest of the explorer must not change the store behind it. */
+function lockExplorer(on) {
+  for (const el of document.querySelectorAll('.controls > section:not(#replay)')) el.inert = on;
+  for (const id of ['graph-select', 'auto-refresh', 'reset']) $(id).disabled = on;
+}
+
+function listItems(target, rows) {
+  target.replaceChildren(...rows.map(({ cls, symbol, text }) => html('li', cls === undefined ? {} : { class: cls }, ...(symbol === undefined ? [] : [html('span', { class: 'sym' }, symbol)]), text)));
+}
+
+function showReplayStep(index) {
+  const r = state.replay;
+  r.index = Math.min(Math.max(index, 0), r.steps.length - 1);
+  const step = r.steps[r.index];
+  render(step.graph, { animate: true });
+  $('replay-slider').value = String(r.index);
+  replayStatus(stepHeadline(step, r.steps.length));
+  $('replay-step').textContent = step.note === null ? step.title : `${step.title} · ${step.note.at}`;
+  $('replay-note').textContent = step.note?.text ?? '';
+  $('replay-note').hidden = step.note === null;
+  listItems($('replay-filing'), filingLines(step).map((text) => ({ text, ...(text.startsWith('− REPLACED') ? { cls: 'lost' } : {}) })));
+  listItems($('replay-tracker'), trackerRows(step).map((t) => ({ cls: t.lost ? 'lost' : t.status === 'not-yet' ? 'dim' : undefined, symbol: t.symbol, text: `${t.label}: ${t.text}` })));
+  $('replay-answers').replaceChildren(...step.answers.map((event) => {
+    const a = answerSummary(event);
+    const used = a.entriesUsed === null ? '' : ` (${a.entriesUsed} used, ${a.entriesLeftOut ?? 0} left out)`;
+    const body = [`answer: ${a.answer}`, ...a.reasons.map((x) => `· ${x}`), '', `context sent${used}:`, ...(a.contextLines.length === 0 ? ['(nothing)'] : a.contextLines)].join('\n');
+    return html('details', { class: `replay-answer${a.pass ? '' : ' fail'}` }, html('summary', {}, `${a.pass ? '✓' : '✗'} ${a.question}${a.lostAt === null ? '' : ` — lost at ${a.lostAt}`}`), html('pre', {}, body));
+  }));
+  if (step.answers.length === 0) $('replay-answers').replaceChildren(html('span', { class: 'hint' }, 'None.'));
+}
+
+function stopReplayTimer() {
+  if (state.replay?.timer) clearTimeout(state.replay.timer);
+  if (state.replay) state.replay.timer = null;
+  $('replay-play').textContent = 'Play';
+}
+
+function playReplay() {
+  const r = state.replay;
+  if (r === null) return;
+  if (r.timer !== null) return stopReplayTimer();
+  if (r.index >= r.steps.length - 1) showReplayStep(0);
+  $('replay-play').textContent = 'Pause';
+  const tick = () => {
+    if (state.replay !== r) return;
+    if (r.index >= r.steps.length - 1) return stopReplayTimer();
+    showReplayStep(r.index + 1);
+    r.timer = setTimeout(tick, REPLAY_PAUSE_MS);
+  };
+  r.timer = setTimeout(tick, 0);
+}
+
+function enterReplay(trace) {
+  stopScenario();
+  clearCapture();
+  const steps = buildSteps(trace.events);
+  state.replay = { trace, steps, index: 0, timer: null };
+  lockExplorer(true);
+  clearStage();
+  $('replay-transport').hidden = false;
+  $('replay-detail').hidden = false;
+  $('replay-slider').max = String(steps.length - 1);
+  const lost = losses(steps);
+  listItems($('replay-losses'), lost.length === 0
+    ? [{ cls: 'dim', text: 'None: every fact a question needs was stored and kept.' }]
+    : lost.map((l) => ({ cls: 'lost', symbol: l.status === 'replaced' ? '✕' : '○', text: `${l.label}: ${l.status === 'replaced' ? 'deleted' : 'never stored'} at ${l.note ?? 'start'}` })));
+  showReplayStep(0);
+}
+
+async function exitReplay() {
+  if (state.replay === null) return;
+  stopReplayTimer();
+  state.replay = null;
+  lockExplorer(false);
+  $('replay-transport').hidden = true;
+  $('replay-detail').hidden = true;
+  replayStatus('');
+  await switchGraph(state.graphId);
+}
+
+async function runReplayScenario() {
+  const scenario = $('replay-scenario').value;
+  const real = $('replay-real').checked;
+  const body = { scenario, replace: $('replay-replace').checked, ...(real ? { network: true } : {}) };
+  $('replay-run').disabled = true;
+  replayStatus(real ? 'Running with the real model. This can take a minute or two…' : 'Running…');
+  const result = await api('/api/replay/run', 'POST', body);
+  $('replay-run').disabled = false;
+  log('replay: run', body, result.ok ? { ok: true, value: { mode: result.value.mode, events: result.value.events.length, aborted: result.value.aborted } } : result);
+  if (!result.ok) return replayStatus(result.error.message ?? result.error.code, true);
+  if (state.replay !== null) {
+    stopReplayTimer();
+    state.replay = null;
+  }
+  enterReplay(result.value);
+}
+
+$('replay-scenario').addEventListener('change', showReplaySummary);
+$('replay-real').addEventListener('change', refreshReplaySwitch);
+$('replay-run').addEventListener('click', runReplayScenario);
+$('replay-prev').addEventListener('click', () => {
+  stopReplayTimer();
+  showReplayStep(state.replay.index - 1);
+});
+$('replay-next').addEventListener('click', () => {
+  stopReplayTimer();
+  showReplayStep(state.replay.index + 1);
+});
+$('replay-play').addEventListener('click', playReplay);
+$('replay-exit').addEventListener('click', exitReplay);
+$('replay-slider').addEventListener('input', (event) => {
+  stopReplayTimer();
+  showReplayStep(Number(event.target.value));
+});
+
+async function startReplay() {
+  const status = await api('/api/replay/status');
+  $('replay').hidden = !status.ok;
+  if (!status.ok) return;
+  state.replayScenarios = status.value.scenarios;
+  state.replayRealAvailable = status.value.network.available;
+  $('replay-scenario').replaceChildren(...state.replayScenarios.map((x) => html('option', { value: x.id }, x.title)));
+  showReplaySummary();
+  refreshReplaySwitch();
+}
+
 async function ensureDemoGraph() {
   const ids = await loadGraphs();
   if (ids.length === 0) {
@@ -800,4 +962,5 @@ async function startStorage() {
 loadScenario(scenarios[0].id);
 await startStorage();
 await startCapture();
+await startReplay();
 await ensureDemoGraph();

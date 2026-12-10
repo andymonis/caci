@@ -52,6 +52,7 @@ The draft has the **words that were typed** as dated notes (older facts from bef
 | `text.mjs`, `score.mjs` | the scoring rules: normalisation, whole-word phrase matching, stale phrases and the cues that excuse them |
 | `brain-arm.mjs` | the brain arm: the real stack in memory, notes filed at their dates, questions as status requests, and the diagnostic |
 | `replay-arm.mjs` | the replay arm: the same capability, shown every raw note |
+| `replay.mjs`, `built-pieces.mjs` | one scenario run through the brain arm with a running commentary (the graph after each note, where each needed fact stands, what each answer was shown), for the explorer's Replay tab; and the built product pieces both the command and that tab load |
 | `pad.mjs` | the seeded filler |
 | `args.mjs`, `runner.mjs`, `report.mjs`, `compare.mjs`, `rescore.mjs`, `cli.mjs`, `run.mjs` | the options, running, the report, comparing two runs, re-scoring a saved run, the command |
 | `list.mjs` | prints the whole library on one page (`scenarios/REVIEW.md`) |

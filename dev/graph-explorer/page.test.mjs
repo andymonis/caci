@@ -12,7 +12,7 @@ const html = readFileSync(join(publicDir, 'index.html'), 'utf8');
 
 describe('the explorer page', () => {
   it('finds its scripts (so the checks below cannot pass by looking at nothing)', () => {
-    expect(sources.sort()).toEqual(['app.js', 'capture.js', 'layout.js', 'scenarios.js', 'storage.js']);
+    expect(sources.sort()).toEqual(['app.js', 'capture.js', 'layout.js', 'replay.js', 'scenarios.js', 'storage.js']);
   });
 
   it.each(sources)('%s never writes HTML or runs text as code', (file) => {
@@ -34,6 +34,12 @@ describe('the explorer page', () => {
     for (const url of [...html.matchAll(/(?:src|href)="([^"]+)"/g)].map((m) => m[1])) expect(url, url).toMatch(/^\//);
     // the SVG namespace is an identifier, not an address anything is fetched from
     for (const file of sources) expect(readFileSync(join(publicDir, file), 'utf8').replaceAll('http://www.w3.org/2000/svg', ''), file).not.toMatch(/https?:\/\/|@import/);
+  });
+
+  it('the replay panel is hidden until the server says the replay is on, and its real-model switch starts off', () => {
+    expect(html).toMatch(/<section id="replay" hidden>/);
+    expect(html).toMatch(/<input type="checkbox" id="replay-real">/);
+    expect(html).toMatch(/<section id="replay-detail" hidden>/);
   });
 
   it('the capture panel is hidden until the server says capture is on, and the real-model switch starts off', () => {

@@ -5,24 +5,12 @@ import { fileURLToPath } from 'node:url';
 import { assertLocalDevelopment } from '../shared/server-kit.mjs';
 import { loadControlsOrThrow } from '../shared/controls.mjs';
 import { main } from './cli.mjs';
+import { loadBuiltPieces } from './built-pieces.mjs';
 import { loadScenarios } from './scenario.mjs';
 
 assertLocalDevelopment('The brain evaluation');
 
-const dist = async (path) => import(`../../dist/${path}`);
-const [app, caci, memory, graph, llm, testing, anthropic, users, controlsFiles] = await Promise.all([
-  dist('app/index.js'), dist('caci/index.js'), dist('graph_store/adapters/memory/index.js'), dist('graph_store/index.js'), dist('llm/index.js'),
-  dist('llm/testing/index.js'), dist('llm/anthropic/index.js'), dist('users/index.js'), dist('service/controls-files.js'),
-]);
-
-const lib = {
-  createMemoryAdapter: memory.createMemoryAdapter, query: graph.query,
-  createUserController: users.createUserController, createMemoryUserStore: users.createMemoryUserStore, createMemorySessionStore: users.createMemorySessionStore,
-  createPasswordHasher: users.createPasswordHasher, createLoginThrottle: users.createLoginThrottle, createRegistrationThrottle: users.createRegistrationThrottle,
-  createController: app.createController, createItemIdGenerator: app.createItemIdGenerator, createCaciController: caci.createCaciController,
-  createLlm: llm.createLlm, createLlmConfig: llm.createLlmConfig, createDemoModelClient: llm.createDemoModelClient, createScriptedModelClient: testing.createScriptedModelClient,
-  DEFAULT_TIERS: llm.DEFAULT_TIERS, createAnthropicClient: anthropic.createAnthropicClient, readAnthropicKey: anthropic.readAnthropicKey,
-};
+const { lib, controlsFiles } = await loadBuiltPieces();
 
 const controller = new AbortController();
 process.once('SIGINT', () => {

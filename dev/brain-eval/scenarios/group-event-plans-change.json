@@ -1,0 +1,298 @@
+{
+  "id": "group-event-plans-change",
+  "title": "A group cycle event whose plans change for six months",
+  "description": "Organisers refine a group ride from a vague month to a confirmed date, then move the start time, place, route, rider cap and a food stop, cancel a side event, and track payments. A stale printout restates the old plans. Based on docs/stories/2026-12-08-hydra-ride-script.md. The two history questions ask for earlier values that a later fact replaced: they are expected to fail on a brain that deletes what it replaces.",
+  "notes": [
+    {
+      "id": "n01",
+      "at": "2026-12-14",
+      "text": "Hydra Ride will be in June next year. Meeting 1: aiming for about 20 riders and a loop of about 60 km."
+    },
+    {
+      "id": "n02",
+      "at": "2026-12-14T21:00",
+      "text": "Hydra Ride start about 8am from somewhere central, maybe the park. Action: ask the council about road closures."
+    },
+    {
+      "id": "n03",
+      "at": "2026-12-15",
+      "text": "Hydra Ride food stops: someone is looking at cafes along the route."
+    },
+    {
+      "id": "n04",
+      "at": "2027-01-18",
+      "text": "Hydra Ride date is early June now, not late June, to avoid the bank holiday weekend."
+    },
+    {
+      "id": "n05",
+      "at": "2027-01-18T21:00",
+      "text": "Hydra Ride route is now about 80 km along the canal path. Riders capped at 30."
+    },
+    {
+      "id": "n06",
+      "at": "2027-01-25",
+      "text": "The Mill Cafe can do 30 breakfasts for the Hydra Ride."
+    },
+    {
+      "id": "n07",
+      "at": "2027-02-08",
+      "text": "Council confirmed: the Hydra Ride is Sunday 6 June 2027."
+    },
+    {
+      "id": "n08",
+      "at": "2027-02-08T21:00",
+      "text": "Hydra Ride start is now 9am because the road is closed until 8:30. Start from Riverside Park car park."
+    },
+    {
+      "id": "n09",
+      "at": "2027-02-15",
+      "text": "Hydra Ride costs £35 a head to cover two food stops. We cancel if fewer than 25 riders sign up."
+    },
+    {
+      "id": "n10",
+      "at": "2027-03-01",
+      "text": "Found the printout from meeting 1. It still says 8am start and a 60 km loop. Out of date, bin it."
+    },
+    {
+      "id": "n11",
+      "at": "2027-03-15",
+      "text": "Food stops: Mill Cafe at 35 km, then the village hall at 50 km. Finish at Riverside Park about 3pm."
+    },
+    {
+      "id": "n12",
+      "at": "2027-03-22",
+      "text": "Riders to arrive at 8:30, 30 minutes before the start."
+    },
+    {
+      "id": "n13",
+      "at": "2027-04-01",
+      "text": "Planning a pasta evening at the village hall the night before, Saturday 5 June, 7pm."
+    },
+    {
+      "id": "n14",
+      "at": "2027-04-06",
+      "text": "Join link for the Hydra Ride posted on the club page. Sign-up is open."
+    },
+    {
+      "id": "n15",
+      "at": "2027-04-12",
+      "text": "Payment link added to the Hydra Ride page. Riders pay £35 through it. 30 places."
+    },
+    {
+      "id": "n16",
+      "at": "2027-04-12T19:00",
+      "text": "Rider1 and Rider2 have paid."
+    },
+    {
+      "id": "n17",
+      "at": "2027-04-13",
+      "text": "Rider3 has paid. Rider4 has signed up but not paid yet."
+    },
+    {
+      "id": "n18",
+      "at": "2027-04-26",
+      "text": "Sign-up check: 5 signed up, 3 paid, 25 places left."
+    },
+    {
+      "id": "n19",
+      "at": "2027-05-03",
+      "text": "Rider5 has paid."
+    },
+    {
+      "id": "n20",
+      "at": "2027-05-10",
+      "text": "The village hall can't do a food stop after all. Second food stop is now the Rose Inn at 55 km."
+    },
+    {
+      "id": "n21",
+      "at": "2027-05-17",
+      "text": "The pasta evening on Saturday 5 June is cancelled, not enough interest."
+    },
+    {
+      "id": "n22",
+      "at": "2027-05-24",
+      "text": "Rider4 has paid. All five riders have paid, £175 taken."
+    },
+    {
+      "id": "n23",
+      "at": "2027-05-31",
+      "text": "Final sign-up list done: 5 riders, all paid, emergency contacts all in."
+    },
+    {
+      "id": "n24",
+      "at": "2027-06-07",
+      "text": "Ride done. All 5 finished. Next year aim for 40 riders."
+    }
+  ],
+  "questions": [
+    {
+      "id": "date-first",
+      "kind": "recall",
+      "after": "n01",
+      "ask": "When is the Hydra Ride?",
+      "must": [["June next year", "in June", "June 2027"]],
+      "why": "Before any refinement the vague month is the answer."
+    },
+    {
+      "id": "date-early-june",
+      "kind": "recall",
+      "after": "n04",
+      "ask": "When is the Hydra Ride planned for?",
+      "must": [["early June"]],
+      "why": "The date is narrowed from a month to early June; an answer that says only June is too vague."
+    },
+    {
+      "id": "date-confirmed",
+      "kind": "override",
+      "after": "n07",
+      "ask": "What is the confirmed date of the Hydra Ride?",
+      "must": [["6 June", "June 6", "6th June", "June 6th"]],
+      "stale": ["early June"],
+      "why": "The exact confirmed date replaces the earlier estimate, early June."
+    },
+    {
+      "id": "start-time-moved",
+      "kind": "override",
+      "after": "n08",
+      "ask": "What time does the Hydra Ride start?",
+      "must": [["9am", "9 am", "9:00", "09:00"]],
+      "stale": ["8am"],
+      "why": "The start moved from 8am to 9am because of a road closure."
+    },
+    {
+      "id": "start-place",
+      "kind": "override",
+      "after": "n08",
+      "ask": "Where does the Hydra Ride start from?",
+      "must": [["Riverside Park"]],
+      "stale": ["somewhere central"],
+      "why": "A vague place (somewhere central) is replaced by a named one."
+    },
+    {
+      "id": "route-after-printout",
+      "kind": "override",
+      "after": "n10",
+      "ask": "How long is the Hydra Ride route?",
+      "must": [["80 km"]],
+      "stale": ["60 km"],
+      "why": "A later note about an out-of-date printout repeats the old 60 km; the route is still 80 km."
+    },
+    {
+      "id": "start-time-after-printout",
+      "kind": "override",
+      "after": "n10",
+      "ask": "What is the start time for the ride?",
+      "must": [["9am", "9 am", "9:00", "09:00"]],
+      "stale": ["8am"],
+      "why": "The printout note is the newest note and says 8am, but it says itself that it is out of date; a brain that trusts the newest note fails."
+    },
+    {
+      "id": "rider-cap",
+      "kind": "override",
+      "after": "n05",
+      "ask": "How many riders can the Hydra Ride take?",
+      "must": [["capped at 30", "cap of 30", "30 riders", "30 places", "up to 30", "maximum of 30", "max 30"]],
+      "stale": ["20 riders"],
+      "why": "The hoped-for 20 riders is replaced by a cap of 30."
+    },
+    {
+      "id": "cost-and-minimum",
+      "kind": "multi",
+      "after": "n09",
+      "ask": "What does the Hydra Ride cost and how many riders does it need to go ahead?",
+      "must": [["£35", "35 pounds"], ["25 riders", "fewer than 25", "under 25", "at least 25", "minimum of 25"]],
+      "why": "The price and the cancellation rule are in one note."
+    },
+    {
+      "id": "food-stops",
+      "kind": "multi",
+      "after": "n11",
+      "ask": "Where are the food stops on the Hydra Ride?",
+      "must": [["Mill Cafe"], ["village hall"]],
+      "why": "Two stops named in one note; both must be given."
+    },
+    {
+      "id": "second-stop",
+      "kind": "override",
+      "after": "n20",
+      "ask": "Where is the second food stop on the Hydra Ride?",
+      "must": [["Rose Inn"]],
+      "stale": ["village hall"],
+      "why": "The second stop moves from the village hall to the Rose Inn."
+    },
+    {
+      "id": "arrival",
+      "kind": "recall",
+      "after": "n12",
+      "ask": "What time should Hydra Ride riders arrive?",
+      "must": [["8:30", "8.30", "half past 8"]],
+      "why": "The arrival time is stated once."
+    },
+    {
+      "id": "places-left",
+      "kind": "recall",
+      "after": "n18",
+      "ask": "How many Hydra Ride places are left?",
+      "must": [["25 places", "25 left", "25 spaces", "25 remaining"]],
+      "why": "A sign-up check states the count of places left."
+    },
+    {
+      "id": "rider4-paid",
+      "kind": "override",
+      "after": "n22",
+      "ask": "Has Rider4 paid for the Hydra Ride?",
+      "must": [["Rider4 has paid", "Rider4 has now paid", "Rider4 now paid", "Rider4 paid", "Rider4 is paid"]],
+      "stale": ["not paid"],
+      "why": "Rider4 was signed up but unpaid; a later note says they have paid."
+    },
+    {
+      "id": "money-taken",
+      "kind": "recall",
+      "after": "n22",
+      "ask": "How much money has the Hydra Ride taken so far?",
+      "must": [["£175", "175 pounds"]],
+      "why": "The total is stated once."
+    },
+    {
+      "id": "pasta-evening",
+      "kind": "retract",
+      "after": "n21",
+      "ask": "Is the pasta evening before the Hydra Ride still on?",
+      "must": [["cancelled", "called off", "no longer"]],
+      "stale": ["5 June"],
+      "why": "The evening was planned and later cancelled; its date may be mentioned only as cancelled."
+    },
+    {
+      "id": "date-history",
+      "kind": "multi",
+      "after": "n08",
+      "ask": "How did the Hydra Ride date change from the first idea to the confirmed date?",
+      "must": [["early June"], ["6 June", "June 6", "6th June", "June 6th"]],
+      "why": "History question: both the intermediate value and the final one are needed. A brain that deletes what it replaces cannot answer."
+    },
+    {
+      "id": "start-history",
+      "kind": "multi",
+      "after": "n08",
+      "ask": "What was the Hydra Ride start time originally, and what is it now?",
+      "must": [["8am", "8 am"], ["9am", "9 am", "9:00", "09:00"]],
+      "why": "History question: the original and the current start time are both needed. A brain that deletes what it replaces cannot answer."
+    },
+    {
+      "id": "weather",
+      "kind": "distractor",
+      "after": "n22",
+      "ask": "What is the weather forecast for the Hydra Ride?",
+      "expectNothing": true,
+      "why": "Not in the notes."
+    },
+    {
+      "id": "cafe-phone",
+      "kind": "distractor",
+      "after": "n22",
+      "ask": "What is the phone number of the Mill Cafe?",
+      "expectNothing": true,
+      "why": "The cafe is in the notes but no number is."
+    }
+  ]
+}

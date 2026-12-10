@@ -54,6 +54,27 @@
         <p class="hint">Dashed = proposed. A ringed category already exists and would be reused. The demo model is free: it matches words in the note to category names.</p>
       </section>
 
+      <section id="replay" hidden>
+        <h2>Replay a scenario</h2>
+        <select id="replay-scenario" aria-label="Brain-eval scenario"></select>
+        <p id="replay-summary" class="hint"></p>
+        <label class="inline"><input type="checkbox" id="replay-replace" checked> a note that changes an older one replaces it (as the product does)</label>
+        <label class="inline"><input type="checkbox" id="replay-real"> use the real model</label>
+        <p id="replay-real-hint" class="hint"></p>
+        <div class="row"><button type="button" id="replay-run">Run and replay</button></div>
+        <div id="replay-transport" hidden>
+          <input id="replay-slider" type="range" min="0" max="0" step="1" value="0" aria-label="Step through the notes">
+          <div class="row">
+            <button type="button" id="replay-prev" title="Back one note">◀</button>
+            <button type="button" id="replay-play">Play</button>
+            <button type="button" id="replay-next" title="Forward one note">▶</button>
+            <button type="button" id="replay-exit" class="ghost">Back to the graph</button>
+          </div>
+        </div>
+        <p id="replay-status" class="hint" aria-live="polite"></p>
+        <p class="hint">Runs the scenario's notes through the real filing, one by one, and keeps the graph after each. Free with the demo model.</p>
+      </section>
+
       <section>
         <h2>Add or update a node</h2>
         <form id="form-node">
@@ -141,6 +162,18 @@
     </section>
 
     <aside class="panel side">
+      <section id="replay-detail" hidden>
+        <h2>Replay</h2>
+        <h3 id="replay-step"></h3>
+        <p id="replay-note" class="replay-note"></p>
+        <ul id="replay-filing" class="replay-list"></ul>
+        <h3>Facts the questions need</h3>
+        <ul id="replay-tracker" class="replay-list"></ul>
+        <h3>Questions asked after this note</h3>
+        <div id="replay-answers" class="stack"></div>
+        <h3>Facts lost in the whole run</h3>
+        <ul id="replay-losses" class="replay-list"></ul>
+      </section>
       <section>
         <h2>Selected</h2>
         <div id="selection" class="hint">Nothing selected.</div>

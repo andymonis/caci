@@ -17,6 +17,7 @@ const FILES = {
   '/layout.js': ['layout.js', 'text/javascript; charset=utf-8'],
   '/scenarios.js': ['scenarios.js', 'text/javascript; charset=utf-8'],
   '/capture.js': ['capture.js', 'text/javascript; charset=utf-8'],
+  '/replay.js': ['replay.js', 'text/javascript; charset=utf-8'],
   '/storage.js': ['storage.js', 'text/javascript; charset=utf-8'],
   '/style.css': ['style.css', 'text/css; charset=utf-8'],
 };
@@ -36,6 +37,10 @@ export function assertLocalDevelopment(env = process.env) {
  *            (`controllerOptions` are passed to every controller: tests use them to shorten how long a proposal lasts).
  *            It uses a demo model that costs nothing. The real model is used only when the server was started
  *            with `realModel: true` AND `apiKey` is set, and then only for requests that ask for it with `network: true`.
+ * @param options.replay turns on the Replay tab (a brain-eval scenario run note by note, with the graph after each note):
+ *            { scenarios: [{ id, title, description, notes, questions }], realAvailable, run({ scenario, replace, network }) -> the trace }.
+ *            `run` is supplied by the server script (it holds the model clients); the real model is used only for requests with `network: true`,
+ *            and only when `realAvailable` is true.
  */
 export function createApp(lib, options = {}) {
   const adapter = options.adapter ?? lib.createMemoryAdapter();
@@ -162,6 +167,37 @@ export function createApp(lib, options = {}) {
     throw new HttpError(404, 'no such API route');
   }
 
+  let replaying = false; // a replay can take a minute with the real model, and each one uses its own empty graph: one at a time
+
+  async function replayRoute(req, res, parts, { send, readJson }) {
+    const replay = options.replay;
+    if (replay === undefined) throw new HttpError(404, 'the replay is not available in this explorer');
+    const route = parts.slice(1).join('/');
+    if (route === 'status' && req.method === 'GET') {
+      return send(res, 200, { ok: true, value: { scenarios: replay.scenarios, network: { available: replay.realAvailable === true } } });
+    }
+    if (route === 'run' && req.method === 'POST') {
+      const body = await readJson(req);
+      checkBody(body, ['scenario', 'replace', 'network'], 'run');
+      if (typeof body.scenario !== 'string') throw new HttpError(400, 'scenario: must be text');
+      if (!replay.scenarios.some((x) => x.id === body.scenario)) throw new HttpError(400, `scenario: no scenario "${body.scenario}"`);
+      if (typeof body.replace !== 'boolean') throw new HttpError(400, 'replace: must be true or false');
+      if (body.network !== undefined && typeof body.network !== 'boolean') throw new HttpError(400, 'network: must be true or false');
+      if (body.network === true && replay.realAvailable !== true) {
+        throw new HttpError(409, 'the real model is off: start the explorer with --real-model and ANTHROPIC_API_KEY set');
+      }
+      if (replaying) throw new HttpError(409, 'a replay is already running: wait for it to finish');
+      replaying = true;
+      try {
+        const trace = await replay.run({ scenario: body.scenario, replace: body.replace, network: body.network === true });
+        return send(res, 200, { ok: true, value: { ...trace, mode: body.network === true ? 'real' : 'demo' } });
+      } finally {
+        replaying = false;
+      }
+    }
+    throw new HttpError(404, 'no such API route');
+  }
+
   async function api(req, res, url, { send, readJson }) {
     const parts = url.pathname.split('/').slice(2); // after /api
     const graphId = parts[1] === undefined ? undefined : decodeURIComponent(parts[1]);
@@ -201,6 +237,7 @@ export function createApp(lib, options = {}) {
       return send(res, 200, { ok: true, value: {} });
     }
     if (parts[0] === 'capture') return captureRoute(req, res, parts, { send, readJson });
+    if (parts[0] === 'replay') return replayRoute(req, res, parts, { send, readJson });
     throw new HttpError(404, 'no such API route');
   }
 
