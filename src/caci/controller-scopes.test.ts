@@ -114,14 +114,16 @@ describe('a circle scope', () => {
 });
 
 describe('the proposal is bound to its scope when it is made', () => {
-  it('two proposals for two circles each land in their own circle, whatever order they are approved in, and a scope sent at approval is ignored', async () => {
+  it('two proposals for two circles each land in their own circle, whatever order they are approved in, and a scope sent at approval is refused', async () => {
     const w = await setup();
     const a = await w.circle(1, 'ann');
     const b = await w.circle(2, 'ann');
     const pa = must(await w.caci.propose(w.tokens.ann, { text: NOTE, scope: circleScope(a) }));
     const pb = must(await w.caci.propose(w.tokens.ann, { text: `${NOTE} again`, scope: circleScope(b) }));
     const approve = w.caci.approve as unknown as (t: unknown, id: unknown, extra: unknown) => ReturnType<typeof w.caci.approve>;
-    must(await approve(w.tokens.ann, pb.id, { scope: circleScope(a) }));
+    // a scope sent at approval is refused by name (R-027: the approval input is strict) and changes nothing
+    expect(await approve(w.tokens.ann, pb.id, { scope: circleScope(a) })).toMatchObject({ ok: false, error: { source: 'caci', error: { code: 'INVALID_INPUT', field: 'scope' } } });
+    must(await w.caci.approve(w.tokens.ann, pb.id));
     must(await w.caci.approve(w.tokens.ann, pa.id));
     expect(await items(w, `circle-${a}`)).toBe(1);
     expect(await items(w, `circle-${b}`)).toBe(1);

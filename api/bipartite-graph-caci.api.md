@@ -44,7 +44,7 @@ export const CACI_ERROR_CODES: readonly ["UNAUTHENTICATED", "NOT_FOUND", "EXPIRE
 
 // @public (undocumented)
 export interface CaciController {
-    approve(token: unknown, proposalId: unknown): Promise<Result<ApprovedView, CaciError>>;
+    approve(token: unknown, proposalId: unknown, input?: unknown): Promise<Result<ApprovedView, CaciError>>;
     brainScopes(token: unknown): Promise<Result<{
         readonly items: readonly BrainScope[];
     }, CaciError>>;
@@ -233,6 +233,23 @@ export interface CleanReport {
     readonly checked: number;
     readonly complete: boolean;
     readonly removed: number;
+}
+
+// @public
+export interface ConflictView {
+    // (undocumented)
+    readonly conflict: number;
+    // (undocumented)
+    readonly current: {
+        readonly title: string;
+        readonly summary: string;
+    };
+    readonly kind: 'confirmed' | 'restates';
+    // (undocumented)
+    readonly proposed: {
+        readonly title: string;
+        readonly summary: string;
+    };
 }
 
 // @public (undocumented)
@@ -436,6 +453,7 @@ export function parseVerbs(text: string): Result<Verbs, readonly string[]>;
 
 // @public
 export interface ProposalView {
+    readonly conflicts?: readonly ConflictView[];
     // (undocumented)
     readonly createdAt: number;
     // (undocumented)

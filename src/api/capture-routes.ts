@@ -167,8 +167,8 @@ export function createCaptureRoutes(options: CaptureRoutesOptions): readonly Rou
     {
       method: 'POST',
       path: '/api/capture/proposals/:id/approve',
-      handler: signedIn([], async (ctx, token) => {
-        const done = await caci.approve(token, ctx.params.id);
+      handler: signedIn(['choices'], async (ctx, token) => {
+        const done = await caci.approve(token, ctx.params.id, ctx.body?.choices === undefined ? undefined : { choices: ctx.body.choices });
         return done.ok ? ok({ status: 200, body: { written: asJson(done.value) } }) : done;
       }),
     },

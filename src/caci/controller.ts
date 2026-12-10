@@ -1,4 +1,4 @@
-import { isCurrentFact, type ControllerError, type Controller, type PendingProposal, type ProposalSummary } from '../app/index.js';
+import { isCurrentFact, type ConflictChoice, type ControllerError, type Controller, type PendingProposal, type ProposalSummary } from '../app/index.js';
 import { err, ok, type JsonValue, type Result, type StorageAdapter } from '../graph_store/index.js';
 import { createRegistrationThrottle as createWindowLimiter, type Authenticated, type UserController } from '../users/index.js';
 import { parseScope, PERSONAL, type Provenance, type ResolvedScope, type ScopeResolver, type ScopesError, type Scope } from '../scopes/index.js';
@@ -87,6 +87,20 @@ export interface ProposalView {
   readonly rationale?: string;
   /** Where it will be written, for a circle proposal (the circle's name and id). Absent for a personal one, as before R-009. */
   readonly scope?: Provenance;
+  /**
+   * Conflicts (R-027 D14, D15), numbered from 1: what the brain holds and what the note says. Approving without a choice keeps
+   * the brain's value; `{ choices: [{ conflict, use: "new" }] }` writes the note's. Absent when there are none.
+   */
+  readonly conflicts?: readonly ConflictView[];
+}
+
+/** One conflict as a person sees it. */
+export interface ConflictView {
+  readonly conflict: number;
+  /** `confirmed`: the brain's value was confirmed. `restates`: the note repeats an earlier value. */
+  readonly kind: 'confirmed' | 'restates';
+  readonly current: { readonly title: string; readonly summary: string };
+  readonly proposed: { readonly title: string; readonly summary: string };
 }
 
 /** Facts found by words (R-022). */
@@ -235,7 +249,8 @@ export interface CaciController {
    * Writes the owner's pending proposal to their graph, once. If the write fails nothing is changed and the
    * proposal stays pending, so it can be tried again or rejected. Approving twice, or twice at once, writes once.
    */
-  approve(token: unknown, proposalId: unknown): Promise<Result<ApprovedView, CaciError>>;
+  /** Writes the owner's pending proposal. `input` may be `{ choices: [{ conflict, use }] }` for a proposal with conflicts (R-027 D15). */
+  approve(token: unknown, proposalId: unknown, input?: unknown): Promise<Result<ApprovedView, CaciError>>;
   /**
    * A short status, in a fixed format, for **the person who asks and nobody else**, from everything they can read
    * right now: their own brain and every circle brain they belong to (any role). Free text in (`text`, 1 to 500
@@ -321,7 +336,30 @@ export function viewOf(proposal: PendingProposal, mode: 'demo' | 'anthropic', sc
     operations: proposal.mutation.ops as unknown as readonly JsonValue[],
     ...(proposal.rationale === undefined ? {} : { rationale: proposal.rationale }),
     ...(scope === undefined || scope.kind === 'personal' ? {} : { scope }),
+    ...(proposal.conflicts === undefined || proposal.conflicts.length === 0
+      ? {}
+      : { conflicts: Object.freeze(proposal.conflicts.map((c, i) => Object.freeze({ conflict: i + 1, kind: c.kind, current: Object.freeze({ title: c.current.title, summary: c.current.summary }), proposed: Object.freeze({ title: c.proposed.title, summary: c.proposed.summary }) }))) }),
   });
+}
+
+/** The approve input (R-027 D15): nothing, or `{ choices: [{ conflict, use }] }`, strict. */
+function readChoices(input: unknown): Result<ConflictChoice[], CaciError> {
+  if (input === undefined || input === null) return ok([]);
+  const bad = (message: string) => err(caciError('INVALID_INPUT', message, { field: 'choices' }));
+  if (typeof input !== 'object' || Array.isArray(input)) return bad('the approval must be an object');
+  for (const key of Object.keys(input)) if (key !== 'choices') return err(caciError('INVALID_INPUT', `unknown field ${JSON.stringify(key)}`, { field: key }));
+  const list = (input as { choices?: unknown }).choices;
+  if (list === undefined) return ok([]);
+  if (!Array.isArray(list) || list.length > 20) return bad('choices must be a list of at most 20 { conflict, use }');
+  const out: ConflictChoice[] = [];
+  for (const c of list) {
+    if (typeof c !== 'object' || c === null || Array.isArray(c)) return bad('each choice must be { conflict, use }');
+    for (const key of Object.keys(c)) if (key !== 'conflict' && key !== 'use') return bad(`unknown field ${JSON.stringify(key)} in a choice`);
+    const { conflict, use } = c as { conflict?: unknown; use?: unknown };
+    if (typeof conflict !== 'number' || (use !== 'new' && use !== 'current')) return bad('each choice must be { conflict: a number, use: "new" or "current" }');
+    out.push({ conflict, use });
+  }
+  return ok(out);
 }
 
 export function createCaciController(init: CaciControllerInit): CaciController {
@@ -980,12 +1018,15 @@ export function createCaciController(init: CaciControllerInit): CaciController {
       );
     },
 
-    async approve(token, proposalId) {
+    async approve(token, proposalId, input) {
       const mine = await owned(token, proposalId);
       if (!mine.ok) return mine;
+      const choices = readChoices(input);
+      if (!choices.ok) return choices;
       const refused = await stillAllowed(token, mine.value.id, mine.value.held);
       if (refused !== undefined) return err(refused);
-      const done = await capture.approve(mine.value.id);
+      const done = await capture.approve(mine.value.id, choices.value);
+      if (!done.ok && done.error.source === 'app' && done.error.error.code === 'INVALID_INPUT') return err(caciError('INVALID_INPUT', done.error.error.message, { field: 'choices' }));
       if (done.ok) {
         held.delete(mine.value.id);
         await recordChanges(mine.value.userId, mine.value.held, done.value);

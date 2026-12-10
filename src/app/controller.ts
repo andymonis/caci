@@ -82,7 +82,11 @@ export interface Controller {
    * original expiry, so it can be tried again or rejected. The preview was computed when the proposal
    * was made; the graph may have changed since, and the write is what decides.
    */
-  approve(proposalId: string): Promise<Result<Approved, ControllerError>>;
+  /**
+   * Writes a pending proposal. With conflicts (R-027 D15) the default keeps the current facts; `choices` may pick the note's new
+   * value for any of them, by number from 1. A bad choice is `INVALID_INPUT` and leaves the proposal pending.
+   */
+  approve(proposalId: string, choices?: readonly ConflictChoice[]): Promise<Result<Approved, ControllerError>>;
   /** Discards a pending proposal without writing anything. */
   reject(proposalId: string): Result<PendingProposal, ControllerError>;
   /** A held proposal, unless it is unknown or has expired. */
@@ -92,6 +96,12 @@ export interface Controller {
    * categories it leaves empty are tidied as for a replacement. `null` when there is no such item. A failed write changes nothing.
    */
   remove(graphId: string, itemId: string): Promise<Result<Removed | null, ControllerError>>;
+}
+
+/** A person's choice for one conflict of a proposal (R-027 D15): `new` writes the note's value, `current` keeps the brain's. */
+export interface ConflictChoice {
+  readonly conflict: number;
+  readonly use: 'new' | 'current';
 }
 
 /** A fact as it was when it was deleted: its id, and its title and summary for the change log. */
@@ -294,10 +304,50 @@ export function createController(init: ControllerInit): Controller {
     return done;
   }
 
-  async function approve(proposalId: string): Promise<Result<Approved, ControllerError>> {
+  /**
+   * The version of a proposal with conflicts that the choices pick (R-027 D15): all kept current is the default, all new is the
+   * note as proposed, and a mix is the note as proposed with the current fact kept wherever "new" was not chosen.
+   */
+  async function chosenVersion(proposal: PendingProposal, choices: readonly ConflictChoice[]): Promise<Result<PendingProposal, ControllerError>> {
+    const conflicts = proposal.conflicts ?? [];
+    const useNew = new Set(choices.filter((c) => c.use === 'new').map((c) => c.conflict));
+    if (useNew.size === 0 || proposal.withNew === undefined) return ok(proposal);
+    if (useNew.size === conflicts.length) return ok({ ...proposal, mutation: proposal.withNew.mutation, summary: proposal.withNew.summary });
+    const mutation = keepCurrent(proposal.withNew.mutation, conflicts.filter((_, i) => !useNew.has(i + 1)));
+    const existing = await readExisting(adapter, proposal.graphId, touched(mutation), graphOptions);
+    if (!existing.ok) return graph(existing.error);
+    const summary = summarise(mutation, existing.value, proposal.withNew.summary.removed);
+    if (!summary.ok) return app(summary.error);
+    return ok({ ...proposal, mutation, summary: summary.value });
+  }
+
+  /** Checks the choices against the proposal: each `{ conflict, use }` names one of its conflicts, by number from 1, once. */
+  function checkChoices(proposal: PendingProposal, choices: readonly ConflictChoice[]): AppError | undefined {
+    const n = proposal.conflicts?.length ?? 0;
+    const seen = new Set<number>();
+    for (const c of choices) {
+      if (!Number.isSafeInteger(c.conflict) || c.conflict < 1 || c.conflict > n) return appError('INVALID_INPUT', n === 0 ? 'this proposal has no conflicts to choose for' : `conflict must be a number from 1 to ${n}`);
+      if (c.use !== 'new' && c.use !== 'current') return appError('INVALID_INPUT', 'use must be "new" or "current"');
+      if (seen.has(c.conflict)) return appError('INVALID_INPUT', `conflict ${c.conflict} is chosen more than once`);
+      seen.add(c.conflict);
+    }
+    return undefined;
+  }
+
+  async function approve(proposalId: string, choices: readonly ConflictChoice[] = []): Promise<Result<Approved, ControllerError>> {
+    const peek = store.get(proposalId);
+    if (peek !== undefined) {
+      const bad = checkChoices(peek, choices);
+      if (bad !== undefined) return app(bad); // refused before anything is taken, so the proposal can be approved again
+    }
     const taken = store.take(proposalId);
     if (taken.state !== 'found') return unavailable(taken.state, String(proposalId));
-    const { proposal } = taken;
+    const chosen = await chosenVersion(taken.proposal, choices).catch(() => app(appError('UNEXPECTED', 'approve failed unexpectedly')));
+    if (!chosen.ok) {
+      store.restore(taken.proposal);
+      return chosen;
+    }
+    const proposal = chosen.value;
     try {
       // A replaced fact is kept, superseded, with its links (R-027 D9), so no category is left empty and nothing is tidied.
       // A fact deleted since the preview (by a verb, or another approval) is not brought back: marking it would make a new,
@@ -307,7 +357,7 @@ export function createController(init: ControllerInit): Controller {
       if (marks.length > 0) {
         const there = await readExisting(adapter, proposal.graphId, { items: marks, categories: [] }, graphOptions);
         if (!there.ok) {
-          store.restore(proposal);
+          store.restore(taken.proposal);
           return graph(there.error);
         }
         const gone = new Set(marks.filter((id) => !there.value.items.includes(id)));
@@ -315,12 +365,12 @@ export function createController(init: ControllerInit): Controller {
       }
       const written = await write(adapter, mutation, graphOptions);
       if (!written.ok) {
-        store.restore(proposal);
+        store.restore(taken.proposal);
         return graph(written.error);
       }
       return ok(Object.freeze({ proposal, written: written.value, tidied: Object.freeze([] as TidiedCategory[]) }));
     } catch {
-      store.restore(proposal);
+      store.restore(taken.proposal);
       return app(appError('UNEXPECTED', 'approve failed unexpectedly; the proposal was kept'));
     }
   }

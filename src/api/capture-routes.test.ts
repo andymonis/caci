@@ -412,3 +412,76 @@ afterAll(() => {
   for (const secret of secrets) if (secret.length >= 8) expect(everything.includes(secret), `a response contained a secret (${secret.slice(0, 6)}…)`).toBe(false);
   expect(everything).not.toMatch(/inputTokens|outputTokens|<note>|sk-ant/);
 });
+
+describe('conflicts and choosing when approving (R-027 D14, D15, RB-09)', () => {
+  // the brain holds a 9am start that replaced an 8am one; a stale note says 8am again
+  const scripted = (): ModelClient => ({
+    complete: async () => ({ ok: true, value: { model: 'scripted', usage: { inputTokens: 1, outputTokens: 1 }, output: { kind: 'json', value: { ops: [{ op: 'upsertNode', partition: 'item', id: 'ID', data: { title: 'Hydra Ride: start', summary: 'Hydra Ride start is 8am.', key: 'hydra ride / start time' } }, { op: 'link', item: 'ID', category: 'hydra-ride' }], replaces: [1] } } } }),
+  });
+  async function stale() {
+    const a = await start({ client: { complete: async (req) => {
+      const id = /"(note-[^"]+)"/.exec(req.system ?? '')?.[1] as string;
+      const r = await scripted().complete(req);
+      return r.ok ? { ok: true, value: { ...r.value, output: { kind: 'json', value: JSON.parse(JSON.stringify((r.value.output as { value: unknown }).value).replaceAll('"ID"', JSON.stringify(id))) } } } : r;
+    } } as ModelClient });
+    const token = await signIn(a, 'ann');
+    const { write } = await import('../graph_store/index.js');
+    const w = await write(a.graphs, { version: 1, kind: 'mutation', graphId: a.graphIds.ann as string, ops: [
+      { op: 'upsertNode', partition: 'category', id: 'hydra-ride', data: { name: 'Hydra Ride' } },
+      { op: 'upsertNode', partition: 'item', id: 'start-8', data: { title: 'Hydra Ride: start', summary: 'The Hydra Ride starts about 8am.', key: 'hydra ride / start time', state: 'superseded', supersededBy: 'start-9', supersededAt: 1 } },
+      { op: 'upsertNode', partition: 'item', id: 'start-9', data: { title: 'Hydra Ride: start', summary: 'The Hydra Ride starts at 9am.', key: 'hydra ride / start time' } },
+      { op: 'link', item: 'start-8', category: 'hydra-ride' }, { op: 'link', item: 'start-9', category: 'hydra-ride' },
+    ] });
+    if (!w.ok) throw new Error(w.error.message);
+    const made = await call(a.port, 'POST', '/api/capture/propose', { token, body: { text: 'Gav, from his old notes: Hydra Ride start is 8am.' } });
+    expect(made.status, made.text).toBe(201);
+    return { a, token, proposal: made.json.proposal };
+  }
+  const current = async (a: App) => {
+    const { query } = await import('../graph_store/index.js');
+    const r = await query(a.graphs, { version: 1, graphId: a.graphIds.ann as string, from: { all: true }, filter: { partition: 'item' }, return: { shape: 'nodes', includeData: true } });
+    return r.ok && 'nodes' in r.value ? r.value.nodes.filter((n) => (n.data as { state?: string }).state !== 'superseded').map((n) => (n.data as { summary: string }).summary) : [];
+  };
+
+  it('the proposal shows the conflict, numbered, in plain words, and its text says what approving does', async () => {
+    const { proposal } = await stale();
+    expect(proposal.conflicts).toEqual([{ conflict: 1, kind: 'restates', current: { title: 'Hydra Ride: start', summary: 'The Hydra Ride starts at 9am.' }, proposed: { title: 'Hydra Ride: start', summary: 'Hydra Ride start is 8am.' } }]);
+    expect(proposal.text).toContain('approving keeps what the brain already holds');
+  });
+
+  it('approving with no choice keeps the current value', async () => {
+    const { a, token, proposal } = await stale();
+    const done = await call(a.port, 'POST', `/api/capture/proposals/${proposal.id}/approve`, { token });
+    expect(done.status).toBe(200);
+    expect(await current(a)).toEqual(['The Hydra Ride starts at 9am.']);
+  });
+
+  it('choosing the new value writes it and keeps the old one as an earlier version', async () => {
+    const { a, token, proposal } = await stale();
+    const done = await call(a.port, 'POST', `/api/capture/proposals/${proposal.id}/approve`, { token, body: { choices: [{ conflict: 1, use: 'new' }] } });
+    expect(done.status, done.text).toBe(200);
+    expect(await current(a)).toEqual(['Hydra Ride start is 8am.']);
+    expect(done.json.written.summary.removed.map((r: { id: string }) => r.id)).toEqual(['start-9']);
+  });
+
+  it('a bad choice is a 422 naming choices, and the proposal can still be approved', async () => {
+    const { a, token, proposal } = await stale();
+    for (const choices of [[{ conflict: 2, use: 'new' }], [{ conflict: 1, use: 'both' }], [{ conflict: 1, use: 'new' }, { conflict: 1, use: 'current' }], [{ conflict: 1, use: 'new', extra: 1 }], 'all']) {
+      const r = await call(a.port, 'POST', `/api/capture/proposals/${proposal.id}/approve`, { token, body: { choices } });
+      expect(r.status, JSON.stringify(choices)).toBe(422);
+      expect(r.json.error.field, JSON.stringify(choices)).toBe('choices');
+    }
+    expect((await call(a.port, 'POST', `/api/capture/proposals/${proposal.id}/approve`, { token, body: { choices: [{ conflict: 1, use: 'current' }] } })).status).toBe(200);
+    expect(await current(a)).toEqual(['The Hydra Ride starts at 9am.']);
+  });
+
+  it('a choice for a proposal with no conflicts is refused', async () => {
+    const a = await start();
+    const token = await signIn(a, 'ann');
+    const made = (await propose(a, token)).json.proposal;
+    expect(made.conflicts).toBeUndefined();
+    const r = await call(a.port, 'POST', `/api/capture/proposals/${made.id}/approve`, { token, body: { choices: [{ conflict: 1, use: 'new' }] } });
+    expect(r.status).toBe(422);
+    expect(r.json.error.message).toBe('this proposal has no conflicts to choose for');
+  });
+});

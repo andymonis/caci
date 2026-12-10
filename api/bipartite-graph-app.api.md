@@ -77,11 +77,19 @@ export interface Conflict {
 }
 
 // @public
+export interface ConflictChoice {
+    // (undocumented)
+    readonly conflict: number;
+    // (undocumented)
+    readonly use: 'new' | 'current';
+}
+
+// @public
 export type ConflictKind = 'confirmed' | 'restates';
 
 // @public (undocumented)
 export interface Controller {
-    approve(proposalId: string): Promise<Result<Approved, ControllerError>>;
+    approve(proposalId: string, choices?: readonly ConflictChoice[]): Promise<Result<Approved, ControllerError>>;
     get(proposalId: string): PendingProposal | undefined;
     // Warning: (ae-forgotten-export) The symbol "Result" needs to be exported by the entry point index.d.ts
     propose(graphId: string, input: unknown, options?: ProposeOptions): Promise<Result<PendingProposal, ControllerError>>;
