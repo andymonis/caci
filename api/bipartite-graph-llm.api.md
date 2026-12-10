@@ -118,6 +118,7 @@ export interface CategoryEntry {
         readonly data?: JsonObject;
     }>;
     readonly linkCount?: number;
+    readonly rank?: number;
 }
 
 // @public

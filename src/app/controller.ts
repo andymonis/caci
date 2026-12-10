@@ -1,6 +1,6 @@
 import { err, ok, parseMutation, query, write, type GraphError, type GraphOptions, type JsonValue, type Mutation, type Result, type StorageAdapter, type WriteOutput } from '../graph_store/index.js';
 import type { CategoriseOptions, Llm, LlmError } from '../llm/index.js';
-import { readCandidatesAndHistory, type Candidate, type CandidateOptions, type EarlierFact } from './candidates.js';
+import { readCandidatesAndHistory, wordsOf, type Candidate, type CandidateOptions, type EarlierFact } from './candidates.js';
 import { describeConflicts, findConflicts, keepCurrent, proposedFacts } from './conflicts.js';
 import { appError, type AppError } from './errors.js';
 import { createItemIdGenerator, type ItemIdGenerator } from './ids.js';
@@ -126,6 +126,10 @@ const MAX_THREAD = 200;
 
 export const DEFAULT_CONTROLLER_OPTIONS = Object.freeze({ ttlMs: 15 * 60_000, maxPending: 100, maxCategories: 500 });
 
+/** Categories read to rank for a note, and how many of the best-matching ones are read for candidates (R-027 D19). */
+const CATEGORY_READ = 5000;
+const MATCHED_CATEGORIES = 8;
+
 const app = (error: AppError): Result<never, ControllerError> => err({ source: 'app', error });
 const graph = (error: GraphError): Result<never, ControllerError> => err({ source: 'graph', error });
 const positive = (value: unknown): value is number => typeof value === 'number' && Number.isSafeInteger(value) && value >= 1;
@@ -181,7 +185,7 @@ export function createController(init: ControllerInit): Controller {
       // Refuse before any paid work if there is no room to hold the answer.
       if (!store.hasRoom()) return app(appError('TOO_MANY_PENDING', 'too many proposals are waiting; approve, reject or let some expire first'));
       // The graph is read first: it is cheap, and a note should not be transcribed or sent to a model for a graph that is not there.
-      const read = await readCategories(adapter, graphId, settings.maxCategories, graphOptions);
+      const read = await readCategories(adapter, graphId, CATEGORY_READ, graphOptions);
       if (!read.ok) return graph(read.error);
 
       const note = await normaliseInput(input, init.normalisers);
@@ -193,19 +197,38 @@ export function createController(init: ControllerInit): Controller {
       if (forModel.trim() === '') return app(appError('INVALID_INPUT', 'the note is empty'));
 
       // The notes this one might replace: found here, by the controller, from this graph only (R-014).
+      // the categories whose names or ids share words with the note, best first (R-027 D19)
+      const noteWords = wordsOf(forModel);
+      const matched = read.value.categories
+        .map((entry) => ({ id: entry.id, entry, score: [...wordsOf(`${typeof entry.data?.['name'] === 'string' ? entry.data['name'] : ''} ${entry.id.replace(/[-_]/g, ' ')}`)].filter((w) => noteWords.has(w)).length }))
+        .filter((c) => c.score > 0)
+        .sort((a, b) => b.score - a.score || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
+        .slice(0, MATCHED_CATEGORIES);
+      let counts: ReadonlyMap<string, number> = new Map();
       let candidates: Candidate[] = [];
       let history: EarlierFact[] = [];
       if (candidateOptions !== undefined) {
-        const found = await readCandidatesAndHistory(adapter, graphId, forModel, candidateOptions, graphOptions);
+        const found = await readCandidatesAndHistory(adapter, graphId, forModel, candidateOptions, graphOptions, matched.map((c) => c.id));
         if (!found.ok) return graph(found.error);
         candidates = found.value.candidates;
         history = found.value.history;
+        counts = found.value.counts;
       }
+      // the category list the model sees (R-027 D19, R-021 A1): the categories the note's words match first, in order of how well
+      // they match, with how many facts they hold; then the rest by id; at most `maxCategories`, so the alphabet never hides one
+      // that matters
+      const matchedIds = new Set(matched.map((c) => c.id));
+      const ordered = [
+        ...matched.map((c, rank) => ({ ...c.entry, rank, ...(counts.has(c.id) ? { linkCount: counts.get(c.id) as number } : {}) })),
+        ...read.value.categories.filter((c) => !matchedIds.has(c.id)),
+      ];
+      const shownCategories = ordered.slice(0, settings.maxCategories);
+      const categoriesCapped = read.value.capped || ordered.length > settings.maxCategories;
 
       const id = proposalIds();
       const itemId = itemIds();
       const proposed = await llm.categorise(
-        { text: forModel, graphId, itemId, requestId: id, categories: read.value.categories, existing: candidates.map((c) => ({ title: c.title, summary: c.summary, ...(c.key === undefined ? {} : { key: c.key }) })) },
+        { text: forModel, graphId, itemId, requestId: id, categories: shownCategories, existing: candidates.map((c) => ({ title: c.title, summary: c.summary, ...(c.key === undefined ? {} : { key: c.key }) })) },
         options?.categorise,
       );
       if (!proposed.ok) return err({ source: 'llm', error: proposed.error });
@@ -261,7 +284,7 @@ export function createController(init: ControllerInit): Controller {
         usage,
         model,
         attempts,
-        context: { categoriesRead: read.value.categories.length, capped: read.value.capped },
+        context: { categoriesRead: shownCategories.length, capped: categoriesCapped },
       });
       return held.ok ? ok(held.value) : app(held.error);
     } catch {

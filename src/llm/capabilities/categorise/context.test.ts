@@ -63,6 +63,11 @@ describe('order', () => {
     expect(ids(r.text)).toEqual(['z', 'a', 'b', 'zero', 'unknown']);
   });
 
+  it('ranked categories come first in rank order, then the rest as before (R-027 D19)', () => {
+    const r = built([cat('b', 2), cat('z-match', 0, { rank: 1 }), cat('a', 9), cat('y-best', undefined, { rank: 0 })]);
+    expect(ids(r.text)).toEqual(['y-best', 'z-match', 'a', 'b']);
+  });
+
   it('is the same whatever order the categories arrive in', () => {
     const cats = many(40);
     const baseline = built(cats, { maxChars: 1500 }).text;
@@ -295,6 +300,8 @@ describe('input is checked', () => {
     ['two categories with the same id', { categories: [{ id: 'a' }, { id: 'a' }], allowedOps: ops }, /"a" is listed twice/],
     ['a negative link count', { categories: [{ id: 'a', linkCount: -1 }], allowedOps: ops }, /linkCount/],
     ['a fractional link count', { categories: [{ id: 'a', linkCount: 1.5 }], allowedOps: ops }, /linkCount/],
+    ['a negative rank', { categories: [{ id: 'a', rank: -1 }], allowedOps: ops }, /rank/],
+    ['a fractional rank', { categories: [{ id: 'a', rank: 0.5 }], allowedOps: ops }, /rank/],
     ['a link count given as text', { categories: [{ id: 'a', linkCount: '3' }], allowedOps: ops }, /linkCount/],
     ['data that is a list', { categories: [{ id: 'a', data: [] }], allowedOps: ops }, /\.data/],
     ['items that are not a list', { categories: [{ id: 'a', items: 'x' }], allowedOps: ops }, /\.items/],

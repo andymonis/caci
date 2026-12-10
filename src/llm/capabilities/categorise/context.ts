@@ -16,6 +16,11 @@ export interface CategoryEntry {
   readonly data?: JsonObject;
   /** How many items are filed under it, when known. */
   readonly linkCount?: number;
+  /**
+   * How relevant it is to the note, 0 the most (R-027 D19, R-021 A1): ranked categories come first, in rank order, and are the
+   * last to be left out for the budget. Unranked ones follow, most-linked first, as before.
+   */
+  readonly rank?: number;
   /** Example items already under it. Only shown when `includeItemContents` is on. */
   readonly items?: ReadonlyArray<{ readonly id: string; readonly data?: JsonObject }>;
 }
@@ -101,6 +106,9 @@ function checkInput(input: unknown, options: unknown): LlmError | undefined {
     if (category.linkCount !== undefined && !(typeof category.linkCount === 'number' && Number.isSafeInteger(category.linkCount) && category.linkCount >= 0)) {
       return llmError('CONFIG', `${where}.linkCount: must be a whole number, zero or more`);
     }
+    if (category.rank !== undefined && !(typeof category.rank === 'number' && Number.isSafeInteger(category.rank) && category.rank >= 0)) {
+      return llmError('CONFIG', `${where}.rank: must be a whole number, zero or more`);
+    }
     if (category.data !== undefined && !isObject(category.data)) return llmError('CONFIG', `${where}.data: must be an object when given`);
     if (category.items !== undefined) {
       if (!Array.isArray(category.items)) return llmError('CONFIG', `${where}.items: must be a list when given`);
@@ -139,7 +147,7 @@ export function buildContext(input: ContextInput, options?: ContextOptions): Res
     const settings: Required<ContextOptions> = { ...DEFAULT_CONTEXT_OPTIONS, ...options };
 
     const ranked = [...input.categories].sort(
-      (a, b) => (b.linkCount ?? -1) - (a.linkCount ?? -1) || byText(a.id, b.id),
+      (a, b) => (a.rank ?? Number.MAX_SAFE_INTEGER) - (b.rank ?? Number.MAX_SAFE_INTEGER) || (b.linkCount ?? -1) - (a.linkCount ?? -1) || byText(a.id, b.id),
     );
     const lines = ranked.map((category) => entryLine(category, settings));
     const ops = opsLine(input.allowedOps);

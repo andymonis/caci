@@ -142,3 +142,30 @@ describe('a note that starts with ! (R-027 D6, D7, RB-10)', () => {
     expect(s.client.callCount).toBe(0);
   });
 });
+
+describe('retrieval for filing (R-027 D19, RB-12)', () => {
+  it('an old fact in a category the note names is offered as a candidate even past the newest facts read (here 50 of 101)', async () => {
+    const pad = (n: number) => String(n).padStart(5, '0');
+    const ops: Op[] = [
+      { op: 'upsertNode', partition: 'category', id: 'hydra-ride', mode: 'merge', data: { name: 'Hydra Ride' } },
+      { op: 'upsertNode', partition: 'category', id: 'chores', mode: 'merge', data: { name: 'Chores' } },
+      { op: 'upsertNode', partition: 'item', id: 'a-old-start', mode: 'merge', data: { title: 'Hydra Ride: start', summary: 'The Hydra Ride starts at 9am.', key: 'hydra ride / start time' } },
+      { op: 'link', item: 'a-old-start', category: 'hydra-ride', ensureNodes: false },
+    ];
+    for (let i = 0; i < 100; i++) ops.push({ op: 'upsertNode', partition: 'item', id: `z-${pad(i)}`, mode: 'merge', data: { title: `Bins ${i}`, summary: `Put out the bins ${i}.` } }, { op: 'link', item: `z-${pad(i)}`, category: 'chores', ensureNodes: false });
+    const s = await setup({ existing: ops, init: { candidates: { maxRead: 50 } }, script: [reply({ ops: [{ op: 'upsertNode', partition: 'item', id: 'note-1', data: { title: 't', summary: 'Hydra Ride start is now 9:30am.', key: 'hydra ride / start time' } }, { op: 'link', item: 'note-1', category: 'hydra-ride' }] })] });
+    await s.controller.propose('notes', { kind: 'text', text: 'Hydra Ride start is now 9:30am.' });
+    expect(s.client.requests[0]?.messages[0]?.content).toContain('The Hydra Ride starts at 9am.');
+  }, 60_000);
+
+  it('the categories the note names come first in the list the model sees, even late in the alphabet and past the 500 shown', async () => {
+    const ops: Op[] = Array.from({ length: 600 }, (_, i) => ({ op: 'upsertNode' as const, partition: 'category' as const, id: `a-${String(i).padStart(3, '0')}`, mode: 'merge' as const, data: { name: `Topic ${i}` } }));
+    ops.push({ op: 'upsertNode', partition: 'category', id: 'zz-hydra-ride', mode: 'merge', data: { name: 'Hydra Ride' } });
+    const s = await setup({ existing: ops, script: [reply({ ops: [{ op: 'upsertNode', partition: 'item', id: 'note-1', data: { title: 't', summary: 's' } }, { op: 'link', item: 'note-1', category: 'zz-hydra-ride' }] })] });
+    const r = await s.controller.propose('notes', { kind: 'text', text: 'Hydra Ride food stops are booked.' });
+    const content = s.client.requests[0]?.messages[0]?.content ?? '';
+    expect(content).toContain('"zz-hydra-ride"');
+    expect(content.indexOf('"zz-hydra-ride"')).toBeLessThan(content.indexOf('"a-000"') === -1 ? Infinity : content.indexOf('"a-000"'));
+    expect(r.ok && r.value.context.capped).toBe(true);
+  }, 60_000);
+});

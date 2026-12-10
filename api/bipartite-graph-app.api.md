@@ -351,9 +351,10 @@ export function rankCandidates(note: string, items: Iterable<ItemRow>, options?:
 export function readCandidates(adapter: StorageAdapter, graphId: string, note: string, options?: CandidateOptions, graphOptions?: GraphOptions): Promise<Result<Candidate[], GraphError>>;
 
 // @public
-export function readCandidatesAndHistory(adapter: StorageAdapter, graphId: string, note: string, options?: CandidateOptions, graphOptions?: GraphOptions): Promise<Result<{
+export function readCandidatesAndHistory(adapter: StorageAdapter, graphId: string, note: string, options?: CandidateOptions, graphOptions?: GraphOptions, categories?: readonly string[]): Promise<Result<{
     candidates: Candidate[];
     history: EarlierFact[];
+    counts: ReadonlyMap<string, number>;
 }, GraphError>>;
 
 // @public

@@ -38,6 +38,8 @@ const TITLE_CLIP = 100;
 const SUMMARY_CLIP = 300;
 const KEY_CLIP = 80;
 const PAGE = 500;
+/** Facts read from each category the note's words match (R-027 D19). */
+const CATEGORY_ITEMS = 200;
 
 // Words too common to say two notes are about the same thing.
 const STOP_TEXT = ` ${
@@ -159,7 +161,7 @@ export async function readCandidates(adapter: StorageAdapter, graphId: string, n
  * As `readCandidates`, and also the superseded facts with a key among the items read (R-027 D14 b), so a note that brings
  * back an earlier value can be told apart from a real change. Writes nothing.
  */
-export async function readCandidatesAndHistory(adapter: StorageAdapter, graphId: string, note: string, options: CandidateOptions = {}, graphOptions?: GraphOptions): Promise<Result<{ candidates: Candidate[]; history: EarlierFact[] }, GraphError>> {
+export async function readCandidatesAndHistory(adapter: StorageAdapter, graphId: string, note: string, options: CandidateOptions = {}, graphOptions?: GraphOptions, categories: readonly string[] = []): Promise<Result<{ candidates: Candidate[]; history: EarlierFact[]; counts: ReadonlyMap<string, number> }, GraphError>> {
   const maxRead = options.maxRead ?? DEFAULT_CANDIDATE_OPTIONS.maxRead;
   const rows: ItemRow[] = [];
   let cursor: string | null = null;
@@ -174,10 +176,25 @@ export async function readCandidatesAndHistory(adapter: StorageAdapter, graphId:
     }
     cursor = rows.length >= maxRead ? null : r.value.nextCursor;
   } while (cursor !== null);
+  // R-027 D19: also the facts filed under the categories the note's words match, however old, so an old fact about the same
+  // subject is still offered for replacement; and how many facts each holds (up to the read), for the category list
+  const counts = new Map<string, number>();
+  const have = new Set(rows.map((row) => row.id));
+  for (const category of categories) {
+    const r = await query(adapter, { version: 1, graphId, from: { partition: 'category', ids: [category] }, traverse: { depth: 1 }, filter: { partition: 'item' }, return: { shape: 'nodes', includeData: true }, page: { limit: CATEGORY_ITEMS, cursor: null, order: 'desc' } }, graphOptions);
+    if (!r.ok) return r;
+    if (!('nodes' in r.value)) return err({ code: 'STORAGE_ERROR', message: 'an items listing did not return nodes' });
+    counts.set(category, r.value.nodes.filter((n) => isCurrentFact(n.data)).length);
+    for (const node of r.value.nodes) {
+      if (have.has(node.id)) continue;
+      have.add(node.id);
+      rows.push(node.data === undefined ? { id: node.id } : { id: node.id, data: node.data });
+    }
+  }
   const history: EarlierFact[] = [];
   for (const row of rows) {
     if (isCurrentFact(row.data) || typeof row.data?.key !== 'string' || typeof row.data?.summary !== 'string') continue;
     history.push({ id: row.id, key: clip(row.data.key, KEY_CLIP), summary: clip(row.data.summary, SUMMARY_CLIP) });
   }
-  return ok({ candidates: rankCandidates(note, rows, options), history });
+  return ok({ candidates: rankCandidates(note, rows, options), history, counts });
 }
