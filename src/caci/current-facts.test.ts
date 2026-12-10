@@ -67,3 +67,35 @@ describe('every reader leaves a superseded fact out', () => {
     expect(old.ok && old.value.item.data).toMatchObject({ state: 'superseded', supersededBy: NEW, supersededAt: BASE + 120_000 });
   });
 });
+
+describe('earlier versions in the answer context (R-027 D11, RB-06)', () => {
+  it('a current fact carries the facts it replaced, and theirs, newest first, at most 3, with the date each was replaced', async () => {
+    const adapter = await ride();
+    // a third version: 8am was superseded by 9am (NEW); add one older still, superseded by OLD, and a fourth and fifth to test the cap
+    const extra = [idAt(0), idAt(-1), idAt(-2)];
+    const r = await write(adapter, {
+      version: 1, kind: 'mutation', graphId: 'g',
+      ops: [
+        { op: 'upsertNode', partition: 'item', id: extra[0], data: { title: 'Hydra Ride: start time', summary: 'Start time not decided.', state: 'superseded', supersededBy: OLD, supersededAt: BASE + 60_000 } },
+        { op: 'upsertNode', partition: 'item', id: extra[1], data: { title: 't', summary: 'Older still.', state: 'superseded', supersededBy: extra[0], supersededAt: BASE + 30_000 } },
+        { op: 'upsertNode', partition: 'item', id: extra[2], data: { title: 't', summary: 'Oldest.', state: 'superseded', supersededBy: extra[1], supersededAt: BASE + 10_000 } },
+      ],
+    });
+    if (!r.ok) throw new Error(r.error.message);
+    const got = await createStatusContext(adapter).read([scope], BASE + 3_600_000);
+    if (!got.ok) throw new Error(JSON.stringify(got.error));
+    expect(got.value.ids).toEqual([NEW]);
+    const text = got.value.entries[0]?.text ?? '';
+    expect(text).toContain('The Hydra Ride starts at 9am.');
+    expect(text).toContain('earlier: "The Hydra Ride starts about 8am." until 2027-02-01; "Start time not decided." until 2027-02-01; "Older still." until 2027-02-01');
+    expect(text).not.toContain('Oldest.');
+    expect(text.indexOf('earlier:')).toBeLessThan(text.indexOf('filed under'));
+  });
+
+  it('a fact that replaced nothing has no earlier line', async () => {
+    const adapter = createMemoryAdapter();
+    await write(adapter, { version: 1, kind: 'mutation', graphId: 'g', createIfMissing: true, ops: [{ op: 'upsertNode', partition: 'item', id: NEW, data: { title: 't', summary: 'Only one.' } }] });
+    const got = await createStatusContext(adapter).read([scope], BASE + 3_600_000);
+    expect(got.ok && got.value.entries[0]?.text).not.toContain('earlier:');
+  });
+});

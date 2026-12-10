@@ -134,6 +134,10 @@ function demoStatusReply(request: ModelRequest): JsonObject | undefined {
   }
   if (entries.length === 0) return { headline: clip(`${day}: nothing relevant was found in your notes.`, MAX_HEADLINE), points: [], nothing: true };
   const wanted = wordsOf(unescapeBlock(asked));
+  // like the controls ask of a real model (R-027 D11): an entry's earlier values are mentioned only when the request asks how
+  // something changed or what it was before
+  const aboutChange = /\b(chang|before|earlier|original|previous|used to|move|history)/iu.test(unescapeBlock(asked));
+  if (!aboutChange) for (const e of entries) e.text = e.text.replace(/; earlier: [^;]*(?:; "[^"]*"[^;]*)*/u, '');
   const scored = entries
     .map((e, i) => ({ ...e, i, score: [...new Set(wordsOf(e.text))].filter((w) => wanted.some((x) => same(x, w))).length }))
     .sort((a, b) => b.score - a.score || a.i - b.i)

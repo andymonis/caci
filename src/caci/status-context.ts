@@ -71,12 +71,47 @@ export function timeOf(id: string, data: JsonObject | undefined, now: number): n
   return undefined;
 }
 
-function textOf(data: JsonObject | undefined, categories: readonly string[], maxChars: number): string {
+/** An earlier version of a fact (R-027 D11): what it said, and when a later fact replaced it. */
+interface Earlier {
+  readonly id: string;
+  readonly text: string;
+  readonly until: number | undefined;
+}
+
+/** At most this many earlier versions go with a fact into the context (R-027 D11). */
+const MAX_EARLIER = 3;
+
+/**
+ * The earlier versions of a fact, newest first: the facts it superseded, and the facts those superseded, as far as they were
+ * read. `byReplacer` maps a fact's id to the facts it replaced.
+ */
+function earlierOf(id: string, byReplacer: ReadonlyMap<string, readonly Earlier[]>): Earlier[] {
+  const out: Earlier[] = [];
+  const seen = new Set([id]);
+  let frontier = [id];
+  while (frontier.length > 0 && out.length < 50) {
+    const next: string[] = [];
+    for (const f of frontier) for (const e of byReplacer.get(f) ?? []) if (!seen.has(e.id)) {
+      seen.add(e.id);
+      out.push(e);
+      next.push(e.id);
+    }
+    frontier = next;
+  }
+  return out.sort((a, b) => (b.until ?? -1) - (a.until ?? -1) || byText(a.id, b.id)).slice(0, MAX_EARLIER);
+}
+
+/** One line for the earlier versions: `earlier: "about 8am" until 2027-02-08; "…" until …`. */
+const earlierText = (list: readonly Earlier[]): string =>
+  `earlier: ${list.map((e) => `"${clip(e.text, 120)}"${e.until === undefined ? '' : ` until ${new Date(e.until).toISOString().slice(0, 10)}`}`).join('; ')}`;
+
+function textOf(data: JsonObject | undefined, categories: readonly string[], maxChars: number, earlier: readonly Earlier[] = []): string {
   const parts: string[] = [];
   const title = typeof data?.title === 'string' ? oneLine(data.title) : '';
   const summary = typeof data?.summary === 'string' ? oneLine(data.summary) : '';
   if (title !== '' && summary !== '') parts.push(`${clip(title, 120)}: ${clip(summary, 300)}`);
   else if (title !== '' || summary !== '') parts.push(clip(title || summary, 300));
+  if (earlier.length > 0) parts.push(earlierText(earlier));
   let extras = 0;
   for (const [key, value] of Object.entries(data ?? {})) {
     if ((STAMP_KEYS as readonly string[]).includes(key) || extras >= EXTRA_KEYS) continue;
@@ -114,15 +149,27 @@ export function createStatusContext(adapter: StorageAdapter, limits: StatusConte
    * The newest items of one scope, with the number read (to say how many were left out). Items are listed newest first
    * (R-027 D17: ids sort in creation order), so past `maxReadPerScope` facts it is the oldest that are not read.
    */
-  async function candidates(r: ResolvedScope, scopeIndex: number, now: number, resolvedLookup?: ResolvedLookup): Promise<Result<{ items: Candidate[]; read: number; resolved: number; unavailable: boolean }, CaciError>> {
+  async function candidates(r: ResolvedScope, scopeIndex: number, now: number, resolvedLookup?: ResolvedLookup): Promise<Result<{ items: Candidate[]; read: number; resolved: number; unavailable: boolean; earlier: Map<string, Earlier[]> }, CaciError>> {
     const items: Candidate[] = [];
+    const earlier = new Map<string, Earlier[]>();
     let cursor: string | null = null;
     for (let pages = 0; pages < Math.ceil(settings.maxReadPerScope / PAGE) + 1 && items.length < settings.maxReadPerScope; pages++) {
       const listed = await read(r.graphId, { from: { all: true }, filter: { partition: 'item' }, return: { shape: 'nodes', includeData: true }, page: { limit: PAGE, order: 'desc', ...(cursor === null ? {} : { cursor }) } });
       if (!listed.ok) return listed;
       const out = listed.value as NodesOut;
-      // a superseded fact (R-027 D10) is history: it is neither sent nor counted as left out
-      for (const n of out.nodes) if (n.partition === 'item' && isCurrentFact(n.data) && items.length < settings.maxReadPerScope) items.push({ scopeIndex, id: n.id, when: timeOf(n.id, n.data, now), data: n.data });
+      // a superseded fact (R-027 D10) is history: it is neither sent as an entry nor counted as left out; it goes with the fact
+      // that replaced it, as an earlier version (D11)
+      for (const n of out.nodes) {
+        if (n.partition !== 'item') continue;
+        if (!isCurrentFact(n.data)) {
+          const by = n.data?.['supersededBy'];
+          const at = n.data?.['supersededAt'];
+          const said = typeof n.data?.['summary'] === 'string' ? oneLine(n.data['summary']) : typeof n.data?.['title'] === 'string' ? oneLine(n.data['title']) : '';
+          if (typeof by === 'string' && said !== '') earlier.set(by, [...(earlier.get(by) ?? []), { id: n.id, text: said, until: typeof at === 'number' && Number.isSafeInteger(at) ? at : undefined }]);
+          continue;
+        }
+        if (items.length < settings.maxReadPerScope) items.push({ scopeIndex, id: n.id, when: timeOf(n.id, n.data, now), data: n.data });
+      }
       if (out.nextCursor === null) break;
       cursor = out.nextCursor;
     }
@@ -141,7 +188,7 @@ export function createStatusContext(adapter: StorageAdapter, limits: StatusConte
       }
     }
     const newest = [...open].sort((a, b) => (b.when ?? -1) - (a.when ?? -1) || byText(a.id, b.id)).slice(0, settings.maxPerScope);
-    return ok({ items: newest, read: open.length, resolved, unavailable });
+    return ok({ items: newest, read: open.length, resolved, unavailable, earlier });
   }
 
   /** Category names (or ids) for the given items, from edges read through named seeds. */
@@ -166,7 +213,7 @@ export function createStatusContext(adapter: StorageAdapter, limits: StatusConte
   return {
     /** Builds the context from the scopes the person may read right now, in the order given (their own brain first). */
     async read(readable: readonly ResolvedScope[], now: number, resolvedLookup?: ResolvedLookup): Promise<Result<StatusContext, CaciError>> {
-      const perScope: Array<{ items: Candidate[]; read: number; resolved: number; unavailable: boolean } | undefined> = [];
+      const perScope: Array<{ items: Candidate[]; read: number; resolved: number; unavailable: boolean; earlier: Map<string, Earlier[]> } | undefined> = [];
       for (let at = 0; at < readable.length; at += settings.maxConcurrentReads) {
         const chunk = readable.slice(at, at + settings.maxConcurrentReads);
         const results = await Promise.all(chunk.map((r, k) => candidates(r, at + k, now, resolvedLookup)));
@@ -186,7 +233,7 @@ export function createStatusContext(adapter: StorageAdapter, limits: StatusConte
       let used = 0;
       for (const c of all) {
         const where = whereOf((readable[c.scopeIndex] as ResolvedScope).provenance);
-        const size = textOf(c.data, [], settings.maxEntryChars).length + where.length + 30; // 30 for the category names that may be added
+        const size = textOf(c.data, [], settings.maxEntryChars, earlierOf(c.id, perScope[c.scopeIndex]?.earlier ?? new Map())).length + where.length + 30; // 30 for the category names that may be added
         if (used + size > settings.maxTotalChars) break;
         used += size;
         chosen.push(c);
@@ -202,7 +249,8 @@ export function createStatusContext(adapter: StorageAdapter, limits: StatusConte
       }
       for (const c of chosen) {
         const scope = readable[c.scopeIndex] as ResolvedScope;
-        entries.push(Object.freeze({ where: whereOf(scope.provenance), text: textOf(c.data, names.get(c.scopeIndex)?.get(c.id) ?? [], settings.maxEntryChars), ...(c.when === undefined ? {} : { when: c.when }) }));
+        const history = earlierOf(c.id, perScope[c.scopeIndex]?.earlier ?? new Map());
+        entries.push(Object.freeze({ where: whereOf(scope.provenance), text: textOf(c.data, names.get(c.scopeIndex)?.get(c.id) ?? [], settings.maxEntryChars, history), ...(c.when === undefined ? {} : { when: c.when }) }));
         provenance.push(scope.provenance);
         ids.push(c.id);
       }

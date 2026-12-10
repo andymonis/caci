@@ -91,7 +91,10 @@ export function grounded(scenarios) {
       const q = findQuestion(scenarios, ask, entries.length, req.meta?.now);
       if (q === undefined) throw new Error(`the answerer does not know the question ${JSON.stringify(ask)}`);
       if (q.expectNothing === true) return reply(req, NOTHING);
-      const found = q.must.map((group) => group.map((alt) => entries.find((e) => hasPhrase(e.text, alt)) !== undefined ? alt : null).find((x) => x !== null) ?? null);
+      // as the controls ask (R-027 D11): an entry's earlier values count only when the question asks how something changed
+      const aboutChange = /\b(chang|before|earlier|original|previous|used to|move|history)/iu.test(ask);
+      const usable = aboutChange ? entries : entries.map((e) => ({ ...e, text: e.text.replace(/; earlier: [^;]*(?:; "[^"]*"[^;]*)*/u, '') }));
+      const found = q.must.map((group) => group.map((alt) => usable.find((e) => hasPhrase(e.text, alt)) !== undefined ? alt : null).find((x) => x !== null) ?? null);
       if (found.some((x) => x === null)) return reply(req, NOTHING);
       return reply(req, { headline: flat(found.join('; '), 150), points: found.map((text) => ({ text: flat(text), refs: [1] })), nothing: false });
     },
