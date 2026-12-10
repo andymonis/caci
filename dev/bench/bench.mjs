@@ -94,6 +94,20 @@ function plan(lib, adapter, graph, size, random, samples) {
         must(lib.query(adapter, pageQuery({ from: { partition: 'category', ids: [hub] }, traverse: { depth: 1 }, filter: { partition: 'item' } }, { page: { limit, cursor } })), 'query'),
     },
     {
+      name: 'newest-page-of-hub',
+      what: `the newest page (${limit}) of the biggest category, newest first (R-027 D16)`,
+      samples,
+      prepare: async () => undefined,
+      sample: async () => must(lib.query(adapter, pageQuery({ from: { partition: 'category', ids: [hub] }, traverse: { depth: 1 }, filter: { partition: 'item' } }, { page: { limit, order: 'desc' } })), 'query'),
+    },
+    {
+      name: 'newest-items',
+      what: `the newest page (${limit}) of all items, newest first (R-027 D16)`,
+      samples,
+      prepare: async () => undefined,
+      sample: async () => must(lib.query(adapter, pageQuery({ from: { all: true }, filter: { partition: 'item' } }, { page: { limit, order: 'desc' } })), 'query'),
+    },
+    {
       name: 'write-1',
       what: 'one write of a single operation',
       samples,

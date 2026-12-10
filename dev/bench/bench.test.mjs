@@ -97,7 +97,7 @@ describe('running the benchmark on a tiny graph (the gate runs only this, to che
       let t = 0;
       const run = await runBench({ lib, makeAdapter: () => makeAdapter(name), size: SMOKE, seed: 1, samples: 3, now: () => (t += 1) });
       expect([run.items, run.categories, run.edges]).toEqual([300, 30, 1200]);
-      expect(run.results.map((r) => r.name)).toEqual(['category-items', 'item-categories', 'describe-graph', 'first-page-of-hub', 'deep-page', 'write-1', 'write-1000']);
+      expect(run.results.map((r) => r.name)).toEqual(['category-items', 'item-categories', 'describe-graph', 'first-page-of-hub', 'deep-page', 'newest-page-of-hub', 'newest-items', 'write-1', 'write-1000']);
       for (const r of run.results) expect(r.stats.n).toBeGreaterThan(0);
       expect(run.results.find((r) => r.name === 'category-items').targetMs).toBe(LOOKUP_TARGET_MS);
       expect(run.results.filter((r) => r.targetMs !== undefined)).toHaveLength(1);
@@ -117,7 +117,7 @@ describe('running the benchmark on a tiny graph (the gate runs only this, to che
   it('takes fewer samples of the slow operations than it was asked for', async () => {
     const run = await runBench({ lib, makeAdapter, size: SMOKE, seed: 1, samples: 40, now: () => 0 });
     const n = Object.fromEntries(run.results.map((r) => [r.name, r.stats.n]));
-    expect(n).toEqual({ 'category-items': 40, 'item-categories': 40, 'describe-graph': 10, 'first-page-of-hub': 40, 'deep-page': 20, 'write-1': 40, 'write-1000': 5 });
+    expect(n).toEqual({ 'category-items': 40, 'item-categories': 40, 'describe-graph': 10, 'first-page-of-hub': 40, 'deep-page': 20, 'newest-page-of-hub': 40, 'newest-items': 40, 'write-1': 40, 'write-1000': 5 });
   });
 
   it('builds exactly the generated graph (counts match what was asked for)', async () => {

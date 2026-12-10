@@ -198,3 +198,25 @@ describe('two connections opening the same new file', () => {
     expect(prepareDatabase(b)).toEqual({ from: 1, to: 1 });
   });
 });
+
+describe('newest-first listings use the indexes in both directions (R-027 D16)', () => {
+  // the listings of tx.ts, as SQLite plans them: walking the primary key or the reverse edge index, never sorting in a temporary tree
+  const plans = (sql: string) => {
+    const db = open();
+    prepareDatabase(db);
+    return db.all<{ detail: string }>(`EXPLAIN QUERY PLAN ${sql}`, 'g', 'item', new Uint8Array([1]), 10).map((r) => r.detail).join(' | ');
+  };
+  for (const [what, sql] of [
+    ['nodes, oldest first', "SELECT id_key, data FROM nodes WHERE graph_id = ? AND partition = ? AND id_key > ? ORDER BY id_key ASC LIMIT ?"],
+    ['nodes, newest first', "SELECT id_key, data FROM nodes WHERE graph_id = ? AND partition = ? AND id_key < ? ORDER BY id_key DESC LIMIT ?"],
+    ['an item\'s edges, newest first', "SELECT item_key, category_key, weight, data FROM edges WHERE graph_id = ? AND item_key = ? AND category_key < ? ORDER BY category_key DESC LIMIT ?"],
+    ['a category\'s edges, newest first', "SELECT item_key, category_key, weight, data FROM edges WHERE graph_id = ? AND category_key = ? AND item_key < ? ORDER BY item_key DESC LIMIT ?"],
+  ] as const) {
+    it(`${what}: an index search with no sort step`, () => {
+      const plan = plans(sql);
+      expect(plan).toMatch(/SEARCH/);
+      expect(plan).not.toMatch(/TEMP B-TREE/);
+    });
+  }
+});
+
