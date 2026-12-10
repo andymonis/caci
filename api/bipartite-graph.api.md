@@ -255,6 +255,7 @@ export type Op = {
 export interface Page {
     // (undocumented)
     readonly cursor: string | null;
+    readonly direction?: 'asc' | 'desc';
     // (undocumented)
     readonly limit: number;
 }

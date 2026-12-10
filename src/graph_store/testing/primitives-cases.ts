@@ -326,7 +326,61 @@ const pagingCases = (): ConformanceCase[] => [
   },
 ];
 
+/** Newest-first listings (R-027 D16): `direction: "desc"` lists exactly the reverse of the id order, with keyset paging. */
+const descendingCases = (): ConformanceCase[] => [
+  {
+    name: 'R-027 D16: listNodes with direction desc pages 120 nodes as 3 pages of unique ids in reverse id order',
+    run: async (adapter) => {
+      const tx = await graph(adapter);
+      const ascending = Array.from({ length: 120 }, (_, i) => `n${pad(i)}`);
+      await tx((t) => t.putNodes(ascending.map((id) => item(id))));
+      await tx((t) => t.putNodes([category('not-an-item')]));
+      const { items, pages } = await tx((t) => walk((page) => t.listNodes('item', { ...page, direction: 'desc' }), 50));
+      assert.equal(pages, 3);
+      assert.deepEqual(ids(items), [...ascending].reverse(), 'only items, each exactly once, in reverse id order');
+      const asc = await tx((t) => t.listNodes('item', { limit: 2, cursor: null, direction: 'asc' }));
+      assert.deepEqual(ids(asc.items), ['n000', 'n001'], 'direction asc is the default order');
+    },
+  },
+  {
+    name: 'R-027 D16: desc pages end exactly, and do not skip or repeat nodes added or removed between pages',
+    run: async (adapter) => {
+      const tx = await graph(adapter);
+      await tx((t) => t.putNodes(['b', 'd', 'f'].map((id) => item(id))));
+      const exact = await tx((t) => t.listNodes('item', { limit: 3, cursor: null, direction: 'desc' }));
+      assert.deepEqual([ids(exact.items), exact.nextCursor], [['f', 'd', 'b'], null]);
+      const p1 = await tx((t) => t.listNodes('item', { limit: 2, cursor: null, direction: 'desc' }));
+      await tx((t) => t.putNodes(['a', 'c', 'g'].map((id) => item(id))));
+      await tx((t) => t.deleteNodes('item', ['f']));
+      const p2 = await tx((t) => t.listNodes('item', { limit: 10, cursor: p1.nextCursor, direction: 'desc' }));
+      assert.deepEqual(ids(p1.items), ['f', 'd']);
+      assert.deepEqual(ids(p2.items), ['c', 'b', 'a'], 'continues below the last id seen; g (above it) and f (deleted) do not appear');
+      assert.equal(p2.nextCursor, null);
+      const single = await tx((t) => walk((page) => t.listNodes('item', { ...page, direction: 'desc' }), 1));
+      assert.deepEqual([ids(single.items), single.pages], [['g', 'd', 'c', 'b', 'a'], 5]);
+    },
+  },
+  {
+    name: 'R-027 D16: edgesOf with direction desc pages from either end in reverse order of the other end',
+    run: async (adapter) => {
+      const tx = await graph(adapter);
+      const ascending = Array.from({ length: 120 }, (_, i) => `n${pad(i)}`);
+      await tx((t) => t.putEdges(ascending.flatMap((id) => [edge('hub', id), edge(id, 'hub')])));
+      const fromItem = await tx((t) => walk((page) => t.edgesOf('item', 'hub', { ...page, direction: 'desc' }), 50));
+      const fromCategory = await tx((t) => walk((page) => t.edgesOf('category', 'hub', { ...page, direction: 'desc' }), 50));
+      assert.deepEqual([fromItem.pages, fromCategory.pages], [3, 3]);
+      assert.deepEqual(fromItem.items.map((e) => e.category), [...ascending].reverse());
+      assert.deepEqual(fromCategory.items.map((e) => e.item), [...ascending].reverse());
+      await tx((t) => t.putEdges(['b', 'd', 'f'].map((c) => edge('i', c))));
+      const p1 = await tx((t) => t.edgesOf('item', 'i', { limit: 2, cursor: null, direction: 'desc' }));
+      await tx((t) => t.deleteEdges([{ item: 'i', category: 'b' }]));
+      const p2 = await tx((t) => t.edgesOf('item', 'i', { limit: 10, cursor: p1.nextCursor, direction: 'desc' }));
+      assert.deepEqual([p1.items.map((e) => e.category), p2.items.map((e) => e.category), p2.nextCursor], [['f', 'd'], [], null]);
+    },
+  },
+];
+
 /** The storage contract the core relies on: nodes, edges, transactions and paging (FR-03 to FR-08, FR-14). */
 export function primitivesGroup(): ConformanceGroup {
-  return { name: 'primitives', cases: [...nodeCases(), ...transactionCases(), ...edgeCases(), ...pagingCases()] };
+  return { name: 'primitives', cases: [...nodeCases(), ...transactionCases(), ...edgeCases(), ...pagingCases(), ...descendingCases()] };
 }

@@ -8,6 +8,11 @@ export type JsonObject = { [key: string]: JsonValue };
 export interface Page {
   readonly limit: number;
   readonly cursor: string | null;
+  /**
+   * `asc` (the default when absent): by id in UTF-16 code-unit order. `desc`: exactly the reverse, so a cursor means "continue
+   * after this id going down" (R-027 D16). Applies to `listNodes` and `edgesOf`; every adapter must honour it.
+   */
+  readonly direction?: 'asc' | 'desc';
 }
 
 export interface Paged<T> {

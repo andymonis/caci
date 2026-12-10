@@ -42,7 +42,7 @@ describe('adapter contract types', () => {
   });
 
   it('has the shapes the spec defines', () => {
-    expectTypeOf<Page>().toEqualTypeOf<{ readonly limit: number; readonly cursor: string | null }>();
+    expectTypeOf<Page>().toEqualTypeOf<{ readonly limit: number; readonly cursor: string | null; readonly direction?: 'asc' | 'desc' }>();
     expectTypeOf<EdgeRecord>().toExtend<EdgeKey>();
     expectTypeOf<SetClause>().toEqualTypeOf<{
       readonly all?: readonly string[];

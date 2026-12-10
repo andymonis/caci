@@ -449,6 +449,23 @@ function brokenForPrimitives(): Array<[string, () => StorageAdapter]> {
           return { items: [...all.items].reverse().slice(0, page.limit), nextCursor: null };
         },
       }))],
+    ['listNodes ignores direction desc and lists in id order', () =>
+      wrapTx((tx) => ({ listNodes: (p, page) => tx.listNodes(p, { limit: page.limit, cursor: page.cursor }) }))],
+    ['a desc cursor continues upwards instead of downwards', () =>
+      wrapTx((tx) => ({
+        listNodes: async (p, page) => {
+          if (page.direction !== 'desc' || page.cursor === null) return tx.listNodes(p, page);
+          const r = await tx.listNodes(p, { limit: page.limit, cursor: page.cursor, direction: 'asc' });
+          return { items: [...r.items].reverse(), nextCursor: r.nextCursor };
+        },
+      }))],
+    ['a desc listing skips the first node after each page edge', () =>
+      wrapTx((tx) => ({
+        listNodes: async (p, page) => {
+          const r = await tx.listNodes(p, page);
+          return page.direction === 'desc' && page.cursor !== null ? { items: r.items.slice(1), nextCursor: r.nextCursor } : r;
+        },
+      }))],
     ['a page that exactly fills the limit still returns a next cursor', () =>
       wrapTx((tx) => ({
         listNodes: async (p, page) => {

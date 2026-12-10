@@ -118,10 +118,12 @@ export function makeSqliteTx(db: Db, graphId: string, isOpen: () => boolean): Ad
       live(() => {
         const limit = checkLimit(page);
         const from = after(page);
+        // newest-first (R-027 D16) walks the same index the other way
+        const [cmp, dir] = page.direction === 'desc' ? (['<', 'DESC'] as const) : (['>', 'ASC'] as const);
         const rows =
           from === undefined
-            ? db.all<NodeRow>('SELECT id_key, data FROM nodes WHERE graph_id = ? AND partition = ? ORDER BY id_key LIMIT ?', graphId, p, limit + 1)
-            : db.all<NodeRow>('SELECT id_key, data FROM nodes WHERE graph_id = ? AND partition = ? AND id_key > ? ORDER BY id_key LIMIT ?', graphId, p, from, limit + 1);
+            ? db.all<NodeRow>(`SELECT id_key, data FROM nodes WHERE graph_id = ? AND partition = ? ORDER BY id_key ${dir} LIMIT ?`, graphId, p, limit + 1)
+            : db.all<NodeRow>(`SELECT id_key, data FROM nodes WHERE graph_id = ? AND partition = ? AND id_key ${cmp} ? ORDER BY id_key ${dir} LIMIT ?`, graphId, p, from, limit + 1);
         return paged(rows, limit, (r) => r.id_key, (r) => nodeOf(p, r));
       }),
 
@@ -151,10 +153,11 @@ export function makeSqliteTx(db: Db, graphId: string, isOpen: () => boolean): Ad
         // an item's edges are in the table's own order; a category's come from the reverse index; both by the other end's key
         const [own, other] = p === 'item' ? (['item_key', 'category_key'] as const) : (['category_key', 'item_key'] as const);
         const select = `SELECT item_key, category_key, weight, data FROM edges WHERE graph_id = ? AND ${own} = ?`;
+        const [cmp, dir] = page.direction === 'desc' ? (['<', 'DESC'] as const) : (['>', 'ASC'] as const);
         const rows =
           from === undefined
-            ? db.all<EdgeRow>(`${select} ORDER BY ${other} LIMIT ?`, graphId, toKey(id), limit + 1)
-            : db.all<EdgeRow>(`${select} AND ${other} > ? ORDER BY ${other} LIMIT ?`, graphId, toKey(id), from, limit + 1);
+            ? db.all<EdgeRow>(`${select} ORDER BY ${other} ${dir} LIMIT ?`, graphId, toKey(id), limit + 1)
+            : db.all<EdgeRow>(`${select} AND ${other} ${cmp} ? ORDER BY ${other} ${dir} LIMIT ?`, graphId, toKey(id), from, limit + 1);
         return paged(rows, limit, (r) => (p === 'item' ? r.category_key : r.item_key), edgeOf);
       }),
   };

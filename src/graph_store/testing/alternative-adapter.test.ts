@@ -29,9 +29,10 @@ function cloneStore(store: Store): Store {
 
 /** Keyset paging with this adapter's own cursor format: "after:<last key>". */
 function paged<T>(rows: T[], keyOf: (row: T) => string, page: Page): Paged<T> {
-  const sorted = [...rows].sort((a, b) => (keyOf(a) < keyOf(b) ? -1 : keyOf(a) > keyOf(b) ? 1 : 0));
+  const desc = page.direction === 'desc';
+  const sorted = [...rows].sort((a, b) => (keyOf(a) < keyOf(b) ? -1 : keyOf(a) > keyOf(b) ? 1 : 0) * (desc ? -1 : 1));
   const after = page.cursor === null ? null : page.cursor.slice('after:'.length);
-  const rest = after === null ? sorted : sorted.filter((row) => keyOf(row) > after);
+  const rest = after === null ? sorted : sorted.filter((row) => (desc ? keyOf(row) < after : keyOf(row) > after));
   const items = rest.slice(0, page.limit);
   const last = items.at(-1);
   return { items, nextCursor: rest.length > page.limit && last !== undefined ? `after:${keyOf(last)}` : null };

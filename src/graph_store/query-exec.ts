@@ -26,20 +26,9 @@ const pages = walkPages; // fails loudly, rather than looping for ever, if the a
 
 const pagesOf = (tx: ReadTx, partition: Partition) => pages((page) => tx.listNodes(partition, page), `${partition} nodes`);
 
-/**
- * The pages of one partition in the plan's order. Newest-first (`desc`) is read whole and reversed here for now; the adapters
- * gain a direction of their own (T-375), so the reverse order costs what the fixed order costs.
- */
-async function* pagesInOrder(tx: ReadTx, partition: Partition, order: 'asc' | 'desc'): AsyncGenerator<readonly NodeRecord[]> {
-  if (order === 'asc') {
-    yield* pagesOf(tx, partition);
-    return;
-  }
-  const all: NodeRecord[] = [];
-  for await (const items of pagesOf(tx, partition)) all.push(...items);
-  all.reverse();
-  for (let at = 0; at < all.length; at += READ_PAGE) yield all.slice(at, at + READ_PAGE);
-}
+/** The pages of one partition in the plan's order: the adapter lists in either direction (R-027 D16), so both cost the same. */
+const pagesInOrder = (tx: ReadTx, partition: Partition, order: 'asc' | 'desc') =>
+  order === 'asc' ? pagesOf(tx, partition) : pages((page) => tx.listNodes(partition, { ...page, direction: 'desc' }), `${partition} nodes, newest first`);
 
 const partitionsOf = (plan: QueryPlan): Partition[] => {
   const fixed: Partition[] = plan.partition === undefined ? ['item', 'category'] : [plan.partition];
