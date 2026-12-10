@@ -51,6 +51,7 @@ export interface AudioInput {
 
 // @public
 export interface Candidate {
+    readonly confirmed?: true;
     // (undocumented)
     readonly id: string;
     readonly key?: string;
@@ -66,6 +67,17 @@ export interface CandidateOptions {
     readonly maxChars?: number;
     readonly maxRead?: number;
 }
+
+// @public (undocumented)
+export interface Conflict {
+    readonly current: Candidate;
+    // (undocumented)
+    readonly kind: ConflictKind;
+    readonly proposed: ProposedFact;
+}
+
+// @public
+export type ConflictKind = 'confirmed' | 'restates';
 
 // @public (undocumented)
 export interface Controller {
@@ -135,7 +147,20 @@ export const DEFAULT_CONTROLLER_OPTIONS: Readonly<{
 }>;
 
 // @public
+export function describeConflicts(conflicts: readonly Conflict[]): string;
+
+// @public
 export function describeSummary(summary: ProposalSummary): string;
+
+// @public
+export interface EarlierFact {
+    // (undocumented)
+    readonly id: string;
+    // (undocumented)
+    readonly key: string;
+    // (undocumented)
+    readonly summary: string;
+}
 
 // @public
 export interface ExistingNodes {
@@ -144,6 +169,15 @@ export interface ExistingNodes {
     // (undocumented)
     readonly items: readonly string[];
 }
+
+// @public
+export function findConflicts(input: {
+    readonly facts: readonly ProposedFact[];
+    readonly replaced: readonly Candidate[];
+    readonly candidates: readonly Candidate[];
+    readonly history: readonly EarlierFact[];
+    readonly asserted?: boolean;
+}): Conflict[];
 
 // @public
 export interface ImageInput {
@@ -190,6 +224,11 @@ export interface ItemRow {
     readonly id: string;
 }
 
+// Warning: (ae-forgotten-export) The symbol "Mutation" needs to be exported by the entry point index.d.ts
+//
+// @public
+export function keepCurrent(mutation: Mutation, conflicts: readonly Conflict[]): Mutation;
+
 // @public (undocumented)
 export interface Link {
     // (undocumented)
@@ -224,6 +263,7 @@ export function parseInput(value: unknown): Result<Input, AppError>;
 export interface PendingProposal {
     // (undocumented)
     readonly attempts: 1 | 2;
+    readonly conflicts?: readonly Conflict[];
     readonly context: {
         readonly categoriesRead: number;
         readonly capped: boolean;
@@ -238,8 +278,6 @@ export interface PendingProposal {
     readonly itemId: string;
     // (undocumented)
     readonly model: string;
-    // Warning: (ae-forgotten-export) The symbol "Mutation" needs to be exported by the entry point index.d.ts
-    //
     // (undocumented)
     readonly mutation: Mutation;
     readonly note: string;
@@ -252,6 +290,11 @@ export interface PendingProposal {
     //
     // (undocumented)
     readonly usage: TokenUsage;
+    // (undocumented)
+    readonly withNew?: {
+        readonly mutation: Mutation;
+        readonly summary: ProposalSummary;
+    };
 }
 
 // @public
@@ -269,6 +312,21 @@ export interface ProposalSummary {
     readonly updatedItems: readonly string[];
 }
 
+// @public
+export interface ProposedFact {
+    // (undocumented)
+    readonly id: string;
+    // (undocumented)
+    readonly key?: string;
+    // (undocumented)
+    readonly summary: string;
+    // (undocumented)
+    readonly title: string;
+}
+
+// @public
+export function proposedFacts(mutation: Mutation): ProposedFact[];
+
 // @public (undocumented)
 export interface ProposeOptions {
     // Warning: (ae-forgotten-export) The symbol "CategoriseOptions" needs to be exported by the entry point index.d.ts
@@ -283,6 +341,12 @@ export function rankCandidates(note: string, items: Iterable<ItemRow>, options?:
 
 // @public
 export function readCandidates(adapter: StorageAdapter, graphId: string, note: string, options?: CandidateOptions, graphOptions?: GraphOptions): Promise<Result<Candidate[], GraphError>>;
+
+// @public
+export function readCandidatesAndHistory(adapter: StorageAdapter, graphId: string, note: string, options?: CandidateOptions, graphOptions?: GraphOptions): Promise<Result<{
+    candidates: Candidate[];
+    history: EarlierFact[];
+}, GraphError>>;
 
 // @public
 export interface Removed {
@@ -313,6 +377,9 @@ export interface RemovedItem {
     // (undocumented)
     readonly title: string;
 }
+
+// @public
+export function sameValue(a: string, b: string, key: string | undefined): boolean;
 
 // @public
 export function summarise(mutation: Mutation, existing: ExistingNodes, offered?: readonly RemovedItem[]): Result<ProposalSummary, AppError>;

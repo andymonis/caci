@@ -1,6 +1,7 @@
 import { err, ok, parseMutation, query, write, type GraphError, type GraphOptions, type JsonValue, type Mutation, type Result, type StorageAdapter, type WriteOutput } from '../graph_store/index.js';
 import type { CategoriseOptions, Llm, LlmError } from '../llm/index.js';
-import { readCandidates, type Candidate, type CandidateOptions } from './candidates.js';
+import { readCandidatesAndHistory, type Candidate, type CandidateOptions, type EarlierFact } from './candidates.js';
+import { describeConflicts, findConflicts, keepCurrent, proposedFacts } from './conflicts.js';
 import { appError, type AppError } from './errors.js';
 import { createItemIdGenerator, type ItemIdGenerator } from './ids.js';
 import { normaliseInput, type Normalisers } from './normalise.js';
@@ -178,10 +179,12 @@ export function createController(init: ControllerInit): Controller {
 
       // The notes this one might replace: found here, by the controller, from this graph only (R-014).
       let candidates: Candidate[] = [];
+      let history: EarlierFact[] = [];
       if (candidateOptions !== undefined) {
-        const found = await readCandidates(adapter, graphId, note.value, candidateOptions, graphOptions);
+        const found = await readCandidatesAndHistory(adapter, graphId, note.value, candidateOptions, graphOptions);
         if (!found.ok) return graph(found.error);
-        candidates = found.value;
+        candidates = found.value.candidates;
+        history = found.value.history;
       }
 
       const id = proposalIds();
@@ -218,15 +221,27 @@ export function createController(init: ControllerInit): Controller {
       const summary = summarise(mutation, existing.value, replaced);
       if (!summary.ok) return app(summary.error);
 
+      // R-027 D5, D14, D15: a note that would overwrite a confirmed fact or bring back a superseded value is held two ways; the
+      // default keeps the current fact, and the person may choose the new one when approving
+      const conflicts = findConflicts({ facts: proposedFacts(mutation), replaced, candidates, history });
+      let chosen = { mutation, summary: summary.value };
+      if (conflicts.length > 0) {
+        const kept = keepCurrent(mutation, conflicts);
+        const keptSummary = summarise(kept, existing.value, replaced);
+        if (!keptSummary.ok) return app(keptSummary.error);
+        chosen = { mutation: kept, summary: keptSummary.value };
+      }
+
       const held = store.add({
         id,
         graphId,
         itemId,
         note: note.value,
-        mutation,
+        mutation: chosen.mutation,
         ...(rationale === undefined ? {} : { rationale }),
-        summary: summary.value,
-        text: describeSummary(summary.value),
+        summary: chosen.summary,
+        text: describeSummary(chosen.summary) + (conflicts.length === 0 ? '' : `\n${describeConflicts(conflicts)}`),
+        ...(conflicts.length === 0 ? {} : { conflicts: Object.freeze(conflicts), withNew: Object.freeze({ mutation, summary: summary.value }) }),
         usage,
         model,
         attempts,

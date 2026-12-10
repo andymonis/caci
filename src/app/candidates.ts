@@ -12,6 +12,15 @@ export interface Candidate {
   readonly summary: string;
   /** The fact's key (R-015), when it has one. */
   readonly key?: string;
+  /** True when the fact was marked confirmed (R-027 D8): replacing it is a conflict to ask about (D14). Not shown to the model. */
+  readonly confirmed?: true;
+}
+
+/** A superseded fact that has a key (R-027 D14 b): an earlier value of that key, which a new note must not quietly bring back. */
+export interface EarlierFact {
+  readonly id: string;
+  readonly key: string;
+  readonly summary: string;
 }
 
 export interface CandidateOptions {
@@ -73,7 +82,8 @@ export function madeAt(id: string, data: JsonObject | undefined): number {
   return 0;
 }
 
-interface Scored extends Candidate {
+interface Scored extends Omit<Candidate, 'confirmed'> {
+  readonly confirmed: boolean;
   readonly shared: number;
   /** 1 when every word of the item's stored key is in the note (R-015 D5), else 0. */
   readonly keyHit: number;
@@ -121,6 +131,7 @@ export function rankCandidates(note: string, items: Iterable<ItemRow>, options: 
       summary: clip(typeof item.data?.summary === 'string' ? item.data.summary : '', SUMMARY_CLIP),
       shared,
       at: madeAt(item.id, item.data),
+      confirmed: item.data?.['confirmed'] === true,
     });
   }
   scored.sort((a, b) => b.keyHit - a.keyHit || b.shared - a.shared || b.at - a.at || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
@@ -130,7 +141,7 @@ export function rankCandidates(note: string, items: Iterable<ItemRow>, options: 
     const size = [...s.title].length + [...s.summary].length + [...(s.key ?? '')].length;
     if (used + size > maxChars) break;
     used += size;
-    out.push(s.key === undefined ? { id: s.id, title: s.title, summary: s.summary } : { id: s.id, title: s.title, summary: s.summary, key: s.key });
+    out.push({ id: s.id, title: s.title, summary: s.summary, ...(s.key === undefined ? {} : { key: s.key }), ...(s.confirmed ? { confirmed: true as const } : {}) });
   }
   return out;
 }
@@ -140,6 +151,15 @@ export function rankCandidates(note: string, items: Iterable<ItemRow>, options: 
  * note. Item ids sort in creation order, so past `maxRead` facts the oldest are the ones not read. Writes nothing.
  */
 export async function readCandidates(adapter: StorageAdapter, graphId: string, note: string, options: CandidateOptions = {}, graphOptions?: GraphOptions): Promise<Result<Candidate[], GraphError>> {
+  const r = await readCandidatesAndHistory(adapter, graphId, note, options, graphOptions);
+  return r.ok ? ok(r.value.candidates) : r;
+}
+
+/**
+ * As `readCandidates`, and also the superseded facts with a key among the items read (R-027 D14 b), so a note that brings
+ * back an earlier value can be told apart from a real change. Writes nothing.
+ */
+export async function readCandidatesAndHistory(adapter: StorageAdapter, graphId: string, note: string, options: CandidateOptions = {}, graphOptions?: GraphOptions): Promise<Result<{ candidates: Candidate[]; history: EarlierFact[] }, GraphError>> {
   const maxRead = options.maxRead ?? DEFAULT_CANDIDATE_OPTIONS.maxRead;
   const rows: ItemRow[] = [];
   let cursor: string | null = null;
@@ -154,5 +174,10 @@ export async function readCandidates(adapter: StorageAdapter, graphId: string, n
     }
     cursor = rows.length >= maxRead ? null : r.value.nextCursor;
   } while (cursor !== null);
-  return ok(rankCandidates(note, rows, options));
+  const history: EarlierFact[] = [];
+  for (const row of rows) {
+    if (isCurrentFact(row.data) || typeof row.data?.key !== 'string' || typeof row.data?.summary !== 'string') continue;
+    history.push({ id: row.id, key: clip(row.data.key, KEY_CLIP), summary: clip(row.data.summary, SUMMARY_CLIP) });
+  }
+  return ok({ candidates: rankCandidates(note, rows, options), history });
 }

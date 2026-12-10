@@ -1,6 +1,7 @@
 import { err, ok, type Mutation, type Result } from '../graph_store/index.js';
 import type { TokenUsage } from '../llm/index.js';
 import { appError, type AppError } from './errors.js';
+import type { Conflict } from './conflicts.js';
 import type { ProposalSummary } from './summary.js';
 
 /** A proposal waiting for a person to approve or reject it. Nothing in it has been written. */
@@ -21,6 +22,12 @@ export interface PendingProposal {
   readonly attempts: 1 | 2;
   /** How much of the graph the model was shown. */
   readonly context: { readonly categoriesRead: number; readonly capped: boolean };
+  /**
+   * Conflicts (R-027 D14, D15): when there are any, `mutation`, `summary` and `text` are the default, which keeps the current
+   * facts, and `withNew` is the proposal as the model made it. Absent when there are none.
+   */
+  readonly conflicts?: readonly Conflict[];
+  readonly withNew?: { readonly mutation: Mutation; readonly summary: ProposalSummary };
   readonly createdAt: number;
   /** After this moment (in the controller's clock) the proposal can no longer be approved. */
   readonly expiresAt: number;
