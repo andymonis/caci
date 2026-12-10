@@ -8,7 +8,7 @@ export async function loadBuiltPieces() {
     dist('llm/testing/index.js'), dist('llm/anthropic/index.js'), dist('users/index.js'), dist('service/controls-files.js'),
   ]);
   const lib = {
-    createMemoryAdapter: memory.createMemoryAdapter, query: graph.query,
+    createMemoryAdapter: memory.createMemoryAdapter, query: graph.query, write: graph.write,
     createUserController: users.createUserController, createMemoryUserStore: users.createMemoryUserStore, createMemorySessionStore: users.createMemorySessionStore,
     createPasswordHasher: users.createPasswordHasher, createLoginThrottle: users.createLoginThrottle, createRegistrationThrottle: users.createRegistrationThrottle,
     createController: app.createController, createItemIdGenerator: app.createItemIdGenerator, createCaciController: caci.createCaciController,

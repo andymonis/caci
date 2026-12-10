@@ -5,6 +5,7 @@ import { compareRuns } from './compare.mjs';
 import { rescoreRun } from './rescore.mjs';
 import { RULES_VERSION } from './score.mjs';
 import { padScenario } from './pad.mjs';
+import { seedFacts } from './seed-facts.mjs';
 import { formatReport, summarise } from './report.mjs';
 import { plannedCalls, runEval } from './runner.mjs';
 
@@ -115,12 +116,20 @@ export async function main(io) {
         return 2;
       }
     }
+    for (const size of args.seedFacts) {
+      try {
+        seedFacts(scenario, size, args.seed);
+      } catch (error) {
+        stderr(`Cannot seed ${scenario.id} with ${size} facts: ${error.message}\n`);
+        return 2;
+      }
+    }
   }
 
   const [fileWith] = resolveModels([args.fileWith], lib.DEFAULT_TIERS);
   const answerWith = resolveModels(args.answerWith, lib.DEFAULT_TIERS);
   const resolved = Object.fromEntries([fileWith, ...answerWith].map((m) => [m.label, m.choice.tier ? lib.DEFAULT_TIERS[m.choice.tier] : m.choice.model]));
-  const plan = plannedCalls({ scenarios, arms: args.arms, answerWith, repeat: args.repeat, pads: args.pad });
+  const plan = plannedCalls({ scenarios, arms: args.arms, answerWith, repeat: args.repeat, pads: args.pad, seedSizes: args.seedFacts });
   const mode = args.demo ? 'demo' : 'real';
 
   let makeClient;
@@ -138,6 +147,7 @@ export async function main(io) {
           `Controls: ${controlsLabel}`,
           `Scenarios: ${scenarios.length} (${scenarios.reduce((n, s) => n + s.notes.length, 0)} notes, ${scenarios.reduce((n, s) => n + s.questions.length, 0)} questions)`,
           ...(args.pad.some((n) => n > 0) ? [`Filler: ${args.pad.join(', ')} notes per scenario (seed ${args.seed}); the scenarios run once for each.`] : []),
+          ...(args.seedFacts.some((n) => n > 0) ? [`Seeded facts: ${args.seedFacts.join(', ')} per brain (seed ${args.seed}), written without a model; the brain arm runs once for each size${args.arms.includes('replay') ? ', the replay arm at size 0 only' : ''}.`] : []),
           ...(args.arms.includes('brain') ? [args.noReplace ? 'Filing: every note is added, none replaces an older one (--no-replace).' : 'Filing: a note that changes an older one may replace it, as the product does.'] : []),
           `Arms: ${args.arms.join(', ')}; each question asked ${args.repeat} time${args.repeat === 1 ? '' : 's'} of each answering model.`,
           `Planned: about ${plan.total} real calls (${plan.filing} filing, ${plan.brain} brain answers, ${plan.replay} replay answers).`,
@@ -157,7 +167,7 @@ export async function main(io) {
   stderr(`Running about ${plan.total} ${mode} call${plan.total === 1 ? '' : 's'}…\n`);
   const startedAt = now();
   const { results, filing, aborted } = await runEval({
-    lib, controls, scenarios, arms: args.arms, fileWith, answerWith, repeat: args.repeat, order: args.order, windowTokens: args.window, pads: args.pad, seed: args.seed, replace: !args.noReplace, makeClient, signal: io.signal,
+    lib, controls, scenarios, arms: args.arms, fileWith, answerWith, repeat: args.repeat, order: args.order, windowTokens: args.window, pads: args.pad, seedSizes: args.seedFacts, seed: args.seed, replace: !args.noReplace, makeClient, signal: io.signal,
     onResult: (r, n) => stderr(`[${n}] ${r.arm} ${r.model} · ${r.scenario}/${r.question}${r.run > 1 ? ` #${r.run}` : ''}: ${r.pass ? 'pass' : 'FAIL'}\n`),
   });
 
@@ -166,7 +176,7 @@ export async function main(io) {
 
   const stamp = new Date(startedAt).toISOString().replace(/[:.]/g, '-');
   const json = {
-    kind: 'brain-eval', rulesVersion: RULES_VERSION, startedAt: new Date(startedAt).toISOString(), mode, controls: args.controls ?? null, repeat: args.repeat, arms: args.arms, order: args.order, windowTokens: args.window, pads: args.pad, seed: args.seed, replace: !args.noReplace,
+    kind: 'brain-eval', rulesVersion: RULES_VERSION, startedAt: new Date(startedAt).toISOString(), mode, controls: args.controls ?? null, repeat: args.repeat, arms: args.arms, order: args.order, windowTokens: args.window, pads: args.pad, seedFacts: args.seedFacts, seed: args.seed, replace: !args.noReplace,
     fileWith: fileWith.label, answerWith: answerWith.map((m) => m.label), models: resolved, aborted,
     scenarios: scenarios.map((s) => ({ id: s.id, hash: hashOf(s), notes: s.notes.length, questions: s.questions.map((q) => ({ id: q.id, kind: q.kind })) })),
     summary: summarise(results), filing, results,

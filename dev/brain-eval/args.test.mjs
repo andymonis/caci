@@ -16,7 +16,7 @@ describe('defaults', () => {
   it('are the ones the specification names', () => {
     expect(ok([])).toEqual({
       scenarios: undefined, only: undefined, fileWith: 'fast', answerWith: ['fast'], arms: ['brain', 'replay'], repeat: 3,
-      order: 'oldest-first', pad: [0], seed: 1, window: 150000, controls: undefined, compare: undefined, rescore: undefined, force: false, noReplace: false, demo: false, yes: false, out: 'brain-eval-results', help: false,
+      order: 'oldest-first', pad: [0], seedFacts: [0], seed: 1, window: 150000, controls: undefined, compare: undefined, rescore: undefined, force: false, noReplace: false, demo: false, yes: false, out: 'brain-eval-results', help: false,
     });
     expect(ARMS).toEqual(['brain', 'replay']);
     expect(DEFAULT_ANSWER_WITH).toEqual(['fast']); // the cheapest model only; others by asking for them
@@ -27,7 +27,7 @@ describe('defaults', () => {
     expect(ok(['--demo', '--no-replace']).demo).toBe(true);
   });
   it('every option is in the usage text', () => {
-    for (const flag of ['--scenarios', '--only', '--file-with', '--answer-with', '--arms', '--repeat', '--order', '--pad', '--seed', '--window', '--controls', '--compare', '--rescore', '--force', '--no-replace', '--demo', '--yes', '--out', '--help']) expect(USAGE).toContain(flag);
+    for (const flag of ['--scenarios', '--only', '--file-with', '--answer-with', '--arms', '--repeat', '--order', '--pad', '--seed-facts', '--seed', '--window', '--controls', '--compare', '--rescore', '--force', '--no-replace', '--demo', '--yes', '--out', '--help']) expect(USAGE).toContain(flag);
   });
 });
 
@@ -77,6 +77,11 @@ describe('options', () => {
     [['--pad', '1.5'], '--pad must be whole numbers from 0 to 1000'],
     [['--pad', 'x'], '--pad must be whole numbers from 0 to 1000'],
     [['--pad', ','], '--pad must be whole numbers from 0 to 1000'],
+    [['--seed-facts', '-1'], '--seed-facts must be whole numbers from 0 to 20000, such as 0,500,2000'],
+    [['--seed-facts', '20001'], '--seed-facts must be whole numbers from 0 to 20000, such as 0,500,2000'],
+    [['--seed-facts', '2.5'], '--seed-facts must be whole numbers from 0 to 20000, such as 0,500,2000'],
+    [['--seed-facts', ','], '--seed-facts must be whole numbers from 0 to 20000, such as 0,500,2000'],
+    [['--seed-facts', '0,500', '--pad', '0,10'], '--pad and --seed-facts cannot both be lists: vary one at a time'],
     [['--seed', '-1'], '--seed must be a whole number, 0 or more'],
     [['--seed', '1.5'], '--seed must be a whole number, 0 or more'],
     [['--window', '999'], '--window must be a whole number of tokens, at least 1000'],
@@ -88,6 +93,9 @@ describe('options', () => {
     expect(ok(['--repeat', '10']).repeat).toBe(10);
     expect(ok(['--window', '1000']).window).toBe(1000);
     expect(ok(['--pad', '1000']).pad).toEqual([1000]);
+    expect(ok(['--seed-facts', '2000,0,500,500']).seedFacts).toEqual([0, 500, 2000]);
+    expect(ok(['--seed-facts', '20000']).seedFacts).toEqual([20000]);
+    expect(ok(['--seed-facts', '500', '--pad', '0,10'])).toMatchObject({ seedFacts: [500], pad: [0, 10] });
     expect(ok(['--seed', '0']).seed).toBe(0);
   });
   it('resolves tiers and exact ids', () => {

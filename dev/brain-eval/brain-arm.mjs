@@ -3,6 +3,7 @@
 // exists only when the caller (the command, behind its real-run switch) made it.
 import { askedAt, timeOf } from './scenario.mjs';
 import { scoreAnswer } from './score.mjs';
+import { writeSeedFacts } from './seed-facts.mjs';
 import { containsPhrase, tokens } from './text.mjs';
 
 const HUGE = 1_000_000;
@@ -62,9 +63,10 @@ export function lostAt(inBrain, inContext, inAnswer, inRemoved = []) {
  * @param {boolean} [p.replace] whether a note that changes an existing one replaces it (the product's behaviour, R-014); false files notes only, adding
  * @param {AbortSignal} [p.signal]
  * @param {(event:object)=>void} [p.onResult]
+ * @param {object[]} [p.seedFacts] facts written straight into the graph, without a model, each just before the first note dated after it (R-027 D21; see `seedFacts` in seed-facts.mjs)
  * @param {(event:object)=>void} [p.onEvent] a running commentary for the replay view: `start`, then per note a `note` (the filing, the whole graph and where each fact a question needs now stands), an `answer` per answer (with the context sent) and `end`
  */
-export async function runBrainArm({ lib, controls, scenario, fileWith, answerWith, makeClient, repeat = 1, replace = true, signal, onResult, onEvent }) {
+export async function runBrainArm({ lib, controls, scenario, fileWith, answerWith, makeClient, repeat = 1, replace = true, seedFacts = [], signal, onResult, onEvent }) {
   const filing = [];
   const answers = [];
   const clock = { value: timeOf(scenario.notes[0].at) };
@@ -200,12 +202,20 @@ export async function runBrainArm({ lib, controls, scenario, fileWith, answerWit
     scenario: { id: scenario.id, title: scenario.title, description: scenario.description ?? '', notes: scenario.notes, questions: scenario.questions },
     tracked: tracked.map((t) => ({ label: t.label, questions: t.questions })),
   });
+  let seededSoFar = 0;
   for (const note of scenario.notes) {
     if (stopped()) {
       onEvent?.({ type: 'end', aborted: true });
-      return { filing, answers, aborted: true };
+      return { filing, answers, aborted: true, seeded: seededSoFar };
     }
     clock.value = Math.max(clock.value, timeOf(note.at));
+    // the seeded facts dated before this note go in first, so the brain at each step looks as it would have at that time
+    let due = seededSoFar;
+    while (due < seedFacts.length && seedFacts[due].at < timeOf(note.at)) due++;
+    if (due > seededSoFar) {
+      await writeSeedFacts(lib, adapter, login.value.graphId, seedFacts.slice(seededSoFar, due));
+      seededSoFar = due;
+    }
     const before = filer.log.length;
     const proposed = await filerCaci.propose(token, { text: note.text });
     let error = null;
@@ -235,11 +245,15 @@ export async function runBrainArm({ lib, controls, scenario, fileWith, answerWit
     for (const q of scenario.questions.filter((x) => x.after === note.id)) {
       if (!(await ask(q))) {
         onEvent?.({ type: 'end', aborted: true });
-        return { filing, answers, aborted: true };
+        return { filing, answers, aborted: true, seeded: seededSoFar };
       }
       clock.value = Math.max(clock.value, timeOf(note.at));
     }
   }
+  if (seededSoFar < seedFacts.length) {
+    await writeSeedFacts(lib, adapter, login.value.graphId, seedFacts.slice(seededSoFar));
+    seededSoFar = seedFacts.length;
+  }
   onEvent?.({ type: 'end', aborted: false });
-  return { filing, answers, aborted: false };
+  return { filing, answers, aborted: false, seeded: seededSoFar };
 }

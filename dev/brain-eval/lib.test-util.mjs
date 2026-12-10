@@ -2,7 +2,7 @@
 import { createController, createItemIdGenerator } from '../../src/app/index.ts';
 import { createCaciController } from '../../src/caci/index.ts';
 import { createMemoryAdapter } from '../../src/graph_store/adapters/memory/index.ts';
-import { query } from '../../src/graph_store/index.ts';
+import { query, write } from '../../src/graph_store/index.ts';
 import * as llm from '../../src/llm/index.ts';
 import * as testing from '../../src/llm/testing/index.ts';
 import * as controlsFiles from '../../src/service/controls-files.ts';
@@ -13,6 +13,6 @@ export const controls = loadControlsOrThrow(controlsFiles);
 export const lib = {
   createMemoryAdapter, createUserController, createMemoryUserStore, createMemorySessionStore, createPasswordHasher, createLoginThrottle,
   createRegistrationThrottle, createController, createItemIdGenerator, createCaciController, createLlm: llm.createLlm, createLlmConfig: llm.createLlmConfig,
-  createDemoModelClient: llm.createDemoModelClient, createScriptedModelClient: testing.createScriptedModelClient, query,
+  createDemoModelClient: llm.createDemoModelClient, createScriptedModelClient: testing.createScriptedModelClient, query, write,
 };
 export const demoClient = () => llm.createDemoModelClient();

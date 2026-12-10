@@ -20,6 +20,19 @@ describe('plannedCalls', () => {
     expect(plannedCalls({ scenarios, arms: ['replay'], answerWith: [FAST], repeat: 1 })).toEqual({ filing: 0, brain: 0, replay: 2, total: 2 });
     expect(plannedCalls({ scenarios, arms: ['brain'], answerWith: [FAST], repeat: 2 })).toEqual({ filing: 4, brain: 4, replay: 0, total: 8 });
   });
+  it('seeded facts cost no call, but each size files and asks again; replay runs at size 0 only (R-027 D21)', () => {
+    expect(plannedCalls({ scenarios, arms: ['brain', 'replay'], answerWith: [FAST], repeat: 1, seedSizes: [0, 500, 2000] })).toEqual({ filing: 12, brain: 6, replay: 2, total: 20 });
+    expect(plannedCalls({ scenarios, arms: ['brain', 'replay'], answerWith: [FAST], repeat: 1, seedSizes: [500] })).toEqual({ filing: 4, brain: 2, replay: 0, total: 6 });
+  });
+});
+
+describe('runEval with seeded facts', () => {
+  it('runs the brain arm once per seed size, tags the results and the filing, and runs replay at size 0 only', async () => {
+    const r = await runEval({ ...base, scenarios: [sc('a')], arms: ['brain', 'replay'], seedSizes: [0, 40], seed: 2 });
+    expect(r.results.map((x) => [x.seedFacts, x.arm])).toEqual([[0, 'brain'], [0, 'replay'], [40, 'brain']]);
+    expect(r.filing.map((f) => f.seedFacts)).toEqual([0, 0, 40, 40]);
+    expect(r.results[2].entriesUsed + r.results[2].entriesLeftOut).toBeGreaterThan(r.results[0].entriesUsed + r.results[0].entriesLeftOut);
+  });
 });
 
 describe('runEval with filler', () => {

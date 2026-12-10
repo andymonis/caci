@@ -66,17 +66,26 @@ export function factCounts(filing) {
 
 export function formatReport({ results, filing = [], meta }) {
   const pads = unique(results.map((r) => r.pad ?? 0)).sort((a, b) => a - b);
-  if (pads.length <= 1) return section({ results, filing, meta: { ...meta, pad: meta.pad ?? pads[0] } });
-  const parts = pads.map((pad) => `=== ${pad} filler notes per scenario ===\n${section({ results: results.filter((r) => (r.pad ?? 0) === pad), filing: filing.filter((f) => (f.pad ?? 0) === pad), meta: { ...meta, pad } })}`);
+  const sizes = unique(results.map((r) => r.seedFacts ?? 0)).sort((a, b) => a - b);
+  // a run varies the filler or the seeded facts (R-027 D21), never both (the command refuses two lists)
+  if (sizes.length > 1) return byVolume({ results, filing, meta: { ...meta, pad: meta.pad ?? pads[0] }, field: 'seedFacts', values: sizes, heading: (n) => `${n} seeded facts per brain`, column: (n) => `${n} facts`, effect: 'seeded facts' });
+  if (pads.length <= 1) return section({ results, filing, meta: { ...meta, pad: meta.pad ?? pads[0], seedFacts: meta.seedFacts ?? sizes[0] } });
+  return byVolume({ results, filing, meta: { ...meta, seedFacts: meta.seedFacts ?? sizes[0] }, field: 'pad', values: pads, heading: (n) => `${n} filler notes per scenario`, column: (n) => `${n} notes`, effect: 'filler' });
+}
+
+/** One section per value of `field` (filler notes or seeded facts), then a table of the pass rate at each. */
+function byVolume({ results, filing, meta, field, values, heading, column, effect }) {
+  const at = (n) => (r) => (r[field] ?? 0) === n;
+  const parts = values.map((n) => `=== ${heading(n)} ===\n${section({ results: results.filter(at(n)), filing: filing.filter(at(n)), meta: { ...meta, [field]: n } })}`);
   const s = summarise(results);
   const rows = Object.keys(s.cells).map((key) => {
     const [arm, model] = key.split('|');
-    return [arm, model, ...pads.map((pad) => {
-      const mine = results.filter((r) => r.arm === arm && r.model === model && (r.pad ?? 0) === pad);
+    return [arm, model, ...values.map((n) => {
+      const mine = results.filter((r) => r.arm === arm && r.model === model && at(n)(r));
       return mine.length === 0 ? '-' : `${pct(aggregate(mine.map((r) => r.score)).passRate)} (${mine.length})`;
     })];
   });
-  parts.push(`=== Effect of filler on the pass rate (answers) ===\n${table([['arm', 'model', ...pads.map((p) => `${p} notes`)], ...rows])}`);
+  parts.push(`=== Effect of ${effect} on the pass rate (answers) ===\n${table([['arm', 'model', ...values.map(column)], ...rows])}`);
   return parts.join('\n\n');
 }
 
@@ -86,6 +95,7 @@ function section({ results, filing, meta }) {
   out.push('Brain against replay');
   out.push(`  mode ${meta.mode} · arms ${s.arms.join(', ')} · filed with ${meta.fileWith ?? 'n/a'} · repeats ${meta.repeat} · controls ${meta.controls}${meta.replace === undefined ? '' : ` · replacing ${meta.replace ? 'on' : 'off'}`}${meta.aborted ? ' · STOPPED EARLY' : ''}`);
   if (meta.pad !== undefined && meta.pad > 0) out.push(`  padded with ${meta.pad} filler notes (seed ${meta.seed ?? 1})`);
+  if (meta.seedFacts !== undefined && meta.seedFacts > 0) out.push(`  ${meta.seedFacts} seeded facts per brain, written without a model (seed ${meta.seed ?? 1})`);
   out.push(`  ${results.length} answers over ${unique(results.map((r) => r.scenario)).length} scenarios`);
   if (results.length === 0) return out.join('\n');
 

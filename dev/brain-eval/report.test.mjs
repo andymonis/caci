@@ -72,6 +72,36 @@ describe('the report with several filler sizes', () => {
   });
 });
 
+describe('the report with several seeded sizes (R-027 D21)', () => {
+  const at = (seedFacts, rows) => rows.map((r) => ({ ...r, pad: 0, seedFacts }));
+  const results = [
+    ...at(0, [rec('brain', 'fast', 'q1', 'recall', true), rec('replay', 'fast', 'q1', 'recall', true)]),
+    ...at(2000, [rec('brain', 'fast', 'q1', 'recall', false)]),
+    ...at(500, [rec('brain', 'fast', 'q1', 'recall', true)]),
+  ];
+  const filing = [{ seedFacts: 0, ok: true }, { seedFacts: 500, ok: true }, { seedFacts: 2000, ok: false, error: { code: 'REFUSED' } }];
+  const text = formatReport({ results, filing, meta: { ...META, seed: 2 } });
+  it('has a section for each size in order of number, each with its own answers and filing', () => {
+    expect(text.indexOf('=== 0 seeded facts per brain ===')).toBeLessThan(text.indexOf('=== 500 seeded facts per brain ==='));
+    expect(text.indexOf('=== 500 seeded facts per brain ===')).toBeLessThan(text.indexOf('=== 2000 seeded facts per brain ==='));
+    expect(text).toContain('2000 seeded facts per brain, written without a model (seed 2)');
+    const big = text.slice(text.indexOf('=== 2000 seeded'), text.indexOf('=== Effect'));
+    expect(big).toContain('Filing: 0 of 1 notes filed');
+    expect(text).not.toContain('filler notes per scenario');
+  });
+  it('ends with the effect of the seeded facts on the pass rate; replay shows only at 0', () => {
+    const tail = text.slice(text.indexOf('=== Effect of seeded facts'));
+    expect(tail).toMatch(/arm\s+model\s+0 facts\s+500 facts\s+2000 facts/);
+    expect(tail).toMatch(/brain\s+fast\s+100% \(1\)\s+100% \(1\)\s+0% \(1\)/);
+    expect(tail).toMatch(/replay\s+fast\s+100% \(1\)\s+-\s+-/);
+  });
+  it('one seeded size is the plain report with a line saying so', () => {
+    const one = formatReport({ results: at(500, [rec('brain', 'fast', 'q1', 'recall', true)]), meta: { ...META, seed: 2 } });
+    expect(one).not.toContain('===');
+    expect(one).toContain('500 seeded facts per brain, written without a model (seed 2)');
+  });
+});
+
 describe('the report', () => {
   const text = formatReport({ results: RESULTS, filing: [{ ok: true }, { ok: false, error: { code: 'REFUSED' } }], meta: META });
   it('names the run', () => {

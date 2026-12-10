@@ -1,7 +1,7 @@
 // Filler (R-013 D13): deterministic, unrelated everyday notes mixed in between a scenario's own notes, to push the brain past
 // its context budget and show whether early facts survive volume. Seeded, so the same seed gives the same padded scenario.
 import { validateScenario, timeOf } from './scenario.mjs';
-import { hasPhrase, tokens } from './text.mjs';
+import { containsPhrase, tokens } from './text.mjs';
 
 export const MAX_PAD = 1000;
 
@@ -50,12 +50,18 @@ const distractorWords = (scenario) =>
 /** The phrases no filler may contain: every must and stale phrase of every question. */
 const forbiddenPhrases = (scenario) => scenario.questions.flatMap((q) => [...(q.must ?? []).flat(), ...(q.stale ?? [])]);
 
-/** Whether a piece of filler is safe for this scenario. */
-export function safeFiller(scenario, text) {
-  if (forbiddenPhrases(scenario).some((p) => hasPhrase(text, p))) return false;
+/** A check of whether a piece of filler is safe for this scenario, with the scenario's phrases worked out once (for many checks). */
+export function fillerCheck(scenario) {
+  const phrases = forbiddenPhrases(scenario).map((p) => tokens(p));
   const words = distractorWords(scenario);
-  return !tokens(text).some((w) => words.has(w));
+  return (text) => {
+    const t = tokens(text);
+    return !phrases.some((p) => containsPhrase(t, p)) && !t.some((w) => words.has(w));
+  };
 }
+
+/** Whether a piece of filler is safe for this scenario. */
+export const safeFiller = (scenario, text) => fillerCheck(scenario)(text);
 
 const minute = (ms) => new Date(ms).toISOString().slice(0, 16) + 'Z';
 
