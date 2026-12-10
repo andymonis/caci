@@ -109,12 +109,15 @@ export function createStatusContext(adapter: StorageAdapter, limits: StatusConte
     return r.ok ? ok(r.value) : err({ source: 'graph', error: r.error });
   };
 
-  /** The newest items of one scope, with the number read (to say how many were left out). */
+  /**
+   * The newest items of one scope, with the number read (to say how many were left out). Items are listed newest first
+   * (R-027 D17: ids sort in creation order), so past `maxReadPerScope` facts it is the oldest that are not read.
+   */
   async function candidates(r: ResolvedScope, scopeIndex: number, now: number, resolvedLookup?: ResolvedLookup): Promise<Result<{ items: Candidate[]; read: number; resolved: number; unavailable: boolean }, CaciError>> {
     const items: Candidate[] = [];
     let cursor: string | null = null;
     for (let pages = 0; pages < Math.ceil(settings.maxReadPerScope / PAGE) + 1 && items.length < settings.maxReadPerScope; pages++) {
-      const listed = await read(r.graphId, { from: { all: true }, filter: { partition: 'item' }, return: { shape: 'nodes', includeData: true }, page: { limit: PAGE, ...(cursor === null ? {} : { cursor }) } });
+      const listed = await read(r.graphId, { from: { all: true }, filter: { partition: 'item' }, return: { shape: 'nodes', includeData: true }, page: { limit: PAGE, order: 'desc', ...(cursor === null ? {} : { cursor }) } });
       if (!listed.ok) return listed;
       const out = listed.value as NodesOut;
       for (const n of out.nodes) if (n.partition === 'item' && items.length < settings.maxReadPerScope) items.push({ scopeIndex, id: n.id, when: timeOf(n.id, n.data, now), data: n.data });

@@ -147,16 +147,19 @@ describe('readCandidates', () => {
     expect(rec.writes).toEqual([]);
     expect(rec.calls.length).toBeGreaterThan(0);
   });
-  it('reads items over several pages, up to maxRead, and categories are never candidates', async () => {
-    const rows = Array.from({ length: 1300 }, (_, i) => item(`n${String(i).padStart(4, '0')}`, i === 1250 ? 'zebra crossing' : 'filler'));
+  it('reads the newest items over several pages, up to maxRead, and categories are never candidates (R-027 D17)', async () => {
+    // ids sort in creation order, so n0050 is old: the newest maxRead items are read, and past that the oldest are not
+    const rows = Array.from({ length: 1300 }, (_, i) => item(`n${String(i).padStart(4, '0')}`, i === 50 ? 'zebra crossing' : 'filler'));
     const adapter = await graphWith('user-u1', rows);
     await write(adapter, { version: 1, kind: 'mutation', graphId: 'user-u1', ops: [{ op: 'upsertNode', partition: 'category', id: 'zebra', data: { name: 'zebra' } }] });
     const found = await readCandidates(adapter, 'user-u1', 'zebra');
-    expect(found.ok && ids(found.value)).toEqual(['n1250']);
+    expect(found.ok && ids(found.value)).toEqual(['n0050']);
     const limited = await readCandidates(adapter, 'user-u1', 'zebra', { maxRead: 1000 });
     expect(limited.ok && ids(limited.value)).toEqual([]);
-    const exact = await readCandidates(adapter, 'user-u1', 'zebra', { maxRead: 1251 });
-    expect(exact.ok && ids(exact.value)).toEqual(['n1250']);
+    const exact = await readCandidates(adapter, 'user-u1', 'zebra', { maxRead: 1250 });
+    expect(exact.ok && ids(exact.value)).toEqual(['n0050']);
+    const short = await readCandidates(adapter, 'user-u1', 'zebra', { maxRead: 1249 });
+    expect(short.ok && ids(short.value)).toEqual([]);
   });
   it('a missing graph is the graph store\'s error', async () => {
     const r = await readCandidates(createMemoryAdapter(), 'user-nope', 'x');

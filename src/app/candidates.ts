@@ -133,13 +133,16 @@ export function rankCandidates(note: string, items: Iterable<ItemRow>, options: 
   return out;
 }
 
-/** Reads the items of one graph (up to `maxRead`, through `query`) and ranks them against the note. Writes nothing. */
+/**
+ * Reads the newest items of one graph (up to `maxRead`, newest first through `query`, R-027 D17) and ranks them against the
+ * note. Item ids sort in creation order, so past `maxRead` facts the oldest are the ones not read. Writes nothing.
+ */
 export async function readCandidates(adapter: StorageAdapter, graphId: string, note: string, options: CandidateOptions = {}, graphOptions?: GraphOptions): Promise<Result<Candidate[], GraphError>> {
   const maxRead = options.maxRead ?? DEFAULT_CANDIDATE_OPTIONS.maxRead;
   const rows: ItemRow[] = [];
   let cursor: string | null = null;
   do {
-    const q: Query = { version: 1, graphId, from: { all: true }, traverse: { depth: 0 }, filter: { partition: 'item' }, return: { shape: 'nodes', includeData: true }, page: { limit: Math.min(PAGE, maxRead - rows.length), cursor, order: 'asc' } };
+    const q: Query = { version: 1, graphId, from: { all: true }, traverse: { depth: 0 }, filter: { partition: 'item' }, return: { shape: 'nodes', includeData: true }, page: { limit: Math.min(PAGE, maxRead - rows.length), cursor, order: 'desc' } };
     const r = await query(adapter, q, graphOptions);
     if (!r.ok) return r;
     if (!('nodes' in r.value)) return err({ code: 'STORAGE_ERROR', message: 'an items listing did not return nodes' });
