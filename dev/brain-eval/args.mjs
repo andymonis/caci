@@ -26,6 +26,8 @@ request) and replay (every raw note shown to the model in time order). Scores ea
                      at no cost: one number or a list such as 0,500,2000. A third of them look like the scenarios' facts. The
                      brain arm runs once for each size; the replay arm runs at size 0 only. Default: 0
   --seed n           seed for the filler and the seeded facts, so a run can be repeated. Default: 1
+  --save-brain FILE  after filing, save every brain (the change after each note) to FILE, to reuse with --from-brain
+  --from-brain FILE  rebuild the brains from FILE instead of filing: no filing model is called, so only the answers cost
   --order o          replay order: ${ORDERS.join(' or ')}. Default: ${ORDERS[0]}
   --window n         replay: a transcript above about n tokens is not sent. Default: ${DEFAULT_WINDOW_TOKENS}
   --controls DIR     try a candidate folder of LLM controls instead of controls/ (it is checked first)
@@ -40,7 +42,7 @@ request) and replay (every raw note shown to the model in time order). Scores ea
 
 A real run needs ANTHROPIC_API_KEY, costs money, and sends the scenarios' notes to Anthropic. Use invented text only.`;
 
-const FLAGS_WITH_VALUE = ['--scenarios', '--only', '--file-with', '--answer-with', '--arms', '--repeat', '--order', '--pad', '--seed-facts', '--seed', '--window', '--controls', '--rescore', '--out'];
+const FLAGS_WITH_VALUE = ['--scenarios', '--only', '--file-with', '--answer-with', '--arms', '--repeat', '--order', '--pad', '--seed-facts', '--seed', '--save-brain', '--from-brain', '--window', '--controls', '--rescore', '--out'];
 const FLAGS = ['--demo', '--yes', '--help', '--force', '--no-replace'];
 const list = (text) => text.split(',').map((s) => s.trim()).filter(Boolean);
 
@@ -48,7 +50,7 @@ const list = (text) => text.split(',').map((s) => s.trim()).filter(Boolean);
 export function parseArgs(argv) {
   const value = {
     scenarios: undefined, only: undefined, fileWith: DEFAULT_FILE_WITH, answerWith: [...DEFAULT_ANSWER_WITH], arms: [...ARMS], repeat: DEFAULT_REPEAT,
-    order: ORDERS[0], pad: [0], seedFacts: [0], seed: 1, window: DEFAULT_WINDOW_TOKENS, controls: undefined, compare: undefined, rescore: undefined, force: false, demo: false, yes: false, noReplace: false, out: 'brain-eval-results', help: false,
+    order: ORDERS[0], pad: [0], seedFacts: [0], seed: 1, saveBrain: undefined, fromBrain: undefined, window: DEFAULT_WINDOW_TOKENS, controls: undefined, compare: undefined, rescore: undefined, force: false, demo: false, yes: false, noReplace: false, out: 'brain-eval-results', help: false,
   };
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i];
@@ -112,12 +114,16 @@ export function parseArgs(argv) {
       const n = Number(next);
       if (!Number.isInteger(n) || n < 1000) return { ok: false, message: '--window must be a whole number of tokens, at least 1000' };
       value.window = n;
-    } else if (arg === '--controls') value.controls = next;
+    } else if (arg === '--save-brain') value.saveBrain = next;
+    else if (arg === '--from-brain') value.fromBrain = next;
+    else if (arg === '--controls') value.controls = next;
     else if (arg === '--rescore') value.rescore = next;
     else value.out = next;
   }
   if (value.force && value.compare === undefined && value.rescore === undefined) return { ok: false, message: '--force is only for --compare or --rescore' };
   if (value.pad.length > 1 && value.seedFacts.length > 1) return { ok: false, message: '--pad and --seed-facts cannot both be lists: vary one at a time' };
+  if (value.saveBrain !== undefined && value.fromBrain !== undefined) return { ok: false, message: '--save-brain and --from-brain together make no sense: a rebuilt brain is already saved' };
+  if ((value.saveBrain !== undefined || value.fromBrain !== undefined) && !value.arms.includes('brain')) return { ok: false, message: '--save-brain and --from-brain need the brain arm' };
   if (value.demo && value.yes) return { ok: false, message: '--demo and --yes together make no sense: --yes is for real calls' };
   return { ok: true, value };
 }

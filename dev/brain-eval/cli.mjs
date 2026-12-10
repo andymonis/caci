@@ -8,6 +8,7 @@ import { padScenario } from './pad.mjs';
 import { seedFacts } from './seed-facts.mjs';
 import { formatReport, summarise } from './report.mjs';
 import { plannedCalls, runEval } from './runner.mjs';
+import { checkSaved, SAVED_KIND, SAVED_VERSION } from './saved-brain.mjs';
 
 export const hashOf = (scenario) => createHash('sha256').update(JSON.stringify(scenario)).digest('hex').slice(0, 16);
 
@@ -126,10 +127,25 @@ export async function main(io) {
     }
   }
 
+  let saved;
+  if (args.fromBrain !== undefined) {
+    try {
+      saved = await io.readJson(args.fromBrain);
+    } catch (error) {
+      stderr(`Could not read ${args.fromBrain}: ${error.message}\n`);
+      return 2;
+    }
+    const fits = checkSaved(saved, { scenarios, pads: args.pad, seedSizes: args.seedFacts, seed: args.seed, describe: (s) => ({ id: s.id, hash: hashOf(s) }) });
+    if (!fits.ok) {
+      stderr(`${fits.message}\n`);
+      return 2;
+    }
+  }
+
   const [fileWith] = resolveModels([args.fileWith], lib.DEFAULT_TIERS);
   const answerWith = resolveModels(args.answerWith, lib.DEFAULT_TIERS);
   const resolved = Object.fromEntries([fileWith, ...answerWith].map((m) => [m.label, m.choice.tier ? lib.DEFAULT_TIERS[m.choice.tier] : m.choice.model]));
-  const plan = plannedCalls({ scenarios, arms: args.arms, answerWith, repeat: args.repeat, pads: args.pad, seedSizes: args.seedFacts });
+  const plan = plannedCalls({ scenarios, arms: args.arms, answerWith, repeat: args.repeat, pads: args.pad, seedSizes: args.seedFacts, fromSaved: saved !== undefined });
   const mode = args.demo ? 'demo' : 'real';
 
   let makeClient;
@@ -148,7 +164,9 @@ export async function main(io) {
           `Scenarios: ${scenarios.length} (${scenarios.reduce((n, s) => n + s.notes.length, 0)} notes, ${scenarios.reduce((n, s) => n + s.questions.length, 0)} questions)`,
           ...(args.pad.some((n) => n > 0) ? [`Filler: ${args.pad.join(', ')} notes per scenario (seed ${args.seed}); the scenarios run once for each.`] : []),
           ...(args.seedFacts.some((n) => n > 0) ? [`Seeded facts: ${args.seedFacts.join(', ')} per brain (seed ${args.seed}), written without a model; the brain arm runs once for each size${args.arms.includes('replay') ? ', the replay arm at size 0 only' : ''}.`] : []),
-          ...(args.arms.includes('brain') ? [args.noReplace ? 'Filing: every note is added, none replaces an older one (--no-replace).' : 'Filing: a note that changes an older one may replace it, as the product does.'] : []),
+          ...(saved !== undefined ? [`Brains: rebuilt from ${args.fromBrain} (filed ${saved.savedAt ?? 'at an unknown time'} with ${saved.fileWith ?? 'an unknown model'}); nothing is filed.`] : []),
+          ...(args.saveBrain !== undefined ? [`The filed brains will be saved to ${args.saveBrain}.`] : []),
+          ...(args.arms.includes('brain') && saved === undefined ? [args.noReplace ? 'Filing: every note is added, none replaces an older one (--no-replace).' : 'Filing: a note that changes an older one may replace it, as the product does.'] : []),
           `Arms: ${args.arms.join(', ')}; each question asked ${args.repeat} time${args.repeat === 1 ? '' : 's'} of each answering model.`,
           `Planned: about ${plan.total} real calls (${plan.filing} filing, ${plan.brain} brain answers, ${plan.replay} replay answers).`,
           ...(args.arms.includes('brain') ? [`  files with ${fileWith.label} = ${resolved[fileWith.label]}`] : []),
@@ -166,8 +184,9 @@ export async function main(io) {
 
   stderr(`Running about ${plan.total} ${mode} call${plan.total === 1 ? '' : 's'}…\n`);
   const startedAt = now();
-  const { results, filing, aborted } = await runEval({
+  const { results, filing, aborted, brains } = await runEval({
     lib, controls, scenarios, arms: args.arms, fileWith, answerWith, repeat: args.repeat, order: args.order, windowTokens: args.window, pads: args.pad, seedSizes: args.seedFacts, seed: args.seed, replace: !args.noReplace, makeClient, signal: io.signal,
+    record: args.saveBrain !== undefined, ...(saved === undefined ? {} : { saved }),
     onResult: (r, n) => stderr(`[${n}] ${r.arm} ${r.model} · ${r.scenario}/${r.question}${r.run > 1 ? ` #${r.run}` : ''}: ${r.pass ? 'pass' : 'FAIL'}\n`),
   });
 
@@ -186,6 +205,20 @@ export async function main(io) {
     stdout(`\nSaved: ${path}\n`);
   } catch (error) {
     stderr(`Could not save the results: ${error.message}\n`);
+  }
+  if (args.saveBrain !== undefined) {
+    const byId = new Map(scenarios.map((s) => [s.id, s]));
+    const file = {
+      kind: SAVED_KIND, version: SAVED_VERSION, savedAt: new Date(startedAt).toISOString(), mode, seed: args.seed, replace: !args.noReplace, controls: args.controls ?? null, fileWith: fileWith.label, fileModel: resolved[fileWith.label], aborted,
+      entries: brains.map((b) => ({ ...b, hash: hashOf(byId.get(b.scenario)) })),
+    };
+    const cut = Math.max(args.saveBrain.lastIndexOf('/'), args.saveBrain.lastIndexOf('\\'));
+    try {
+      const path = await io.save(cut === -1 ? '.' : args.saveBrain.slice(0, cut) || '/', args.saveBrain.slice(cut + 1), file);
+      stdout(`Saved the filed brains: ${path}${aborted ? ' (the run stopped early, so only the brains it finished are in it)' : ''}\n`);
+    } catch (error) {
+      stderr(`Could not save the brains: ${error.message}\n`);
+    }
   }
   return 0;
 }

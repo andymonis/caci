@@ -25,6 +25,8 @@ A real run needs `ANTHROPIC_API_KEY` in the environment (`source ./set-key.sh` i
 | `--pad n,m` | filler notes mixed into each scenario, one number or a list such as `0,100,300` (default 0) |
 | `--seed-facts n,m` | facts written straight into each brain with no model, before and between the scenario's notes, to test a big brain at no cost: one number or a list such as `0,500,2000` (default 0). A third look like the scenarios' facts (other events, people, riders); none holds a question's answer. The brain arm runs once per size, the replay arm at size 0 only. Cannot be a list together with `--pad` |
 | `--seed n` | seed for the filler and the seeded facts, so a run can be repeated (default 1) |
+| `--save-brain FILE` | after filing, save every brain to FILE: the change to the graph after each note, since questions are asked part-way through, with each filing's record. Written only when asked, never under the repository by default |
+| `--from-brain FILE` | rebuild the brains from FILE instead of filing, so no filing model is called and only the answers cost; refused when a scenario has changed since, or a filler or seed size of the run is not in the file |
 | `--controls DIR` | try a candidate folder of LLM controls instead of `controls/`; it is checked first |
 | `--compare A B` | compare two saved results and exit; no model is called |
 | `--rescore FILE` | re-score a saved result with the current rules, offline (no model, no key), and save it beside the original as `NAME-rescored.json` |
@@ -55,6 +57,7 @@ The draft has the **words that were typed** as dated notes (older facts from bef
 | `replay-arm.mjs` | the replay arm: the same capability, shown every raw note |
 | `replay.mjs`, `built-pieces.mjs` | one scenario run through the brain arm with a running commentary (the graph after each note, where each needed fact stands, what each answer was shown), for the explorer's Replay tab; and the built product pieces both the command and that tab load |
 | `pad.mjs` | the seeded filler |
+| `saved-brain.mjs` | saved filed brains: the change after each note, rebuilt without a model (R-027 D22) |
 | `seed-facts.mjs` | seeded scale brains: facts generated without a model and written straight into the graph (R-027 D21) |
 | `args.mjs`, `runner.mjs`, `report.mjs`, `compare.mjs`, `rescore.mjs`, `cli.mjs`, `run.mjs` | the options, running, the report, comparing two runs, re-scoring a saved run, the command |
 | `list.mjs` | prints the whole library on one page (`scenarios/REVIEW.md`) |
