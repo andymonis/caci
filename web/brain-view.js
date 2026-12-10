@@ -49,6 +49,18 @@ export function itemRow(item, where) {
   return Object.freeze({ title, summary, shortened: item.dataTruncated === true ? SHORTENED : '', where: where ?? '', label: `Open the item ${title}${from(where)}` });
 }
 
+/**
+ * For a fact a later fact replaced (R-027 D10), one plain line saying so, or '' for a current one: "Superseded on 8 Feb 2027 by a
+ * newer fact (note-…). Answers and searches use the newer one."
+ */
+export function supersededText(data) {
+  if (!data || typeof data !== 'object' || data.state !== 'superseded') return '';
+  const at = typeof data.supersededAt === 'number' && Number.isFinite(data.supersededAt) ? new Date(data.supersededAt) : null;
+  const day = at === null || Number.isNaN(at.getTime()) ? '' : ` on ${at.toISOString().slice(0, 10)}`;
+  const by = typeof data.supersededBy === 'string' && data.supersededBy !== '' ? ` (${data.supersededBy})` : '';
+  return `This is an earlier version: superseded${day} by a newer fact${by}. Answers and searches use the newer one.`;
+}
+
 /** The data of one item as `key: value` rows, in the order it has them; anything that is not text is shown as JSON. */
 export function dataEntries(data) {
   if (!data || typeof data !== 'object') return [];

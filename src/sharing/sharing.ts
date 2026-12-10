@@ -1,6 +1,12 @@
 import { circlesError, isCircleId, normaliseCategories, type CirclePage, type CirclesError, type CircleStore, type Grant, type Result } from '../circles/index.js';
-import { query, type CountOutput, type JsonObject, type JsonValue, type NodesOutput, type StorageAdapter, type SubgraphOutput } from '../graph_store/index.js';
+import { query, type JsonObject, type JsonValue, type NodesOutput, type StorageAdapter, type SubgraphOutput } from '../graph_store/index.js';
 import { isUserId, userGraphId, type Authenticated, type UserController, type UserStore } from '../users/index.js';
+
+/**
+ * Whether a fact is current (R-027 D10). Sharing may not import the application, so this is a copy of `isCurrentFact` in
+ * `src/app/fact-state.ts`; a service test keeps the two the same.
+ */
+export const isCurrentFact = (data: JsonObject | undefined): boolean => data?.['state'] !== 'superseded';
 
 // Sharing (R-008): what a person shares of their own brain with another member of a circle. This file is the
 // grant side: setting, listing and withdrawing, for the person the session belongs to. It never writes to a graph
@@ -294,9 +300,18 @@ export function createSharing(init: SharingInit): Sharing {
           for (const id of chunk) {
             pos++;
             if (!names.value.has(id)) continue;
-            const counted = await read(grant.value.ownerId, { from: { partition: 'category', ids: [id] }, traverse: { depth: 1 }, filter: { partition: 'item' }, return: { shape: 'count' } });
-            if (!counted.ok) return counted;
-            const { count, truncated } = counted.value as CountOutput;
+            // current facts only (R-027 D10): a superseded fact is history and is not counted
+            let count = 0;
+            let truncated = false;
+            let cursor: string | null = null;
+            do {
+              const listed = await read(grant.value.ownerId, { from: { partition: 'category', ids: [id] }, traverse: { depth: 1 }, filter: { partition: 'item' }, return: { shape: 'nodes', includeData: true }, page: { limit: 1000, cursor } });
+              if (!listed.ok) return listed;
+              const out = listed.value as NodesOutput;
+              count += out.nodes.filter((n) => n.partition === 'item' && isCurrentFact(n.data)).length;
+              truncated ||= out.truncated;
+              cursor = out.nextCursor;
+            } while (cursor !== null);
             const name = names.value.get(id);
             items.push(Object.freeze({ id, ...(name === undefined ? {} : { name }), itemCount: count, ...(truncated ? { itemCountCapped: true as const } : {}) }));
             if (items.length === page.value.limit) break;
@@ -322,7 +337,7 @@ export function createSharing(init: SharingInit): Sharing {
         if (!listed.ok) return listed.error.code === 'NOT_FOUND' ? err(noCategory()) : listed;
         const { nodes, nextCursor } = listed.value as NodesOutput;
         const name = there.value.get(categoryId);
-        return ok(Object.freeze({ category: Object.freeze({ id: categoryId, ...(name === undefined ? {} : { name }) }), items: Object.freeze(nodes.filter((n) => n.partition === 'item').map((n) => itemView(n.id, n.data))), nextCursor }));
+        return ok(Object.freeze({ category: Object.freeze({ id: categoryId, ...(name === undefined ? {} : { name }) }), items: Object.freeze(nodes.filter((n) => n.partition === 'item' && isCurrentFact(n.data)).map((n) => itemView(n.id, n.data))), nextCursor }));
       }),
 
     sharedItem: (token, circleId, ownerId, itemId) =>

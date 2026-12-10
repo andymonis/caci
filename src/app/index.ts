@@ -15,4 +15,5 @@ export { createController, DEFAULT_CONTROLLER_OPTIONS } from './controller.js';
 export type { Approved, Controller, ControllerError, ControllerInit, ProposeOptions, Removed, TidiedCategory } from './controller.js';
 export type { PendingProposal } from './pending.js';
 export { DEFAULT_CANDIDATE_OPTIONS, madeAt, rankCandidates, readCandidates, wordsOf } from './candidates.js';
+export { isCurrentFact } from './fact-state.js';
 export type { Candidate, CandidateOptions, ItemRow } from './candidates.js';

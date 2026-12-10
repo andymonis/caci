@@ -1,5 +1,6 @@
 import type { JsonObject, StorageAdapter } from '../graph_store/index.js';
 import { err, ok, query, type Result } from '../graph_store/index.js';
+import { isCurrentFact } from '../app/index.js';
 import type { StatusEntry } from '../llm/index.js';
 import type { Provenance, ResolvedScope } from '../scopes/index.js';
 import type { CaciError } from './errors.js';
@@ -120,7 +121,8 @@ export function createStatusContext(adapter: StorageAdapter, limits: StatusConte
       const listed = await read(r.graphId, { from: { all: true }, filter: { partition: 'item' }, return: { shape: 'nodes', includeData: true }, page: { limit: PAGE, order: 'desc', ...(cursor === null ? {} : { cursor }) } });
       if (!listed.ok) return listed;
       const out = listed.value as NodesOut;
-      for (const n of out.nodes) if (n.partition === 'item' && items.length < settings.maxReadPerScope) items.push({ scopeIndex, id: n.id, when: timeOf(n.id, n.data, now), data: n.data });
+      // a superseded fact (R-027 D10) is history: it is neither sent nor counted as left out
+      for (const n of out.nodes) if (n.partition === 'item' && isCurrentFact(n.data) && items.length < settings.maxReadPerScope) items.push({ scopeIndex, id: n.id, when: timeOf(n.id, n.data, now), data: n.data });
       if (out.nextCursor === null) break;
       cursor = out.nextCursor;
     }

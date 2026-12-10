@@ -219,3 +219,13 @@ describe('big and odd brains', () => {
     expect(new Set(d.facts.map((f) => f.id)).size).toBe(450);
   }, 60_000);
 });
+
+describe('the two copies of isCurrentFact (R-027 D10)', () => {
+  it('sharing\'s copy agrees with the application\'s', async () => {
+    const app = await import('../app/index.js');
+    const sharing = await import('../sharing/index.js');
+    for (const data of [undefined, {}, { state: 'superseded' }, { state: 'current' }, { state: null }, { title: 'x', state: 'superseded' }]) {
+      expect(sharing.isCurrentFact(data as never), JSON.stringify(data)).toBe(app.isCurrentFact(data as never));
+    }
+  });
+});

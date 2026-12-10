@@ -1,0 +1,69 @@
+import { describe, expect, it } from 'vitest';
+import { isCurrentFact, readCandidates } from '../app/index.js';
+import { createMemoryAdapter } from '../graph_store/adapters/memory/index.js';
+import { write } from '../graph_store/index.js';
+import type { ResolvedScope } from '../scopes/index.js';
+import { createBrowser } from './browse.js';
+import { searchFacts } from './search.js';
+import { createStatusContext } from './status-context.js';
+
+// Readers show current facts (R-027 D10, RB-05, RB-AC-05): a fact a later fact replaced is kept, marked superseded, and left out
+// of answers, filing candidates, search, browse and counts; its own item view still shows it, with what replaced it.
+
+const BASE = Date.UTC(2027, 1, 1);
+const idAt = (minutes: number) => `note-${(BASE + minutes * 60_000).toString(36).padStart(9, '0')}-00-aaaaaa`;
+const OLD = idAt(1);
+const NEW = idAt(2);
+
+async function ride() {
+  const adapter = createMemoryAdapter();
+  const r = await write(adapter, {
+    version: 1, kind: 'mutation', graphId: 'g', createIfMissing: true,
+    ops: [
+      { op: 'upsertNode', partition: 'category', id: 'hydra-ride', data: { name: 'Hydra Ride' } },
+      { op: 'upsertNode', partition: 'item', id: OLD, data: { title: 'Hydra Ride: start time', summary: 'The Hydra Ride starts about 8am.', key: 'hydra ride / start time', state: 'superseded', supersededBy: NEW, supersededAt: BASE + 120_000 } },
+      { op: 'upsertNode', partition: 'item', id: NEW, data: { title: 'Hydra Ride: start time', summary: 'The Hydra Ride starts at 9am.', key: 'hydra ride / start time' } },
+      { op: 'link', item: OLD, category: 'hydra-ride' },
+      { op: 'link', item: NEW, category: 'hydra-ride' },
+    ],
+  });
+  if (!r.ok) throw new Error(r.error.message);
+  return adapter;
+}
+const scope = { scope: { kind: 'personal' }, graphId: 'g', provenance: { kind: 'personal' } } as unknown as ResolvedScope;
+
+describe('isCurrentFact', () => {
+  it('is false only for state superseded; a fact with no state is current', () => {
+    expect(isCurrentFact(undefined)).toBe(true);
+    expect(isCurrentFact({ title: 't' })).toBe(true);
+    expect(isCurrentFact({ state: 'superseded' })).toBe(false);
+    expect(isCurrentFact({ state: 'something else' })).toBe(true);
+  });
+});
+
+describe('every reader leaves a superseded fact out', () => {
+  it('the answer context sends only the current fact and does not count the old one as left out', async () => {
+    const r = await createStatusContext(await ride()).read([scope], BASE + 3_600_000);
+    if (!r.ok) throw new Error(JSON.stringify(r.error));
+    expect(r.value.ids).toEqual([NEW]);
+    expect(r.value.entriesLeftOut).toBe(0);
+  });
+
+  it('a filing never offers it for replacement, and an agent\'s search never finds it', async () => {
+    const adapter = await ride();
+    const candidates = await readCandidates(adapter, 'g', 'Hydra Ride start time is now 9:30am');
+    expect(candidates.ok && candidates.value.map((c) => c.id)).toEqual([NEW]);
+    const found = await searchFacts(adapter, 'g', 'Hydra Ride start', 20, undefined);
+    expect(found.ok && found.value.map((h) => h.id)).toEqual([NEW]);
+  });
+
+  it('browse counts and lists only the current fact; the old fact\'s own view still shows it, marked', async () => {
+    const browser = createBrowser(await ride());
+    const categories = await browser.categories('g', undefined);
+    expect(categories.ok && categories.value.items).toEqual([{ id: 'hydra-ride', name: 'Hydra Ride', itemCount: 1 }]);
+    const items = await browser.categoryItems('g', 'hydra-ride', undefined);
+    expect(items.ok && items.value.items.map((i) => i.id)).toEqual([NEW]);
+    const old = await browser.item('g', OLD);
+    expect(old.ok && old.value.item.data).toMatchObject({ state: 'superseded', supersededBy: NEW, supersededAt: BASE + 120_000 });
+  });
+});

@@ -273,3 +273,17 @@ describe.each(['memory', 'sqlite'] as const)('reading a shared brain over the %s
     w.store.getGrant = original;
   });
 });
+
+describe('superseded facts in a shared brain (R-027 D10)', () => {
+  it('are neither counted nor listed; the current fact is', async () => {
+    const w = await world('memory');
+    kept.push(w);
+    const circle = await w.circle(1, 'ann', [['bob', 'member']]);
+    await w.seed('ann', { categories: { ride: 'Ride' }, items: [{ id: 'old-start', superseded: true, under: ['ride'] }, { id: 'new-start', under: ['ride'] }] });
+    must(await w.sharing.setGrant(w.token('ann'), circle, w.id('bob'), { categories: ['ride'] }));
+    expect(must(await w.sharing.sharedCategories(w.token('bob'), circle, w.id('ann'))).items).toEqual([{ id: 'ride', name: 'Ride', itemCount: 1 }]);
+    const listed = must(await w.sharing.sharedCategoryItems(w.token('bob'), circle, w.id('ann'), 'ride'));
+    expect(listed.items.map((i) => i.id)).toEqual(['new-start']);
+  });
+});
+

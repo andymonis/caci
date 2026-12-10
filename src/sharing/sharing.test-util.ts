@@ -22,7 +22,7 @@ export interface World {
   /** Makes a circle owned by `owner`, with the others joining in the given roles; returns its id. */
   circle(n: number, owner: string, others?: ReadonlyArray<readonly [string, CircleRole]>): Promise<string>;
   /** Puts categories (and items filed under them) into a person's own graph. */
-  seed(name: string, spec: { categories?: Record<string, string | undefined>; items?: Array<{ id: string; title?: string; under: ReadonlyArray<string | readonly [string, number]> }> }): Promise<void>;
+  seed(name: string, spec: { categories?: Record<string, string | undefined>; items?: Array<{ id: string; title?: string; superseded?: boolean; under: ReadonlyArray<string | readonly [string, number]> }> }): Promise<void>;
   /** Every operation the graph adapter was asked to perform that writes. */
   writes: string[];
   dispose(): void;
@@ -95,7 +95,7 @@ export async function world(kind: 'memory' | 'sqlite' = 'memory', extra: { limit
       const ops: unknown[] = [];
       for (const [id, label] of Object.entries(spec.categories ?? {})) ops.push({ op: 'upsertNode', partition: 'category', id, ...(label === undefined ? {} : { data: { name: label } }) });
       for (const item of spec.items ?? []) {
-        ops.push({ op: 'upsertNode', partition: 'item', id: item.id, data: { title: item.title ?? `Title of ${item.id}`, summary: `Summary of ${item.id}` } });
+        ops.push({ op: 'upsertNode', partition: 'item', id: item.id, data: { title: item.title ?? `Title of ${item.id}`, summary: `Summary of ${item.id}`, ...(item.superseded === true ? { state: 'superseded', supersededBy: 'newer', supersededAt: 1 } : {}) } });
         for (const under of item.under) {
           const [category, weight] = typeof under === 'string' ? [under, undefined] : under;
           ops.push({ op: 'link', item: item.id, category, ...(weight === undefined ? {} : { weight }) });

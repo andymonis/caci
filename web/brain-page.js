@@ -3,7 +3,7 @@
 // `<template>` elements; everything the person or the model wrote is only ever text.
 
 import { createBrainSession } from './brain-session.js';
-import { categoryRow, dataEntries, EMPTY_CATEGORY, emptyText, itemCategoryRow, itemRow, LOST_CIRCLE_NOTE, MORE_CATEGORIES, NO_CIRCLE_WAYS, scopeHint, SHORTENED, whereText } from './brain-view.js';
+import { categoryRow, dataEntries, supersededText, EMPTY_CATEGORY, emptyText, itemCategoryRow, itemRow, LOST_CIRCLE_NOTE, MORE_CATEGORIES, NO_CIRCLE_WAYS, scopeHint, SHORTENED, whereText } from './brain-view.js';
 import { NO_CIRCLE } from './notes-client.js';
 import { createScopeSession, MINE_LABEL } from './scope-session.js';
 
@@ -44,6 +44,7 @@ export function mountBrainPage(document, { client, onSignedOut }) {
   const itemHeading = $('brain-item-heading');
   const itemError = $('brain-item-error');
   const itemData = $('brain-item-data');
+  const itemSuperseded = $('brain-item-superseded');
   const itemShortened = $('brain-item-shortened');
   const itemCategories = $('brain-item-categories');
   const itemMore = $('brain-item-more');
@@ -161,6 +162,8 @@ export function mountBrainPage(document, { client, onSignedOut }) {
       slot(row, 'value').textContent = entry.value;
       return row;
     }));
+    itemSuperseded.textContent = detail === null ? '' : supersededText(detail.item.data);
+    itemSuperseded.hidden = itemSuperseded.textContent === '';
     itemShortened.textContent = SHORTENED;
     itemShortened.hidden = !(detail !== null && detail.item.dataTruncated === true);
     itemCategories.replaceChildren(...(detail === null ? [] : detail.categories).map((category) => {

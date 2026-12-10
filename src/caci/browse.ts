@@ -1,4 +1,5 @@
-import { describeGraph, err, ok, query, type CountOutput, type GraphError, type JsonObject, type NodesOutput, type Result, type StorageAdapter, type SubgraphOutput } from '../graph_store/index.js';
+import { isCurrentFact } from '../app/index.js';
+import { describeGraph, err, ok, query, type GraphError, type JsonObject, type NodesOutput, type Result, type StorageAdapter, type SubgraphOutput } from '../graph_store/index.js';
 import type { Provenance } from '../scopes/index.js';
 import { caciError, type CaciError } from './errors.js';
 
@@ -109,6 +110,25 @@ export function createBrowser(adapter: StorageAdapter) {
     return r.ok ? ok(r.value) : err(failed(r.error));
   };
 
+  /**
+   * How many current facts a category holds (R-027 D10: superseded facts are history and not counted), reading its items a page
+   * at a time; capped at the store's reached-node limit, which is then reported as a lower bound.
+   */
+  async function currentCount(graphId: string, categoryId: string): Promise<Result<{ count: number; truncated: boolean }, CaciError>> {
+    let count = 0;
+    let truncated = false;
+    let cursor: string | null = null;
+    do {
+      const r = await read(graphId, { from: { partition: 'category', ids: [categoryId] }, traverse: { depth: 1 }, filter: { partition: 'item' }, return: { shape: 'nodes', includeData: true }, page: { limit: 1000, cursor } });
+      if (!r.ok) return r;
+      const out = r.value as NodesOutput;
+      count += out.nodes.filter((n) => n.partition === 'item' && isCurrentFact(n.data)).length;
+      truncated ||= out.truncated;
+      cursor = out.nextCursor;
+    } while (cursor !== null);
+    return ok({ count, truncated });
+  }
+
   async function exists(graphId: string, partition: 'item' | 'category', id: string): Promise<Result<boolean, CaciError>> {
     if (id.length > MAX_ID_CHARS) return ok(false);
     const r = await read(graphId, { from: { partition, ids: [id] }, traverse: { depth: 0 }, return: { shape: 'ids' } });
@@ -133,9 +153,9 @@ export function createBrowser(adapter: StorageAdapter) {
       const { nodes, nextCursor } = listed.value as NodesOutput;
       const items: CategoryView[] = [];
       for (const node of nodes) {
-        const counted = await read(graphId, { from: { partition: 'category', ids: [node.id] }, traverse: { depth: 1 }, filter: { partition: 'item' }, return: { shape: 'count' } });
+        const counted = await currentCount(graphId, node.id);
         if (!counted.ok) return counted;
-        const { count, truncated } = counted.value as CountOutput;
+        const { count, truncated } = counted.value;
         const name = nameOf(node.data);
         items.push(Object.freeze({ id: node.id, ...(name === undefined ? {} : { name }), itemCount: count, ...(truncated ? { itemCountCapped: true as const } : {}) }));
       }
@@ -156,7 +176,8 @@ export function createBrowser(adapter: StorageAdapter) {
       if (!listed.ok) return listed;
       const { nodes, nextCursor } = listed.value as NodesOutput;
       const name = nameOf(category.data);
-      return ok(Object.freeze({ category: Object.freeze({ id: category.id, ...(name === undefined ? {} : { name }) }), items: nodes.map((n) => itemView(n.id, n.data)), nextCursor }));
+      // superseded facts are history (R-027 D10): left out of the listing, so a page may hold fewer than its limit
+      return ok(Object.freeze({ category: Object.freeze({ id: category.id, ...(name === undefined ? {} : { name }) }), items: nodes.filter((n) => isCurrentFact(n.data)).map((n) => itemView(n.id, n.data)), nextCursor }));
     },
 
     async item(graphId: string, itemId: unknown): Promise<Result<ItemDetail, CaciError>> {

@@ -107,3 +107,14 @@ describe('where a result is (R-009)', () => {
     expect(NO_CIRCLE_WAYS).toBe('You can go back to your own notes.');
   });
 });
+
+describe('a superseded fact on its own page (R-027 D10)', () => {
+  it('gets one plain line saying it is an earlier version, by what and when; a current fact gets none', async () => {
+    const { supersededText } = await import('./brain-view.js');
+    expect(supersededText({ title: 't', state: 'superseded', supersededBy: 'note-abc', supersededAt: Date.UTC(2027, 1, 8, 21) }))
+      .toBe('This is an earlier version: superseded on 2027-02-08 by a newer fact (note-abc). Answers and searches use the newer one.');
+    expect(supersededText({ state: 'superseded' })).toBe('This is an earlier version: superseded by a newer fact. Answers and searches use the newer one.');
+    expect(supersededText({ title: 't' })).toBe('');
+    expect(supersededText(undefined)).toBe('');
+  });
+});

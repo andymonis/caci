@@ -28,6 +28,11 @@ export interface GrantView {
     readonly username?: string;
 }
 
+// Warning: (ae-forgotten-export) The symbol "JsonObject" needs to be exported by the entry point index.d.ts
+//
+// @public
+export const isCurrentFact: (data: JsonObject | undefined) => boolean;
+
 // @public (undocumented)
 export const MAX_PAGE = 100;
 
@@ -101,8 +106,6 @@ export interface SharedItemDetail {
 
 // @public (undocumented)
 export interface SharedItemView {
-    // Warning: (ae-forgotten-export) The symbol "JsonObject" needs to be exported by the entry point index.d.ts
-    //
     // (undocumented)
     readonly data: JsonObject;
     // (undocumented)

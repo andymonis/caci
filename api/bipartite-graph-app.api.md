@@ -167,6 +167,11 @@ export type InputKind = Input['kind'];
 // @public
 export type InputNormaliser<T extends Input> = (input: T) => Promise<Result<string, AppError>>;
 
+// Warning: (ae-forgotten-export) The symbol "JsonObject" needs to be exported by the entry point index.d.ts
+//
+// @public
+export const isCurrentFact: (data: JsonObject | undefined) => boolean;
+
 // @public
 export type ItemIdGenerator = () => string;
 
@@ -179,8 +184,6 @@ export interface ItemIdOptions {
 
 // @public (undocumented)
 export interface ItemRow {
-    // Warning: (ae-forgotten-export) The symbol "JsonObject" needs to be exported by the entry point index.d.ts
-    //
     // (undocumented)
     readonly data?: JsonObject;
     // (undocumented)

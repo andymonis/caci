@@ -1,4 +1,5 @@
 import { err, ok, query, type GraphError, type GraphOptions, type JsonObject, type Query, type Result, type StorageAdapter } from '../graph_store/index.js';
+import { isCurrentFact } from './fact-state.js';
 
 // Candidate items (R-014 D7): the existing items of ONE scope that a new note may be replacing. Found by the controller, not the
 // model, with a deterministic word-overlap search, so the model can only ever be shown (and so only ever name) what is here.
@@ -105,6 +106,7 @@ export function rankCandidates(note: string, items: Iterable<ItemRow>, options: 
   if (maxCandidates < 1) return [];
   const scored: Scored[] = [];
   for (const item of items) {
+    if (!isCurrentFact(item.data)) continue; // a superseded fact is history, never replaced again (R-027 D10)
     let shared = 0;
     for (const word of wordsOf(matchText(item.data))) if (wanted.has(word)) shared++;
     if (shared === 0) continue;
