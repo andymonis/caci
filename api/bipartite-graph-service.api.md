@@ -121,7 +121,7 @@ export interface ExportCommandIo {
 // @public (undocumented)
 export interface ExportEntry {
     // (undocumented)
-    readonly action: 'added' | 'updated' | 'removed';
+    readonly action: 'added' | 'updated' | 'removed' | 'superseded';
     // (undocumented)
     readonly at: number;
     // (undocumented)

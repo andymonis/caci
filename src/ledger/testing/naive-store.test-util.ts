@@ -122,7 +122,7 @@ export function createNaiveLedgerStore(defect?: Defect): LedgerStore {
       const mine = entries.filter((e) => is('source-ignores-scope') || sameScope(e, scope));
       const about = mine.filter((e) => e.kind === 'item' && e.subject === subject);
       const added = about.filter((e) => e.action === 'added').sort((a, b) => a.at - b.at || (a.id < b.id ? -1 : 1))[0];
-      const removed = is('source-ignores-removal') ? undefined : about.filter((e) => e.action === 'removed').sort((a, b) => a.at - b.at || (a.id < b.id ? -1 : 1)).at(-1);
+      const removed = is('source-ignores-removal') ? undefined : about.filter((e) => e.action === 'removed' || e.action === 'superseded').sort((a, b) => a.at - b.at || (a.id < b.id ? -1 : 1)).at(-1);
       const input = added === undefined ? undefined : is('source-wrong-input') ? mine.find((e) => e.kind === 'input') : mine.find((e) => e.kind === 'input' && e.proposalId === added.proposalId);
       const copy = (e: LedgerEntry): LedgerEntry => (is('source-shared-copy') ? e : copyEntry(e));
       return { ...(added === undefined ? {} : { added: copy(added) }), ...(input === undefined ? {} : { input: copy(input) }), ...(removed === undefined ? {} : { removed: copy(removed) }) };

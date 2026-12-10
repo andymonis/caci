@@ -36,7 +36,7 @@ export interface ExportFact {
 
 export interface ExportEntry {
   readonly at: number;
-  readonly action: 'added' | 'updated' | 'removed';
+  readonly action: 'added' | 'updated' | 'removed' | 'superseded';
   readonly kind: 'item' | 'category' | 'input';
   readonly subject?: string;
   readonly by?: string;

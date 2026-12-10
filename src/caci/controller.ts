@@ -110,7 +110,7 @@ const ISO_TIME = /^\d{4}-\d{2}-\d{2}(?:T\d{2}:\d{2}(?::\d{2}(?:\.\d{1,3})?)?(?:Z
 export interface LedgerEntryView {
   readonly id: string;
   readonly at: number;
-  readonly action: 'added' | 'updated' | 'removed';
+  readonly action: 'added' | 'updated' | 'removed' | 'superseded';
   readonly kind: 'item' | 'category' | 'input';
   /** The id of the note or category that changed (absent for an input, whose subject is an internal proposal id). */
   readonly subject?: string;

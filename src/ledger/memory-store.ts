@@ -35,7 +35,8 @@ export function createMemoryLedgerStore(): LedgerStore {
       const byTime = (a: LedgerEntry, b: LedgerEntry): number => a.at - b.at || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
       const about = mine.filter((e) => e.kind === 'item' && e.subject === subject);
       const added = about.filter((e) => e.action === 'added').sort(byTime)[0];
-      const removed = about.filter((e) => e.action === 'removed').sort(byTime).at(-1);
+      // a fact replaced later: deleted, or (R-027 D13) superseded and kept as an earlier version
+      const removed = about.filter((e) => e.action === 'removed' || e.action === 'superseded').sort(byTime).at(-1);
       const input = added === undefined ? undefined : mine.find((e) => e.kind === 'input' && e.proposalId === added.proposalId);
       const source: LedgerSource = { ...(added === undefined ? {} : { added: copyEntry(added) }), ...(input === undefined ? {} : { input: copyEntry(input) }), ...(removed === undefined ? {} : { removed: copyEntry(removed) }) };
       return source;

@@ -12,7 +12,7 @@ import { cleanMessage, createRequester, fail, parseRetryAfter, SERVER } from './
 import { NO_CIRCLE, provenanceOf, query, scopeText } from './notes-client.js';
 
 const SIGNED_OUT = 'Your session has ended. Sign in again.';
-const ACTIONS = Object.freeze(['added', 'updated', 'removed']);
+const ACTIONS = Object.freeze(['added', 'updated', 'removed', 'superseded']);
 const KINDS = Object.freeze(['item', 'category', 'input']);
 const TEXT_MAX = 8000;
 

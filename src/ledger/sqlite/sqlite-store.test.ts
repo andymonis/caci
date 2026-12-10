@@ -76,8 +76,8 @@ describe('the schema', () => {
     openAt(join(dir, 'users.db'));
     const db = openDb({ path: join(dir, 'users.db') });
     stores.push(db);
-    expect(USERS_SCHEMA_VERSION).toBe(12);
-    expect(db.pragma('user_version')).toBe(12);
+    expect(USERS_SCHEMA_VERSION).toBe(13);
+    expect(db.pragma('user_version')).toBe(13);
     expect(db.pragma('application_id')).toBe(USERS_APPLICATION_ID);
     const names = (type: string): string[] => db.all<{ name: string }>('SELECT name FROM sqlite_master WHERE type = ? ORDER BY name', type).map((r) => r.name);
     expect(names('table')).toContain('ledger');
@@ -98,7 +98,7 @@ describe('the schema', () => {
     expect(await listAll(store, P1)).toEqual([]);
     const db = openDb({ path });
     stores.push(db);
-    expect(db.pragma('user_version')).toBe(12);
+    expect(db.pragma('user_version')).toBe(13);
     expect(db.get<{ n: number }>('SELECT count(*) AS n FROM users')?.n).toBe(1);
     expect(db.get<{ n: number }>('SELECT count(*) AS n FROM circles')?.n).toBe(1);
   });
@@ -150,7 +150,7 @@ describe('upgrading from version 6 (R-017)', () => {
     expect((await listAll(ledger, P1)).find((e) => e.kind === 'input')?.text).toBe(`typed ${lone} words`);
     const db = openDb({ path });
     stores.push(db);
-    expect(db.pragma('user_version')).toBe(12);
+    expect(db.pragma('user_version')).toBe(13);
     expect(db.all<{ name: string }>("SELECT name FROM sqlite_master WHERE type = 'trigger' AND name LIKE 'ledger_%' ORDER BY name").map((r) => r.name)).toEqual(['ledger_ends_with_circle', 'ledger_ends_with_user']);
     expect(db.all<{ name: string }>("SELECT name FROM sqlite_master WHERE type = 'index' AND name LIKE 'ledger_by_%' ORDER BY name").map((r) => r.name)).toEqual(['ledger_by_scope', 'ledger_by_time']);
     expect(db.all<{ name: string }>("SELECT name FROM sqlite_master WHERE name LIKE 'ledger_v7%'")).toEqual([]);
@@ -311,4 +311,27 @@ describe('durability and sharing', () => {
     await Promise.all([run('a'), run('b')]);
     expect((await listAll(parent, P1)).length).toBe(80);
   }, 60000);
+});
+
+describe('upgrading from version 12 (R-027 D13)', () => {
+  it('keeps every entry, including inputs, then accepts superseded entries; the triggers still work', async () => {
+    const path = join(tmp(), 'users.db');
+    const old = openDb({ path });
+    prepareSchema(old, { applicationId: USERS_APPLICATION_ID, migrations: USERS_MIGRATIONS.slice(0, 12), foreignCode: 'NOT_A_USERS_DATABASE' });
+    expect(old.pragma('user_version')).toBe(12);
+    old.run("INSERT INTO users (id, username, display_name, password_hash, role, created_at, updated_at) VALUES ('u0000000000000001', 'ann', 'Ann', 'h', 'admin', 1, 1)");
+    old.run("INSERT INTO ledger (id, at, scope_kind, scope_id, actor, action, kind, subject, title, summary, text, proposal_id) VALUES ('l0000000000000001', 5, 'personal', 'u0000000000000001', 'u0000000000000001', 'removed', 'item', ?, ?, ?, NULL, 'prop-1')", JSON.stringify('fact-a'), JSON.stringify('Mum: dose'), JSON.stringify('2 x Tablet A'));
+    old.run("INSERT INTO ledger (id, at, scope_kind, scope_id, actor, action, kind, subject, title, summary, text, proposal_id) VALUES ('l0000000000000002', 6, 'personal', 'u0000000000000001', 'u0000000000000001', 'added', 'input', ?, NULL, NULL, ?, 'prop-1')", JSON.stringify('prop-1'), JSON.stringify('typed words'));
+    expect(() => old.run("INSERT INTO ledger (id, at, scope_kind, scope_id, actor, action, kind, subject, proposal_id) VALUES ('lx', 7, 'personal', 'u0000000000000001', 'u0000000000000001', 'superseded', 'item', '\"x\"', 'p')")).toThrow();
+    old.close();
+    const ledger = openAt(path);
+    expect((await listAll(ledger, P1)).map((e) => [e.id, e.action, e.kind])).toEqual([['l0000000000000002', 'added', 'input'], ['l0000000000000001', 'removed', 'item']]);
+    expect((await ledger.append([entry(9, { action: 'superseded', subject: 'fact-b', title: 'Ride: start', summary: 'about 8am' })])).ok).toBe(true);
+    const db = openDb({ path });
+    stores.push(db);
+    expect(db.pragma('user_version')).toBe(13);
+    expect(db.all<{ name: string }>("SELECT name FROM sqlite_master WHERE name LIKE 'ledger_v13%'")).toEqual([]);
+    db.run("DELETE FROM users WHERE id = 'u0000000000000001'");
+    expect(await listAll(ledger, P1)).toEqual([]);
+  });
 });

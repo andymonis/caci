@@ -25,8 +25,8 @@ export type Err<E> = {
 // @public (undocumented)
 export const isLedgerId: (value: unknown) => value is string;
 
-// @public (undocumented)
-export const LEDGER_ACTIONS: readonly ["added", "updated", "removed"];
+// @public
+export const LEDGER_ACTIONS: readonly ["added", "updated", "removed", "superseded"];
 
 // @public (undocumented)
 export const LEDGER_ERROR_CODES: readonly ["INVALID_INPUT", "STORAGE_ERROR"];

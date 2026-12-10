@@ -1,7 +1,8 @@
 /** Where a change happened: a person's own brain, or one circle's brain. */
 export type LedgerScope = { readonly kind: 'personal'; readonly userId: string } | { readonly kind: 'circle'; readonly circleId: string };
 
-export const LEDGER_ACTIONS = ['added', 'updated', 'removed'] as const;
+/** `superseded` (R-027 D13): a fact a later fact replaced, kept in the brain as an earlier version; `removed` is a delete. */
+export const LEDGER_ACTIONS = ['added', 'updated', 'removed', 'superseded'] as const;
 export type LedgerAction = (typeof LEDGER_ACTIONS)[number];
 
 export const LEDGER_KINDS = ['item', 'category', 'input'] as const;

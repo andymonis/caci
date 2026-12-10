@@ -245,6 +245,16 @@ export function ledgerStoreCases(): LedgerStoreCase[] {
       },
     },
     {
+      name: 'R-027 D13: a superseded entry is kept and listed, and sourceOf counts it as the fact being replaced later',
+      run: async (store) => {
+        const add = entry(1, { at: NOW + 11, subject: 'fact-s', proposalId: 'prop-a', title: 'Ride: start', summary: 'about 8am' });
+        const kept = entry(2, { at: NOW + 21, action: 'superseded', subject: 'fact-s', proposalId: 'prop-b', title: 'Ride: start', summary: 'about 8am' });
+        must(await store.append([add, kept]));
+        assert.deepEqual((await everything(store, P1)).map((e) => e.action), ['superseded', 'added']);
+        assert.deepEqual((await store.sourceOf(P1, 'fact-s')).removed, kept);
+      },
+    },
+    {
       name: 'sourceOf never uses another scope\'s entries, even for the same ids, and a category or an input with the same subject is not a fact',
       run: async (store) => {
         const mine = [entry(1, { at: NOW + 11, subject: 'same', proposalId: 'prop-1' }), entry(2, { at: NOW + 10, kind: 'input', subject: 'prop-1', proposalId: 'prop-1', text: 'mine' })];

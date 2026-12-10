@@ -329,7 +329,7 @@ export interface ItemView {
 // @public
 export interface LedgerEntryView {
     // (undocumented)
-    readonly action: 'added' | 'updated' | 'removed';
+    readonly action: 'added' | 'updated' | 'removed' | 'superseded';
     // (undocumented)
     readonly at: number;
     readonly by?: {
