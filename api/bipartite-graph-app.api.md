@@ -287,13 +287,21 @@ export function readCandidates(adapter: StorageAdapter, graphId: string, note: s
 // @public
 export interface Removed {
     // (undocumented)
-    readonly item: {
-        readonly id: string;
-        readonly title?: string;
-        readonly summary?: string;
-    };
+    readonly earlier: readonly RemovedFact[];
+    // (undocumented)
+    readonly item: RemovedFact;
     // (undocumented)
     readonly tidied: readonly TidiedCategory[];
+}
+
+// @public
+export interface RemovedFact {
+    // (undocumented)
+    readonly id: string;
+    // (undocumented)
+    readonly summary?: string;
+    // (undocumented)
+    readonly title?: string;
 }
 
 // @public

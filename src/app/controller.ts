@@ -93,11 +93,25 @@ export interface Controller {
   remove(graphId: string, itemId: string): Promise<Result<Removed | null, ControllerError>>;
 }
 
-/** What `remove` deleted: the fact (its title and summary as they were, for the change log) and the categories tidied away. */
+/** A fact as it was when it was deleted: its id, and its title and summary for the change log. */
+export interface RemovedFact {
+  readonly id: string;
+  readonly title?: string;
+  readonly summary?: string;
+}
+
+/**
+ * What `remove` deleted: the fact, its earlier versions (R-027 D12: the facts it superseded, and theirs), and the categories
+ * tidied away.
+ */
 export interface Removed {
-  readonly item: { readonly id: string; readonly title?: string; readonly summary?: string };
+  readonly item: RemovedFact;
+  readonly earlier: readonly RemovedFact[];
   readonly tidied: readonly TidiedCategory[];
 }
+
+/** At most this many earlier versions are deleted with a fact; a thread longer than this is cut (it would be very unusual). */
+const MAX_THREAD = 200;
 
 export const DEFAULT_CONTROLLER_OPTIONS = Object.freeze({ ttlMs: 15 * 60_000, maxPending: 100, maxCategories: 500 });
 
@@ -308,11 +322,14 @@ export function createController(init: ControllerInit): Controller {
       if (!('nodes' in found.value)) return app(appError('UNEXPECTED', 'a fact listing did not return nodes'));
       const node = found.value.nodes.find((n) => n.partition === 'item' && n.id === itemId);
       if (node === undefined) return ok(null);
+      const earlier = await threadOf(graphId, itemId);
+      if (!earlier.ok) return earlier;
+      const ids = [itemId, ...earlier.value.map((e) => e.id)];
       let affected: TidiedCategory[] = [];
-      const before = await categoriesOf(graphId, [itemId]).catch(() => undefined);
+      const before = await categoriesOf(graphId, ids).catch(() => undefined);
       if (before?.ok === true) affected = before.value;
       else warn('could not read which categories the removed fact was in, so empty categories will not be tidied');
-      const written = await write(adapter, { version: 1, kind: 'mutation', graphId, createIfMissing: false, ops: [{ op: 'deleteNode', partition: 'item', id: itemId }] }, graphOptions);
+      const written = await write(adapter, { version: 1, kind: 'mutation', graphId, createIfMissing: false, ops: ids.map((id) => ({ op: 'deleteNode' as const, partition: 'item' as const, id })) }, graphOptions);
       if (!written.ok) return graph(written.error);
       let tidied: TidiedCategory[] = [];
       if (affected.length > 0) {
@@ -323,10 +340,40 @@ export function createController(init: ControllerInit): Controller {
         }
       }
       const data = node.data as Record<string, unknown> | undefined;
-      return ok(Object.freeze({ item: Object.freeze({ id: itemId, ...(typeof data?.title === 'string' ? { title: data.title } : {}), ...(typeof data?.summary === 'string' ? { summary: data.summary } : {}) }), tidied: Object.freeze(tidied) }));
+      return ok(Object.freeze({ item: Object.freeze({ id: itemId, ...(typeof data?.title === 'string' ? { title: data.title } : {}), ...(typeof data?.summary === 'string' ? { summary: data.summary } : {}) }), earlier: Object.freeze(earlier.value), tidied: Object.freeze(tidied) }));
     } catch {
       return app(appError('UNEXPECTED', 'remove failed unexpectedly'));
     }
+  }
+
+  /**
+   * The earlier versions of a fact (R-027 D12): the facts marked superseded by it, and by those, followed through the categories
+   * they share (a replaced fact keeps its links, and a replacement is filed under the same subject). Reads only.
+   */
+  async function threadOf(graphId: string, itemId: string): Promise<Result<RemovedFact[], ControllerError>> {
+    const out: RemovedFact[] = [];
+    const inThread = new Set([itemId]);
+    let frontier = [itemId];
+    while (frontier.length > 0 && out.length < MAX_THREAD) {
+      const next: string[] = [];
+      let cursor: string | null = null;
+      do {
+        const r = await query(adapter, { version: 1, graphId, from: { partition: 'item', ids: frontier }, traverse: { depth: 2 }, filter: { partition: 'item' }, return: { shape: 'nodes', includeData: true }, page: { limit: 1000, cursor, order: 'asc' } }, graphOptions);
+        if (!r.ok) return graph(r.error);
+        if (!('nodes' in r.value)) return app(appError('UNEXPECTED', 'a fact listing did not return nodes'));
+        for (const n of r.value.nodes) {
+          const d = n.data as Record<string, unknown> | undefined;
+          if (inThread.has(n.id) || d?.['state'] !== 'superseded' || typeof d['supersededBy'] !== 'string' || !inThread.has(d['supersededBy'])) continue;
+          if (out.length >= MAX_THREAD) break;
+          inThread.add(n.id);
+          next.push(n.id);
+          out.push(Object.freeze({ id: n.id, ...(typeof d['title'] === 'string' ? { title: d['title'] } : {}), ...(typeof d['summary'] === 'string' ? { summary: d['summary'] } : {}) }));
+        }
+        cursor = r.value.nextCursor;
+      } while (cursor !== null);
+      frontier = next;
+    }
+    return ok(out);
   }
 
   return Object.freeze({ propose, approve, reject, get: (proposalId: string) => store.get(proposalId), remove });

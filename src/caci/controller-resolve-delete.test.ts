@@ -168,3 +168,49 @@ describe('clear in a circle only hides, for the caller', () => {
     expect(await entries(ledger, { kind: 'circle', circleId: c })).toEqual([]);
   });
 });
+
+describe('a verb delete takes the whole thread (R-027 D12, RB-07)', () => {
+  it('clear on a fact with two earlier versions deletes all three in one go, records each as removed, and tidies the category', async () => {
+    const { w, ledger } = await setup();
+    const graphId = w.graphIds.ann as string;
+    // 8am was superseded by 9am, which was superseded by 9:30; another fact in the same category stays
+    must(await write(w.graphs, {
+      version: 1, kind: 'mutation', graphId,
+      ops: [
+        { op: 'upsertNode', partition: 'category', id: 'ride', data: { name: 'Ride' } },
+        { op: 'upsertNode', partition: 'category', id: 'start', data: { name: 'Start' } },
+        { op: 'upsertNode', partition: 'item', id: 'v3', data: { title: 'Start', summary: 'Start at 9:30.' } },
+        { op: 'upsertNode', partition: 'item', id: 'v2', data: { title: 'Start', summary: 'Start at 9am.', state: 'superseded', supersededBy: 'v3', supersededAt: 2 } },
+        { op: 'upsertNode', partition: 'item', id: 'v1', data: { title: 'Start', summary: 'Start at 8am.', state: 'superseded', supersededBy: 'v2', supersededAt: 1 } },
+        { op: 'upsertNode', partition: 'item', id: 'other', data: { title: 'Route', summary: 'Route is 80 km.' } },
+        { op: 'link', item: 'v3', category: 'ride' }, { op: 'link', item: 'v3', category: 'start' },
+        { op: 'link', item: 'v2', category: 'start' },
+        { op: 'link', item: 'v1', category: 'start' },
+        { op: 'link', item: 'other', category: 'ride' },
+      ],
+    } as never));
+    const done = must(await w.caci.resolveFact(w.tokens.ann, { id: 'v3', verb: 'clear' }));
+    expect(done).toMatchObject({ result: 'deleted' });
+    expect(await nodes(w, graphId)).toEqual(['category:ride', 'item:other']);
+    const log = await entries(ledger, personal(w, 'ann'));
+    expect(log.filter((e) => e.action === 'removed' && e.kind === 'item').map((e) => [e.subject, e.summary]).sort()).toEqual([['v1', 'Start at 8am.'], ['v2', 'Start at 9am.'], ['v3', 'Start at 9:30.']]);
+    expect(log.some((e) => e.action === 'removed' && e.kind === 'category' && e.subject === 'start')).toBe(true);
+  });
+
+  it('a fact with no earlier versions deletes only itself, and an earlier version is never taken from another fact\'s thread', async () => {
+    const { w } = await setup();
+    const graphId = w.graphIds.ann as string;
+    must(await write(w.graphs, {
+      version: 1, kind: 'mutation', graphId,
+      ops: [
+        { op: 'upsertNode', partition: 'category', id: 'c', data: { name: 'C' } },
+        { op: 'upsertNode', partition: 'item', id: 'a', data: { title: 'A', summary: 'a now' } },
+        { op: 'upsertNode', partition: 'item', id: 'b', data: { title: 'B', summary: 'b now' } },
+        { op: 'upsertNode', partition: 'item', id: 'b-old', data: { title: 'B', summary: 'b before', state: 'superseded', supersededBy: 'b', supersededAt: 1 } },
+        { op: 'link', item: 'a', category: 'c' }, { op: 'link', item: 'b', category: 'c' }, { op: 'link', item: 'b-old', category: 'c' },
+      ],
+    } as never));
+    must(await w.caci.resolveFact(w.tokens.ann, { id: 'a', verb: 'clear' }));
+    expect(await nodes(w, graphId)).toEqual(['category:c', 'item:b', 'item:b-old']);
+  });
+});

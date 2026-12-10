@@ -434,9 +434,9 @@ export function createCaciController(init: CaciControllerInit): CaciController {
     const done = await capture.remove(where.graphId, id);
     if (!done.ok) return done;
     if (done.value === null) return ok(false);
-    const { item, tidied } = done.value;
+    const { item, earlier, tidied } = done.value;
     try {
-      await init.resolutions?.removeFact(where.scope, id);
+      for (const fact of [item, ...earlier]) await init.resolutions?.removeFact(where.scope, fact.id);
     } catch {
       // the daily clean removes what this could not
     }
@@ -448,7 +448,8 @@ export function createCaciController(init: CaciControllerInit): CaciController {
         const proposalId = `verb-${verb}-${newLedgerId()}`;
         const parts: Array<Omit<LedgerEntry, 'id' | 'at' | 'scope' | 'actor' | 'proposalId'>> = [
           ...tidied.map((c) => ({ action: 'removed' as const, kind: 'category' as const, subject: c.id, ...(c.name === undefined ? {} : { title: capText(c.name, TITLE_MAX) }) })),
-          { action: 'removed' as const, kind: 'item' as const, subject: item.id, ...(item.title === undefined ? {} : { title: capText(item.title, TITLE_MAX) }), ...(item.summary === undefined ? {} : { summary: capText(item.summary, SUMMARY_MAX) }) },
+          // the fact and its earlier versions (R-027 D12), each recorded with what it said
+          ...[item, ...earlier].map((f) => ({ action: 'removed' as const, kind: 'item' as const, subject: f.id, ...(f.title === undefined ? {} : { title: capText(f.title, TITLE_MAX) }), ...(f.summary === undefined ? {} : { summary: capText(f.summary, SUMMARY_MAX) }) })),
         ];
         const result = await ledger.append(parts.map((p, i) => ({ id: newLedgerId(), at: at + i, scope, actor: where.userId, proposalId, ...p })));
         if (!result.ok) reportLedger();
