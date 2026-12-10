@@ -459,11 +459,16 @@ describe('facts in the prompt and the schema (R-015)', () => {
   };
   it('with more than one fact allowed, an item may carry a key (asked for, optional); with one, it does not', () => {
     const many = itemData(buildOutputSchema({ ...SETTINGS, maxFacts: 8 }, CATEGORISE_OPS, 40));
-    expect(Object.keys(many.properties)).toEqual(['title', 'summary', 'key']);
+    expect(Object.keys(many.properties)).toEqual(['title', 'summary', 'key', 'confirmed']);
     expect(many.required).toEqual(['title', 'summary']);
     expect(many.properties.key).toMatchObject({ type: 'string', minLength: 1, maxLength: SETTINGS.keyMaxChars, description: SETTINGS.descriptions.key });
     const one = itemData(buildOutputSchema({ ...SETTINGS, maxFacts: 1 }, CATEGORISE_OPS, 40));
-    expect(Object.keys(one.properties)).toEqual(['title', 'summary']);
+    expect(Object.keys(one.properties)).toEqual(['title', 'summary', 'confirmed']);
+  });
+  it('an item may say it is confirmed, true only and optional, with the description from the controls (R-027 D8)', () => {
+    const data = itemData(buildOutputSchema(SETTINGS, CATEGORISE_OPS, 40));
+    expect(data.properties.confirmed).toEqual({ type: 'boolean', enum: [true], description: SETTINGS.descriptions.confirmed });
+    expect(data.required).not.toContain('confirmed');
   });
   it('the key length in the schema follows the setting', () => {
     expect(itemData(buildOutputSchema({ ...SETTINGS, maxFacts: 2, keyMaxChars: 33 }, CATEGORISE_OPS, 40)).properties.key).toMatchObject({ maxLength: 33 });

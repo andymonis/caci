@@ -172,6 +172,8 @@ export function demoReply(request: ModelRequest): JsonObject | undefined {
         title: clip(words.slice(0, 8).join(' '), MAX_TITLE) || 'Untitled',
         summary: clip(fact.text.replace(/\s+/g, ' ').trim(), MAX_SUMMARY) || 'Empty note',
         ...(key === undefined || key === '' ? {} : { key }),
+        // R-027 D8: the stand-in marks a fact confirmed when the note says so, as the controls ask the real model to
+        ...(/\b(confirmed|final)\b/iu.test(fact.text) ? { confirmed: true } : {}),
       },
     };
   });

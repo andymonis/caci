@@ -16,7 +16,7 @@ export interface CategoriseSettings {
   readonly titleMaxChars: number;
   readonly summaryMaxChars: number;
   readonly categoryNameMaxChars: number;
-  readonly descriptions: { readonly title: string; readonly summary: string; readonly key: string; readonly name: string };
+  readonly descriptions: { readonly title: string; readonly summary: string; readonly key: string; readonly confirmed: string; readonly name: string };
 }
 
 export interface StatusSettings {
@@ -83,6 +83,8 @@ const STATUS_RANGES: Readonly<Record<Exclude<keyof StatusSettings, 'descriptions
 export const SETTING_RANGES = Object.freeze({ categorise: CATEGORISE_RANGES, status: STATUS_RANGES });
 
 const CATEGORISE_DESCRIPTIONS = ['title', 'summary', 'key', 'name'] as const;
+/** Descriptions a folder may leave out, with the text used then (R-027 D8 added `confirmed`; older candidate folders still load). */
+const CATEGORISE_OPTIONAL_DESCRIPTIONS: Readonly<Record<string, string>> = Object.freeze({ confirmed: 'Only true, and only when the note says this value is confirmed, final or fixed. Leave it out otherwise.' });
 const STATUS_DESCRIPTIONS = ['headline', 'pointText', 'refs', 'nothing'] as const;
 export const MAX_DESCRIPTION_CHARS = 300;
 export const MAX_HORIZON_RULES_CHARS = 1000;
@@ -100,14 +102,14 @@ function readNumbers(file: string, data: Record<string, unknown>, ranges: Readon
   }
 }
 
-function readDescriptions(file: string, data: Record<string, unknown>, names: readonly string[], problems: string[]): void {
+function readDescriptions(file: string, data: Record<string, unknown>, names: readonly string[], problems: string[], optional: Readonly<Record<string, string>> = {}): void {
   const d = data.descriptions;
   if (!isObject(d)) {
     problems.push(`${file}: "descriptions" must be an object with ${names.map((n) => `"${n}"`).join(', ')}`);
     return;
   }
-  for (const key of Object.keys(d)) if (!names.includes(key)) problems.push(`${file}: "descriptions" has an unknown entry ${quote(key)}`);
-  for (const name of names) {
+  for (const key of Object.keys(d)) if (!names.includes(key) && !(key in optional)) problems.push(`${file}: "descriptions" has an unknown entry ${quote(key)}`);
+  for (const name of [...names, ...Object.keys(optional).filter((n) => n in d)]) {
     const value = d[name];
     if (typeof value !== 'string') problems.push(`${file}: descriptions."${name}" must be text`);
     else if (value.trim() === '' || value.length > MAX_DESCRIPTION_CHARS) problems.push(`${file}: descriptions."${name}" must be 1 to ${MAX_DESCRIPTION_CHARS} characters`);
@@ -165,7 +167,7 @@ export function parseCategoriseSettings(file: string, source: unknown): Parsed<C
   const { data, problems } = parseJson(file, source, [...Object.keys(CATEGORISE_RANGES), 'descriptions']);
   if (data === undefined) return { ok: false, problems };
   readNumbers(file, data, CATEGORISE_RANGES, problems);
-  readDescriptions(file, data, CATEGORISE_DESCRIPTIONS, problems);
+  readDescriptions(file, data, CATEGORISE_DESCRIPTIONS, problems, CATEGORISE_OPTIONAL_DESCRIPTIONS);
   if (problems.length > 0) return { ok: false, problems };
   const s = data as unknown as CategoriseSettings;
   if (4 * (s.titleMaxChars + s.summaryMaxChars) + 64 > s.maxDataBytes) problems.push(`${file}: "maxDataBytes" (${s.maxDataBytes}) is too small for a title and summary of the allowed lengths (it needs at least ${4 * (s.titleMaxChars + s.summaryMaxChars) + 64})`);
@@ -175,7 +177,7 @@ export function parseCategoriseSettings(file: string, source: unknown): Parsed<C
   if (needOut > s.maxOutputChars) problems.push(`${file}: "maxOutputChars" (${s.maxOutputChars}) is too small for the longest reply the other limits allow (it needs at least ${needOut})`);
   if (s.categoryNameMaxChars * 4 + 32 > s.maxDataBytes) problems.push(`${file}: "maxDataBytes" (${s.maxDataBytes}) is too small for a category name of the allowed length (it needs at least ${s.categoryNameMaxChars * 4 + 32})`);
   if (problems.length > 0) return { ok: false, problems };
-  return { ok: true, value: Object.freeze({ ...s, descriptions: Object.freeze({ ...s.descriptions }) }) };
+  return { ok: true, value: Object.freeze({ ...s, descriptions: Object.freeze({ ...CATEGORISE_OPTIONAL_DESCRIPTIONS, ...s.descriptions }) }) };
 }
 
 export function parseStatusSettings(file: string, source: unknown): Parsed<StatusSettings> {

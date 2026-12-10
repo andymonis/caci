@@ -41,6 +41,13 @@
                     "minLength": 1,
                     "maxLength": 80,
                     "description": "A short lower-case label of what the fact is about; reuse the key of an existing fact that this one updates."
+                  },
+                  "confirmed": {
+                    "type": "boolean",
+                    "enum": [
+                      true
+                    ],
+                    "description": "Only true, and only when the note says this value is confirmed, final or fixed. Leave it out otherwise."
                   }
                 },
                 "required": [

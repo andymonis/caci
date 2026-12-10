@@ -71,6 +71,8 @@ function dataShapes(settings: CategoriseSettings): Record<'item' | 'category', {
         title: { type: 'string', minLength: 1, maxLength: settings.titleMaxChars, description: settings.descriptions.title },
         summary: { type: 'string', minLength: 1, maxLength: settings.summaryMaxChars, description: settings.descriptions.summary },
         ...(settings.maxFacts > 1 ? { key: { type: 'string', minLength: 1, maxLength: settings.keyMaxChars, description: settings.descriptions.key } } : {}),
+        // R-027 D8: the one history-related field the model may set; the guard refuses any value but true
+        confirmed: { type: 'boolean', enum: [true], description: settings.descriptions.confirmed },
       },
       // the key is asked for in the instructions but optional in the reply: an item without one still works (it is matched by words)
       required: ['title', 'summary'],

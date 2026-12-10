@@ -1053,7 +1053,7 @@ All numbers must be whole and inside their range; unknown settings are refused. 
 | `summaryMaxChars` | Longest item summary, in the reply schema | `300` | 1 to 1,000 |
 | `categoryNameMaxChars` | Longest category name, in the reply schema | `60` | 1 to 200 |
 
-It also holds `descriptions` with `title`, `summary`, `key` and `name` (one line each, up to 300 characters), which are placed in the reply schema.
+It also holds `descriptions` with `title`, `summary`, `key` and `name` (one line each, up to 300 characters), which are placed in the reply schema, and may hold `confirmed` (R-027: the model may mark a fact `confirmed: true`, and only true, when the note says the value is confirmed or final; a folder without it uses the built-in wording).
 
 **`status/settings.json`**
 

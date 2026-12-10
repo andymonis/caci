@@ -16,6 +16,7 @@
     "title": "A short label for the fact, with its subject.",
     "summary": "One line stating the fact, with its subject and its value.",
     "key": "A short lower-case label of what the fact is about; reuse the key of an existing fact that this one updates.",
+    "confirmed": "Only true, and only when the note says this value is confirmed, final or fixed. Leave it out otherwise.",
     "name": "A short readable name for the category."
   }
 }

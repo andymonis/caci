@@ -119,3 +119,14 @@ describe('the demo model files facts', () => {
     }
   }, 60000);
 });
+
+describe('the demo model marks confirmed facts (R-027 D8)', () => {
+  it('sets confirmed: true on a fact whose words say confirmed or final, and on no other', async () => {
+    const llm = createLlm({ client: createDemoModelClient(), controls: SHIPPED_CONTROLS });
+    const r = await llm.categorise({ text: 'Council confirmed: the ride is Sunday 6 June 2027. Start: 9am.', graphId: 'g', itemId: 'note-1', categories: [] });
+    if (!r.ok) throw new Error(JSON.stringify(r.error));
+    const items = r.value.mutation.ops.filter((o) => o.op === 'upsertNode' && o.partition === 'item') as unknown as Array<{ data: { summary: string; confirmed?: boolean } }>;
+    expect(items.filter((i) => i.data.confirmed === true).map((i) => i.data.summary)).toEqual([expect.stringMatching(/confirmed/i)]);
+    expect(items.some((i) => i.data.confirmed === undefined)).toBe(true);
+  });
+});

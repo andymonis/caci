@@ -56,6 +56,20 @@ const CONTROLLER_FIELDS: readonly string[] = Object.freeze(['mode', 'ensureNodes
 
 const isObject = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value);
 export { rejectionError };
+/** Fields in a node's `data` that only trusted code writes (R-027 D8: history), refused by name so a repair can say why. */
+const SYSTEM_DATA_FIELDS: readonly string[] = Object.freeze(['state', 'supersededBy', 'supersededAt']);
+
+/** Problems with the history fields of one upsert's `data`: the system's fields are refused, and `confirmed` may only be true and only on a fact. */
+function historyProblems(where: string, partition: unknown, data: unknown): string[] {
+  if (!isObject(data)) return [];
+  const problems = SYSTEM_DATA_FIELDS.filter((f) => f in data).map((f) => `${where}: data.${f} is set by the system, not by you; leave it out`);
+  if (data.confirmed !== undefined) {
+    if (partition !== 'item') problems.push(`${where}: data.confirmed is only for facts (items), not categories`);
+    else if (data.confirmed !== true) problems.push(`${where}: data.confirmed may only be true; leave it out when the note does not say the value is confirmed`);
+  }
+  return problems;
+}
+
 const unknownKey = (where: string, key: string): string =>
   CONTROLLER_FIELDS.includes(key) ? `${where}: "${key}" is set by the system, not by you; leave it out` : `${where}: unknown field "${key}"`;
 
@@ -128,6 +142,7 @@ function checkShape(value: unknown, context: GuardContext, options: Required<Gua
     const allowed = FIELDS[name as AllowedOp];
     for (const key of Object.keys(op)) if (!allowed.includes(key)) problems.push(unknownKey(where, key));
     if (name === 'upsertNode') {
+      problems.push(...historyProblems(where, op.partition, op.data));
       if (op.partition === 'item') {
         nextFact++;
         const expected = factId(nextFact);

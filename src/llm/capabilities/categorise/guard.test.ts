@@ -414,3 +414,20 @@ describe('facts (R-015)', () => {
     if (!r.ok) expect(r.error.length).toBeGreaterThanOrEqual(3);
   });
 });
+
+describe('history fields (R-027 D8, RB-04)', () => {
+  const withData = (data: Record<string, unknown>, op: { op: string; partition: string; id: string; data: Record<string, unknown> } = ITEM) => ({ ...GOOD, ops: [{ ...op, data: { ...op.data, ...data } }, ...GOOD.ops.filter((o) => o !== op)] });
+  it('a fact may say it is confirmed, and that passes through to the mutation', () => {
+    const r = guard(json(withData({ confirmed: true })));
+    expect(r.ok && r.value.mutation.ops[0]).toEqual({ ...ITEM, data: { ...ITEM.data, confirmed: true }, mode: 'merge' });
+  });
+  it('confirmed may only be true, and only on a fact', () => {
+    for (const value of [false, 'true', 1, null]) expect(message(json(withData({ confirmed: value })))).toContain('ops[0]: data.confirmed may only be true');
+    expect(message(json(withData({ confirmed: true }, CATEGORY)))).toContain('data.confirmed is only for facts (items), not categories');
+  });
+  it('refuses state, supersededBy and supersededAt by name, on facts and on categories, and lists them all at once', () => {
+    const m = message(json(withData({ state: 'superseded', supersededBy: 'note-0', supersededAt: 1 })));
+    for (const f of ['state', 'supersededBy', 'supersededAt']) expect(m).toContain(`ops[0]: data.${f} is set by the system, not by you; leave it out`);
+    expect(message(json(withData({ state: 'superseded' }, CATEGORY)))).toContain('data.state is set by the system');
+  });
+});
