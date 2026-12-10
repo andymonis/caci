@@ -28,6 +28,10 @@ export function rescoreRun(saved, scenarios, describe, { force = false } = {}) {
       skipped++;
       continue;
     }
+    if (r.noAnswer === true) {
+      results.push(r);
+      continue;
+    }
     const answer = r.answer === null ? null : { headline: r.answer.headline, points: r.answer.points.map((text) => ({ text })), nothing: r.answer.nothing };
     const score = scoreAnswer(q, answer);
     const out = { ...r, pass: score.pass, score };

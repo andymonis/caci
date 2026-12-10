@@ -7,6 +7,11 @@ import { writeSeedFacts } from './seed-facts.mjs';
 import { applyDelta, graphDelta } from './saved-brain.mjs';
 import { containsPhrase, tokens } from './text.mjs';
 
+/** `--answer-with none` (R-027 D23): each context is built as for a real answer and scored, and no answer model is called. */
+export const NO_ANSWER = Object.freeze({ label: 'none', choice: Object.freeze({ tier: 'fast' }), none: true });
+/** The client behind NO_ANSWER: it keeps nothing and answers nothing, so the status request stops after its context is built. */
+const refusingClient = () => ({ complete: async () => ({ ok: false, error: { code: 'MODEL_ERROR', message: 'no answer model (--answer-with none)', retryable: false } }) });
+
 const HUGE = 1_000_000;
 const DAY = 86_400_000;
 const PASSWORD = 'correct horse 7 staple';
@@ -104,7 +109,7 @@ export async function runBrainArm({ lib, controls, scenario, fileWith, answerWit
   const base = { users, capture, graphAdapter: adapter, clock: now, limits };
   const filerCaci = lib.createCaciController(base);
   const answerers = answerWith.map((m) => {
-    const rec = recordingClient(makeClient({ role: 'answer', label: m.label, choice: m.choice }));
+    const rec = recordingClient(m.none === true ? refusingClient() : makeClient({ role: 'answer', label: m.label, choice: m.choice }));
     const llm = lib.createLlm({ client: rec.client, controls, config: config('status', m.choice), now });
     return { model: m, rec, caci: lib.createCaciController({ ...base, llm }) };
   });
@@ -175,20 +180,21 @@ export async function runBrainArm({ lib, controls, scenario, fileWith, answerWit
         const r = await a.caci.status(token, { text: question.ask, timeZone: 'UTC' });
         const requests = a.rec.log.slice(before).filter((e) => e.capability === 'status');
         const usage = sum(requests.map((e) => e.usage).filter((u) => u !== null));
+        const none = a.model.none === true;
         const view = r.ok ? r.value : null;
-        const score = scoreAnswer(question, view === null ? null : { headline: view.headline, points: view.points, nothing: view.nothing });
+        const score = none ? null : scoreAnswer(question, view === null ? null : { headline: view.headline, points: view.points, nothing: view.nothing });
         let diagnostic = null;
         if (question.expectNothing !== true) {
           const sent = requests[0] === undefined ? [] : [tokens(entriesOf(requests[0].content))];
           const inBrain = groupsIn(question.must, items);
           const inContext = groupsIn(question.must, sent);
-          const inAnswer = score.groups.map((g) => g.met);
+          const inAnswer = none ? [] : score.groups.map((g) => g.met);
           const inRemoved = groupsIn(question.must, removedTexts);
           diagnostic = { inBrain, inContext, inAnswer, inRemoved, lostAt: lostAt(inBrain, inContext, inAnswer, inRemoved) };
         }
         const record = {
           arm: 'brain', scenario: scenario.id, question: question.id, kind: question.kind, model: a.model.label, run,
-          pass: score.pass, score, error: r.ok ? null : { source: r.error.source, code: r.error.error?.code ?? null, message: r.error.error?.message ?? null },
+          ...(none ? { noAnswer: true, pass: null, score: null, error: null } : { pass: score.pass, score, error: r.ok ? null : { source: r.error.source, code: r.error.error?.code ?? null, message: r.error.error?.message ?? null } }),
           answer: view === null ? null : { headline: view.headline, points: view.points.map((p) => p.text), nothing: view.nothing },
           tokens: usage, attempts: requests.length, entriesUsed: view?.entriesUsed ?? null, entriesLeftOut: view?.entriesLeftOut ?? null, diagnostic,
         };

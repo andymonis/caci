@@ -1,5 +1,5 @@
 // Comparing two saved runs (R-013 D15): pure. `a` is the earlier run, `b` the later; every change is "from a to b".
-import { factCounts, replacementCounts } from './report.mjs';
+import { factCounts, replacementCounts, retrievalCounts } from './report.mjs';
 import { aggregate } from './score.mjs';
 
 const pct = (x) => `${Math.round(x * 100)}%`;
@@ -36,7 +36,7 @@ const describeRun = (label, r) => [
 const cellsOf = (run) => {
   const cells = new Map();
   for (const rec of run.results ?? []) {
-    const key = `${rec.pad ?? 0}|${rec.arm}|${rec.model}`;
+    const key = `${rec.pad ?? 0}:${rec.seedFacts ?? 0}|${rec.arm}|${rec.model}`;
     if (!cells.has(key)) cells.set(key, []);
     cells.get(key).push(rec);
   }
@@ -65,15 +65,20 @@ export function compareRuns(a, b, { force = false } = {}) {
   const keys = unique([...ca.keys(), ...cb.keys()]).sort((x, y) => {
     const [px, ...rx] = x.split('|');
     const [py, ...ry] = y.split('|');
-    return Number(px) - Number(py) || rx.join('|').localeCompare(ry.join('|'));
+    const [pa, sa] = px.split(':').map(Number);
+    const [pb, sb] = py.split(':').map(Number);
+    return pa - pb || sa - sb || rx.join('|').localeCompare(ry.join('|'));
   });
+  // the volume of a cell: its filler notes and its seeded facts (R-027 D21), shown only when the runs hold more than one
+  const volumeText = (v) => { const [p, f] = v.split(':'); return [Number(p) > 0 ? `filler ${p}` : '', Number(f) > 0 ? `seeded ${f}` : ''].filter(Boolean).join(', ') || 'none'; };
   const multiPad = unique(keys.map((k) => k.split('|')[0])).length > 1;
-  const label = (key) => { const [pad, arm, model] = key.split('|'); return multiPad ? [`${pad}`, arm, model] : [arm, model]; };
+  const label = (key) => { const [volume, arm, model] = key.split('|'); return multiPad ? [volumeText(volume), arm, model] : [arm, model]; };
 
   out.push('', 'Pass rate and old-fact-as-current rate, by arm and answering model');
-  out.push(table([[...(multiPad ? ['filler'] : []), 'arm', 'model', 'pass', 'change', 'old fact as current', 'change'], ...keys.map((key) => {
-    const ra = ca.get(key);
-    const rb = cb.get(key);
+  const answered = (recs) => recs.filter((r) => r.noAnswer !== true);
+  out.push(table([[...(multiPad ? ['volume'] : []), 'arm', 'model', 'pass', 'change', 'old fact as current', 'change'], ...keys.filter((key) => (ca.get(key) ?? cb.get(key)).some((r) => r.noAnswer !== true)).map((key) => {
+    const ra = ca.get(key) && answered(ca.get(key));
+    const rb = cb.get(key) && answered(cb.get(key));
     if (ra === undefined) return [...label(key), 'only in the second run', '', '', ''];
     if (rb === undefined) return [...label(key), 'only in the first run', '', '', ''];
     const x = aggregate(ra.map((r) => r.score));
@@ -81,14 +86,28 @@ export function compareRuns(a, b, { force = false } = {}) {
     return [...label(key), `${pct(x.passRate)} → ${pct(y.passRate)}`, pp(y.passRate - x.passRate), `${pct(x.staleSurfacedRate)} → ${pct(y.staleSurfacedRate)}`, pp(y.staleSurfacedRate - x.staleSurfacedRate)];
   })]));
 
-  const shared = keys.filter((k) => ca.has(k) && cb.has(k));
+  const brainKeys = keys.filter((k) => k.split('|')[1] === 'brain');
+  if (brainKeys.length > 0) {
+    const rate = (recs) => { const c = retrievalCounts(recs ?? []); return c.rate; };
+    out.push('', 'Retrieval recall: answers whose context held every needed fact (scored in code)');
+    out.push(table([[...(multiPad ? ['volume'] : []), 'arm', 'model', 'recall', 'change'], ...brainKeys.map((key) => {
+      const x = rate(ca.get(key));
+      const y = rate(cb.get(key));
+      if (x === null && y === null) return [...label(key), 'not recorded', ''];
+      if (x === null) return [...label(key), `only in the second run: ${pct(y)}`, ''];
+      if (y === null) return [...label(key), `only in the first run: ${pct(x)}`, ''];
+      return [...label(key), `${pct(x)} → ${pct(y)}`, pp(y - x)];
+    })]));
+  }
+
+  const shared = keys.filter((k) => ca.has(k) && cb.has(k) && ca.get(k).some((r) => r.noAnswer !== true) && cb.get(k).some((r) => r.noAnswer !== true));
   const regressed = [];
   const improved = [];
   let changed = 0;
   for (const key of shared) {
     const byQuestion = (recs) => { const m = new Map(); for (const r of recs) { const k = `${r.scenario}/${r.question}`; (m.get(k) ?? m.set(k, []).get(k)).push(r); } return m; };
-    const qa = byQuestion(ca.get(key));
-    const qb = byQuestion(cb.get(key));
+    const qa = byQuestion(answered(ca.get(key)));
+    const qb = byQuestion(answered(cb.get(key)));
     for (const [q, ra] of qa) {
       const rb = qb.get(q);
       if (rb === undefined) continue;
@@ -108,8 +127,8 @@ export function compareRuns(a, b, { force = false } = {}) {
     out.push('', `${title} (${items.length})`);
     if (items.length === 0) out.push('  none');
     for (const it of items) {
-      const [pad, arm, model] = it.key.split('|');
-      out.push(`  ${multiPad ? `filler ${pad} · ` : ''}${arm} ${model} · ${it.q}: ${it.from} → ${it.to}`, `      first:  ${answerText(it.before)}`, `      second: ${answerText(it.after)}`);
+      const [volume, arm, model] = it.key.split('|');
+      out.push(`  ${multiPad ? `${volumeText(volume)} · ` : ''}${arm} ${model} · ${it.q}: ${it.from} → ${it.to}`, `      first:  ${answerText(it.before)}`, `      second: ${answerText(it.after)}`);
     }
   };
   const ra = replacementCounts(a.filing ?? [], a.results);

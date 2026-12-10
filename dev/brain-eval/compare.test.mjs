@@ -119,15 +119,37 @@ describe('a run missing an arm or a model', () => {
   });
 });
 
+describe('seeded sizes and retrieval recall (R-027 D21, D23)', () => {
+  const diag = (inContext) => ({ diagnostic: { inBrain: inContext.map(() => true), inContext, inAnswer: [], inRemoved: [], lostAt: inContext.every(Boolean) ? null : 'context' } });
+  const at = (seedFacts, rows) => rows.map((r) => ({ ...r, pad: 0, seedFacts }));
+  it('keeps seed sizes apart and shows the change in retrieval recall for each', () => {
+    const a = run([...at(0, [{ ...rec('brain', 'fast', 'q1', true), ...diag([true]) }]), ...at(500, [{ ...rec('brain', 'fast', 'q1', false), ...diag([false]) }])]);
+    const b = run([...at(0, [{ ...rec('brain', 'fast', 'q1', true), ...diag([true]) }]), ...at(500, [{ ...rec('brain', 'fast', 'q1', true), ...diag([true]) }])]);
+    const t = text(a, b);
+    expect(t).toMatch(/seeded 500\s+brain\s+fast\s+0% → 100%/);
+    const recallPart = t.slice(t.indexOf('Retrieval recall'));
+    expect(recallPart).toMatch(/none\s+brain\s+fast\s+100% → 100%\s+0 pp/);
+    expect(recallPart).toMatch(/seeded 500\s+brain\s+fast\s+0% → 100%\s+\+100 pp/);
+    expect(t).toContain('seeded 500 · brain fast · s/q1: 0/1 → 1/1');
+  });
+  it('runs with no answers (--answer-with none) compare on retrieval only', () => {
+    const none = (inContext) => ({ ...rec('brain', 'none', 'q1', false), noAnswer: true, pass: null, score: null, ...diag(inContext) });
+    const t = text(run([none([false])]), run([none([true])]));
+    expect(t.slice(t.indexOf('Retrieval recall'))).toMatch(/brain\s+none\s+0% → 100%\s+\+100 pp/);
+    expect(t).not.toMatch(/brain\s+none\s+\d+% → \d+%\s+[+-]\d+ pp\s+\d+%/);
+    expect(t).toContain('Questions that went from passing to failing (0)');
+  });
+});
+
 describe('filler sizes', () => {
   it('are kept apart and shown when there is more than one', () => {
     const at = (pad, rows) => rows.map((r) => ({ ...r, pad }));
     const a = run([...at(0, [rec('brain', 'fast', 'q1', true)]), ...at(100, [rec('brain', 'fast', 'q1', true)])], { pads: [0, 100] });
     const b = run([...at(0, [rec('brain', 'fast', 'q1', true)]), ...at(100, [rec('brain', 'fast', 'q1', false)])], { pads: [0, 100] });
     const t = text(a, b);
-    expect(t).toMatch(/filler\s+arm\s+model/);
-    expect(t).toMatch(/0\s+brain\s+fast\s+100% → 100%/);
-    expect(t).toMatch(/100\s+brain\s+fast\s+100% → 0%/);
+    expect(t).toMatch(/volume\s+arm\s+model/);
+    expect(t).toMatch(/none\s+brain\s+fast\s+100% → 100%/);
+    expect(t).toMatch(/filler 100\s+brain\s+fast\s+100% → 0%/);
     expect(t).toContain('filler 100 · brain fast · s/q1: 1/1 → 0/1');
     expect(t).toContain('filler 0, 100 (seed 1)');
   });

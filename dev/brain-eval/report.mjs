@@ -10,7 +10,22 @@ const table = (rows) => {
 };
 const unique = (list) => [...new Set(list)];
 
-const stats = (records) => {
+/** Records that hold an answer (`--answer-with none` records only a context, R-027 D23). */
+const answeredOnly = (records) => records.filter((r) => r.noAnswer !== true);
+
+/**
+ * Retrieval recall (R-027 D23), scored in code: of the brain's answers to questions that need facts, how many had every needed
+ * fact (each `must` group) in the context sent. `rate` is null when there is nothing to count.
+ */
+export function retrievalCounts(records) {
+  const counted = records.filter((r) => r.arm === 'brain' && r.diagnostic !== null && r.diagnostic !== undefined && Array.isArray(r.diagnostic.inContext));
+  const retrieved = counted.filter((r) => r.diagnostic.inContext.every(Boolean)).length;
+  return { n: counted.length, retrieved, rate: counted.length === 0 ? null : retrieved / counted.length };
+}
+const recall = (c) => (c.rate === null ? '-' : `${pct(c.rate)} (${c.retrieved}/${c.n})`);
+
+const stats = (all) => {
+  const records = answeredOnly(all);
   const a = aggregate(records.map((r) => r.score));
   const tokens = records.reduce((t, r) => ({ inputTokens: t.inputTokens + r.tokens.inputTokens, outputTokens: t.outputTokens + r.tokens.outputTokens }), { inputTokens: 0, outputTokens: 0 });
   return { ...a, tokens, errors: records.filter((r) => r.error !== null).length, overWindow: records.filter((r) => r.overWindow === true).length };
@@ -26,7 +41,7 @@ export function summarise(results) {
     for (const model of models) {
       const mine = results.filter((r) => r.arm === arm && r.model === model);
       if (mine.length === 0) continue;
-      cells[`${arm}|${model}`] = { ...stats(mine), byKind: Object.fromEntries(kinds.filter((k) => mine.some((r) => r.kind === k)).map((k) => [k, stats(mine.filter((r) => r.kind === k))])) };
+      cells[`${arm}|${model}`] = { ...stats(mine), ...(arm === 'brain' ? { retrieval: retrievalCounts(mine) } : {}), answered: answeredOnly(mine).length, byKind: Object.fromEntries(kinds.filter((k) => mine.some((r) => r.kind === k)).map((k) => [k, stats(mine.filter((r) => r.kind === k))])) };
     }
   }
   return { arms, models, kinds, cells };
@@ -34,7 +49,7 @@ export function summarise(results) {
 
 const lostCounts = (records) => {
   const c = { filing: 0, replace: 0, context: 0, answer: 0, stale: 0, other: 0 };
-  for (const r of records) {
+  for (const r of answeredOnly(records)) {
     if (r.pass) continue;
     const lost = r.diagnostic?.lostAt ?? null;
     if (lost !== null) c[lost]++;
@@ -52,7 +67,7 @@ export function replacementCounts(filing, results) {
     notes: replacing.length,
     removed: replacing.reduce((n, f) => n + f.replaced.length, 0),
     tidied: filing.reduce((n, f) => n + (f.tidied ?? 0), 0),
-    wrong: results.filter((r) => !r.pass && r.diagnostic?.lostAt === 'replace').length,
+    wrong: answeredOnly(results).filter((r) => !r.pass && r.diagnostic?.lostAt === 'replace').length,
   };
 }
 
@@ -81,23 +96,34 @@ function byVolume({ results, filing, meta, field, values, heading, column, effec
   const rows = Object.keys(s.cells).map((key) => {
     const [arm, model] = key.split('|');
     return [arm, model, ...values.map((n) => {
-      const mine = results.filter((r) => r.arm === arm && r.model === model && at(n)(r));
+      const mine = answeredOnly(results.filter((r) => r.arm === arm && r.model === model && at(n)(r)));
       return mine.length === 0 ? '-' : `${pct(aggregate(mine.map((r) => r.score)).passRate)} (${mine.length})`;
     })];
-  });
-  parts.push(`=== Effect of ${effect} on the pass rate (answers) ===\n${table([['arm', 'model', ...values.map(column)], ...rows])}`);
+  }).filter((row) => row.slice(2).some((c) => c !== '-'));
+  if (rows.length > 0) parts.push(`=== Effect of ${effect} on the pass rate (answers) ===\n${table([['arm', 'model', ...values.map(column)], ...rows])}`);
+  const brainModels = unique(results.filter((r) => r.arm === 'brain').map((r) => r.model));
+  if (brainModels.length > 0) {
+    const recallRows = brainModels.map((model) => ['brain', model, ...values.map((n) => recall(retrievalCounts(results.filter((r) => r.arm === 'brain' && r.model === model && at(n)(r)))))]);
+    parts.push(`=== Effect of ${effect} on retrieval recall (the needed facts reached the context) ===\n${table([['arm', 'model', ...values.map(column)], ...recallRows])}`);
+  }
   return parts.join('\n\n');
 }
 
-function section({ results, filing, meta }) {
+function section({ results: all, filing, meta }) {
   const out = [];
+  const results = answeredOnly(all);
   const s = summarise(results);
   out.push('Brain against replay');
   out.push(`  mode ${meta.mode} · arms ${s.arms.join(', ')} · filed with ${meta.fileWith ?? 'n/a'} · repeats ${meta.repeat} · controls ${meta.controls}${meta.replace === undefined ? '' : ` · replacing ${meta.replace ? 'on' : 'off'}`}${meta.aborted ? ' · STOPPED EARLY' : ''}`);
   if (meta.pad !== undefined && meta.pad > 0) out.push(`  padded with ${meta.pad} filler notes (seed ${meta.seed ?? 1})`);
   if (meta.seedFacts !== undefined && meta.seedFacts > 0) out.push(`  ${meta.seedFacts} seeded facts per brain, written without a model (seed ${meta.seed ?? 1})`);
-  out.push(`  ${results.length} answers over ${unique(results.map((r) => r.scenario)).length} scenarios`);
-  if (results.length === 0) return out.join('\n');
+  const unanswered = all.length - results.length;
+  out.push(`  ${results.length} answers over ${unique(all.map((r) => r.scenario)).length} scenarios${unanswered > 0 ? `; ${unanswered} contexts built with no answer model (--answer-with none)` : ''}`);
+  retrievalSection(all, out);
+  if (results.length === 0) {
+    filingLines(filing, results, out);
+    return out.join('\n');
+  }
 
   out.push('', 'Pass rate and stale facts, by arm and answering model');
   out.push(table([['arm', 'model', 'answers', 'pass', 'old fact as current', 'old fact mentioned as old', 'errors', 'tokens in/out'], ...Object.entries(s.cells).map(([key, c]) => {
@@ -131,14 +157,7 @@ function section({ results, filing, meta }) {
   const leftOut = brain.filter((r) => (r.entriesLeftOut ?? 0) > 0);
   if (leftOut.length > 0) out.push('', `The brain left notes out of the context in ${leftOut.length} of ${brain.length} answers (most in one: ${Math.max(...leftOut.map((r) => r.entriesLeftOut))}).`);
 
-  if (filing.length > 0) {
-    const failed = filing.filter((f) => !f.ok);
-    out.push('', `Filing: ${filing.length - failed.length} of ${filing.length} notes filed${failed.length ? `; ${failed.length} not (${unique(failed.map((f) => f.error.code ?? f.error.message ?? 'error')).join(', ')})` : ''}.`);
-    const stored = factCounts(filing);
-    if (stored !== null) out.push(`Facts: ${stored.facts} fact${stored.facts === 1 ? '' : 's'} stored from ${stored.notes} note${stored.notes === 1 ? '' : 's'} (${stored.perNote} a note).`);
-    const counts = replacementCounts(filing, results);
-    if (counts !== null) out.push(`Replacing: ${counts.notes} notes replaced ${counts.removed} older notes and left ${counts.tidied} empty categories to be tidied; ${counts.wrong} failed answers lost their fact to a deletion (see "replace" above).`);
-  }
+  filingLines(filing, results, out);
 
   out.push('', 'By question (passes of answers)');
   const labels = Object.keys(s.cells);
@@ -151,7 +170,43 @@ function section({ results, filing, meta }) {
       return cell.length === 0 ? '-' : `${cell.filter((r) => r.pass).length}/${cell.length}`;
     })];
   })]));
+  failureLines(results, out);
+  return out.join('\n');
+}
 
+/** Retrieval recall by brain model, by scenario, and the questions whose needed facts did not all reach the context. */
+function retrievalSection(all, out) {
+  const brain = all.filter((r) => r.arm === 'brain');
+  const total = retrievalCounts(brain);
+  if (total.n === 0) return;
+  const models = unique(brain.map((r) => r.model));
+  out.push('', 'Retrieval recall: answers whose context held every fact the question needs (scored in code, no model)');
+  const scenarioIds = unique(brain.map((r) => r.scenario));
+  out.push(table([['scenario', ...models.map((m) => `brain ${m}`)], ...scenarioIds.map((id) => [id, ...models.map((m) => recall(retrievalCounts(brain.filter((r) => r.scenario === id && r.model === m))))]), ['all', ...models.map((m) => recall(retrievalCounts(brain.filter((r) => r.model === m))))]]));
+  const missed = unique(brain.filter((r) => r.diagnostic?.inContext?.some((x) => !x)).map((r) => `${r.scenario}/${r.question}`));
+  if (missed.length > 0) {
+    out.push(`  Questions whose needed facts did not all reach the context (${missed.length}):`);
+    for (const qk of missed) {
+      const mine = brain.filter((r) => `${r.scenario}/${r.question}` === qk && Array.isArray(r.diagnostic?.inContext));
+      const misses = mine.filter((r) => r.diagnostic.inContext.some((x) => !x));
+      const notInBrain = misses.filter((r) => r.diagnostic.inBrain.some((x) => !x)).length;
+      out.push(`    ${qk}: ${misses.length} of ${mine.length}${notInBrain > 0 ? ` (${notInBrain} because the fact was not in the brain)` : ''}`);
+    }
+  }
+}
+
+function filingLines(filing, results, out) {
+  if (filing.length > 0) {
+    const failed = filing.filter((f) => !f.ok);
+    out.push('', `Filing: ${filing.length - failed.length} of ${filing.length} notes filed${failed.length ? `; ${failed.length} not (${unique(failed.map((f) => f.error.code ?? f.error.message ?? 'error')).join(', ')})` : ''}.`);
+    const stored = factCounts(filing);
+    if (stored !== null) out.push(`Facts: ${stored.facts} fact${stored.facts === 1 ? '' : 's'} stored from ${stored.notes} note${stored.notes === 1 ? '' : 's'} (${stored.perNote} a note).`);
+    const counts = replacementCounts(filing, results);
+    if (counts !== null) out.push(`Replacing: ${counts.notes} notes replaced ${counts.removed} older notes and left ${counts.tidied} empty categories to be tidied; ${counts.wrong} failed answers lost their fact to a deletion (see "replace" above).`);
+  }
+}
+
+function failureLines(results, out) {
   const failures = results.filter((r) => !r.pass);
   if (failures.length > 0) {
     out.push('', `Failures (${failures.length}${failures.length > 20 ? ', first 20' : ''})`);
@@ -160,5 +215,4 @@ function section({ results, filing, meta }) {
       out.push(`  ${f.arm} ${f.model} ${f.scenario}/${f.question}${f.run > 1 ? ` #${f.run}` : ''}: ${f.score.reasons.join('; ') || 'failed'}`, `      ${said}`);
     }
   }
-  return out.join('\n');
 }

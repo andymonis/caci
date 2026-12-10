@@ -18,7 +18,8 @@ request) and replay (every raw note shown to the model in time order). Scores ea
   --scenarios DIR    the folder of scenario files. Default: dev/brain-eval/scenarios
   --only a,b         run only these scenario ids
   --file-with m      the model that files the notes into the brain (a tier or an exact model id). Default: ${DEFAULT_FILE_WITH}
-  --answer-with a,b  the models that answer the questions. Default: ${DEFAULT_ANSWER_WITH.join(',')}
+  --answer-with a,b  the models that answer the questions. Default: ${DEFAULT_ANSWER_WITH.join(',')}. "none" builds and scores each
+                     context (retrieval recall) and asks no model: with the brain arm only, and not with other models
   --arms a,b         brain, replay or both. Default: brain,replay
   --repeat n         times each question is asked of each model, 1 to 10. Default: ${DEFAULT_REPEAT}
   --pad n,m          filler notes mixed into each scenario, to test volume: one number or a list such as 0,100,300. Default: 0
@@ -122,6 +123,8 @@ export function parseArgs(argv) {
   }
   if (value.force && value.compare === undefined && value.rescore === undefined) return { ok: false, message: '--force is only for --compare or --rescore' };
   if (value.pad.length > 1 && value.seedFacts.length > 1) return { ok: false, message: '--pad and --seed-facts cannot both be lists: vary one at a time' };
+  if (value.answerWith.includes('none') && value.answerWith.length > 1) return { ok: false, message: '--answer-with none cannot be mixed with answering models' };
+  if (value.answerWith.includes('none') && value.arms.includes('replay')) return { ok: false, message: '--answer-with none needs --arms brain: replay has no context to score' };
   if (value.saveBrain !== undefined && value.fromBrain !== undefined) return { ok: false, message: '--save-brain and --from-brain together make no sense: a rebuilt brain is already saved' };
   if ((value.saveBrain !== undefined || value.fromBrain !== undefined) && !value.arms.includes('brain')) return { ok: false, message: '--save-brain and --from-brain need the brain arm' };
   if (value.demo && value.yes) return { ok: false, message: '--demo and --yes together make no sense: --yes is for real calls' };

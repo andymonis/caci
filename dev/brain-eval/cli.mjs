@@ -8,6 +8,7 @@ import { padScenario } from './pad.mjs';
 import { seedFacts } from './seed-facts.mjs';
 import { formatReport, summarise } from './report.mjs';
 import { plannedCalls, runEval } from './runner.mjs';
+import { NO_ANSWER } from './brain-arm.mjs';
 import { checkSaved, SAVED_KIND, SAVED_VERSION } from './saved-brain.mjs';
 
 export const hashOf = (scenario) => createHash('sha256').update(JSON.stringify(scenario)).digest('hex').slice(0, 16);
@@ -143,9 +144,9 @@ export async function main(io) {
   }
 
   const [fileWith] = resolveModels([args.fileWith], lib.DEFAULT_TIERS);
-  const answerWith = resolveModels(args.answerWith, lib.DEFAULT_TIERS);
-  const resolved = Object.fromEntries([fileWith, ...answerWith].map((m) => [m.label, m.choice.tier ? lib.DEFAULT_TIERS[m.choice.tier] : m.choice.model]));
-  const plan = plannedCalls({ scenarios, arms: args.arms, answerWith, repeat: args.repeat, pads: args.pad, seedSizes: args.seedFacts, fromSaved: saved !== undefined });
+  const answerWith = args.answerWith.includes('none') ? [NO_ANSWER] : resolveModels(args.answerWith, lib.DEFAULT_TIERS);
+  const resolved = Object.fromEntries([fileWith, ...answerWith].map((m) => [m.label, m.none ? 'no model' : m.choice.tier ? lib.DEFAULT_TIERS[m.choice.tier] : m.choice.model]));
+  const plan = plannedCalls({ scenarios, arms: args.arms, answerWith: answerWith.filter((m) => !m.none), repeat: args.repeat, pads: args.pad, seedSizes: args.seedFacts, fromSaved: saved !== undefined });
   const mode = args.demo ? 'demo' : 'real';
 
   let makeClient;
@@ -170,7 +171,7 @@ export async function main(io) {
           `Arms: ${args.arms.join(', ')}; each question asked ${args.repeat} time${args.repeat === 1 ? '' : 's'} of each answering model.`,
           `Planned: about ${plan.total} real calls (${plan.filing} filing, ${plan.brain} brain answers, ${plan.replay} replay answers).`,
           ...(args.arms.includes('brain') ? [`  files with ${fileWith.label} = ${resolved[fileWith.label]}`] : []),
-          ...answerWith.map((m) => `  answers with ${m.label} = ${resolved[m.label]}`),
+          ...answerWith.map((m) => (m.none ? '  no answering model: each context is built and scored for retrieval, and no question is asked' : `  answers with ${m.label} = ${resolved[m.label]}`)),
           'This sends every note and question in the scenarios to Anthropic and costs money. Use invented text only.',
           'Nothing was sent. Add --yes to run it.',
           '',
