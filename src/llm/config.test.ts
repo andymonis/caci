@@ -35,13 +35,13 @@ describe('defaults', () => {
     expect(DEFAULT_TIERS).toEqual({ fast: HAIKU, balanced: SONNET, deep: OPUS });
   });
 
-  it('routes categorise to the fast tier', () => {
-    expect(DEFAULT_ROUTES.categorise).toEqual({ tier: 'fast' });
+  it('routes categorise to the deep tier (owner, 2026-12-10: filing must be right)', () => {
+    expect(DEFAULT_ROUTES.categorise).toEqual({ tier: 'deep' });
     expect([...CAPABILITIES]).toEqual(['categorise', 'status']);
   });
 
-  it('routes status to the balanced tier', () => {
-    expect(DEFAULT_ROUTES.status).toEqual({ tier: 'balanced' });
+  it('routes status to the deep tier (owner, 2026-12-10)', () => {
+    expect(DEFAULT_ROUTES.status).toEqual({ tier: 'deep' });
   });
 
   it('a config made with no input is exactly the defaults', () => {
@@ -50,8 +50,8 @@ describe('defaults', () => {
     expect(config({ tiers: {}, capabilities: {} })).toEqual(config());
   });
 
-  it('categorise resolves to Haiku with nothing configured', () => {
-    expect(resolved(config())).toBe(HAIKU);
+  it('categorise resolves to Opus with nothing configured', () => {
+    expect(resolved(config())).toBe(OPUS);
   });
 
   it('is frozen all the way down, and the defaults cannot be changed', () => {
@@ -81,7 +81,7 @@ describe('overriding the configuration', () => {
   });
 
   it('a capability routed by tier follows a changed tier model', () => {
-    expect(resolved(config({ tiers: { fast: 'cheaper-model' } }))).toBe('cheaper-model');
+    expect(resolved(config({ tiers: { deep: 'other-deep-model' } }))).toBe('other-deep-model');
     expect(resolved(config({ tiers: { fast: 'cheaper-model' }, capabilities: { categorise: { tier: 'balanced' } } }))).toBe(SONNET);
   });
 
@@ -171,7 +171,7 @@ describe('bad configuration is a CONFIG error that says where', () => {
 
   it('stops at the first problem and keeps nothing from a rejected config', () => {
     expect(createLlmConfig({ tiers: { fast: 'ok', deep: '' } })).toMatchObject({ ok: false });
-    expect(resolved(config())).toBe(HAIKU);
+    expect(resolved(config())).toBe(OPUS);
   });
 });
 

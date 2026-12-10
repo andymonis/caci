@@ -63,7 +63,8 @@ export interface StatusDeps {
   readonly now: () => number;
 }
 
-export const DEFAULT_STATUS_OPTIONS = Object.freeze({ timeoutMs: 30_000, maxOutputTokens: 1000 });
+// The deep tier thinks before it answers, and thinking counts against the output limit and takes time (2026-12-10).
+export const DEFAULT_STATUS_OPTIONS = Object.freeze({ timeoutMs: 60_000, maxOutputTokens: 8000 });
 
 const INPUT_FIELDS: readonly string[] = Object.freeze(['text', 'entries', 'timeZone', 'horizon']);
 const OPTION_FIELDS: readonly string[] = Object.freeze(['model', 'tier', 'signal', 'timeoutMs', 'maxOutputTokens', 'maxRequestChars', 'maxEntries', 'maxEntryChars', 'maxTotalChars', 'trace']);

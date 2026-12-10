@@ -77,7 +77,8 @@ export interface CategoriseDeps {
   readonly now: () => number;
 }
 
-export const DEFAULT_CATEGORISE_OPTIONS = Object.freeze({ timeoutMs: 30_000, maxOutputTokens: 4000 });
+// The deep tier thinks before it answers, and thinking counts against the output limit and takes time (2026-12-10).
+export const DEFAULT_CATEGORISE_OPTIONS = Object.freeze({ timeoutMs: 60_000, maxOutputTokens: 8000 });
 
 const INPUT_FIELDS: readonly string[] = Object.freeze(['text', 'graphId', 'itemId', 'requestId', 'categories', 'existing']);
 const OPTION_FIELDS: readonly string[] = Object.freeze(['model', 'tier', 'signal', 'timeoutMs', 'maxOutputTokens', 'maxOps', 'maxTextChars', 'maxContextChars', 'context', 'trace']);

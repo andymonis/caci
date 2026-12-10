@@ -169,7 +169,7 @@ describe('compareRows', () => {
 describe('historyLabel', () => {
   it('names the run, how it was answered and by which model', async () => {
     const [scripted] = await records({ scenario: 'repaired' });
-    expect(historyLabel(scripted)).toBe('run-1 · scripted: repaired · claude-haiku-4-5-20251001');
+    expect(historyLabel(scripted)).toBe('run-1 · scripted: repaired · claude-opus-5-5');
     expect(historyLabel({ id: 'run-9', mode: 'network', model: 'm' })).toBe('run-9 · real · m');
     expect(historyLabel({ id: 'run-9', mode: 'network', model: null })).toBe('run-9 · real · no model');
   });

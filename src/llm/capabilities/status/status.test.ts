@@ -48,19 +48,19 @@ describe('status: the happy path', () => {
     expect(r.value.points).toEqual(GOOD.points);
   });
 
-  it('sends the prompt, schema, the clock\'s time in the person\'s zone, and the balanced tier\'s model', async () => {
+  it('sends the prompt, schema, the clock\'s time in the person\'s zone, and the deep tier\'s model', async () => {
     const { client, llm } = setup([reply(GOOD)]);
     await llm.status(INPUT);
     const sent = client.requests[0];
-    expect(sent?.model).toBe(DEFAULT_TIERS.balanced);
+    expect(sent?.model).toBe(DEFAULT_TIERS.deep);
     expect(sent?.system).toContain('Thursday 15 October 2026, 08:30 (Europe/London)');
     expect(sent?.system).toContain('numbered 1 to 2');
     expect(sent?.messages).toHaveLength(1);
     expect(sent?.messages[0]?.content).toContain('[1] (personal, 2026-10-14) Dentist appointment');
     expect(sent?.messages[0]?.content).toContain('Give me a morning status check');
     expect(sent?.outputSchema).toMatchObject({ type: 'object', required: ['headline', 'points', 'nothing'] });
-    expect(sent?.maxOutputTokens).toBe(1000);
-    expect(sent?.timeoutMs).toBeLessThanOrEqual(30_000);
+    expect(sent?.maxOutputTokens).toBe(8000);
+    expect(sent?.timeoutMs).toBeLessThanOrEqual(60_000);
     expect(sent?.timeoutMs).toBeGreaterThan(29_000);
   });
 

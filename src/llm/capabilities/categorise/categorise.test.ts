@@ -57,14 +57,14 @@ describe('categorise: the happy path', () => {
     const { client, llm } = setup([reply(GOOD)]);
     await llm.categorise(INPUT);
     const sent = client.requests[0];
-    expect(sent?.model).toBe(DEFAULT_TIERS.fast);
+    expect(sent?.model).toBe(DEFAULT_TIERS.deep);
     expect(sent?.system).toContain('"note-1"');
     expect(sent?.messages).toHaveLength(1);
     expect(sent?.messages[0]?.content).toContain('{"id":"appointments","links":4}');
     expect(sent?.messages[0]?.content).toContain('Saw Dr X on Tuesday');
     expect(sent?.outputSchema).toMatchObject({ type: 'object', required: ['ops'] });
-    expect(sent?.maxOutputTokens).toBe(4000);
-    expect(sent?.timeoutMs).toBeLessThanOrEqual(30_000);
+    expect(sent?.maxOutputTokens).toBe(8000); // room for the deep tier's thinking
+    expect(sent?.timeoutMs).toBeLessThanOrEqual(60_000);
     expect(sent?.timeoutMs).toBeGreaterThan(29_000);
   });
 
@@ -116,17 +116,17 @@ describe('categorise: which model', () => {
     return client.requests[0]?.model;
   };
 
-  it('uses the fast tier by default', async () => expect(await models(undefined)).toBe(DEFAULT_TIERS.fast));
+  it('uses the deep tier by default', async () => expect(await models(undefined)).toBe(DEFAULT_TIERS.deep));
   it('uses the tier asked for on this call', async () => expect(await models({ tier: 'deep' })).toBe(DEFAULT_TIERS.deep));
   it('uses the exact model asked for on this call', async () => expect(await models({ model: 'some-model-v2' })).toBe('some-model-v2'));
   it('prefers a model over a tier on the same call', async () => expect(await models({ model: 'some-model-v2', tier: 'deep' })).toBe('some-model-v2'));
 
   it('follows the configured route, and a changed tier moves the capability', async () => {
     const routed = createLlmConfig({ capabilities: { categorise: { tier: 'balanced' } } });
-    const retiered = createLlmConfig({ tiers: { fast: 'cheap-model-1' } });
+    const retiered = createLlmConfig({ tiers: { deep: 'other-deep-1' } });
     if (!routed.ok || !retiered.ok) throw new Error('config');
     expect(await models(undefined, routed.value)).toBe(DEFAULT_TIERS.balanced);
-    expect(await models(undefined, retiered.value)).toBe('cheap-model-1');
+    expect(await models(undefined, retiered.value)).toBe('other-deep-1');
   });
 
   it('uses the same model for the repair attempt', async () => {

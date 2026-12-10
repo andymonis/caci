@@ -57,7 +57,7 @@ describe('status', () => {
     expect(status).toBe(200);
     expect(json.value.capabilities).toEqual(['categorise']);
     expect(json.value.tiers).toEqual({ fast: 'claude-haiku-4-5-20251001', balanced: 'claude-sonnet-5-5', deep: 'claude-opus-5-5' });
-    expect(json.value.routes.categorise).toEqual({ tier: 'fast' });
+    expect(json.value.routes.categorise).toEqual({ tier: 'deep' });
     expect(json.value.scenarios.map((s) => s.name)).toEqual(scenarioNames());
     expect(json.value.scenarios.every((s) => s.description.length > 10)).toBe(true);
     expect(json.value.limits).toMatchObject({ history: HISTORY_LIMIT, compareModels: MAX_COMPARE_MODELS });
@@ -85,15 +85,15 @@ describe('status', () => {
 });
 
 describe('a scripted run', () => {
-  it('defaults to the good scenario on the fast tier and returns the trace, proposal, summary and tokens', async () => {
+  it('defaults to the good scenario on the deep tier and returns the trace, proposal, summary and tokens', async () => {
     await open();
     const r = await run();
     expect(r.status).toBe(200);
     const record = value(r);
-    expect(record).toMatchObject({ id: 'run-1', capability: 'categorise', mode: 'scripted', scenario: 'good', model: 'claude-haiku-4-5-20251001', asked: {} });
+    expect(record).toMatchObject({ id: 'run-1', capability: 'categorise', mode: 'scripted', scenario: 'good', model: 'claude-opus-5-5', asked: {} });
     expect(types(record)).toEqual(['prompt', 'request', 'response', 'verdict', 'done']);
     expect(record.result.ok).toBe(true);
-    expect(record.result.proposal).toMatchObject({ attempts: 1, rationale: expect.stringContaining('health'), model: 'claude-haiku-4-5-20251001' });
+    expect(record.result.proposal).toMatchObject({ attempts: 1, rationale: expect.stringContaining('health'), model: 'claude-opus-5-5' });
     expect(record.result.proposal.summary).toMatchObject({ newItems: ['note-lab-1'], reusedCategories: ['health'], problems: [] });
     expect(record.result.proposal.mutation).toMatchObject({ graphId: 'lab', createIfMissing: false });
     expect(record.result.proposal.text).toContain('Existing categories used: health');

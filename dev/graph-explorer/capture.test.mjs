@@ -319,7 +319,7 @@ describe('the real model', () => {
     await open(captureLib({ createAnthropicClient: fake.createAnthropicClient, apiKey: KEY, realModel: true }));
     await seed();
     const p = (await propose('anything at all', { network: true })).json.value;
-    expect(p).toMatchObject({ mode: 'real', rationale: 'answered by claude-haiku-4-5-20251001' });
+    expect(p).toMatchObject({ mode: 'real', rationale: 'answered by claude-opus-5-5' });
     expect(p.usage).toEqual({ inputTokens: 111, outputTokens: 22 });
     expect(p.summary.reusedCategories).toEqual(['health']);
     expect(fake.made).toEqual([{ apiKey: KEY }]);

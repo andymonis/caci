@@ -35,11 +35,14 @@ export const DEFAULT_TIERS: Readonly<Record<ModelTier, string>> = Object.freeze(
   deep: 'claude-opus-5-5',
 });
 
-/** Categorising is a simple job, so it starts on the fast tier. Heavier future capabilities start on `deep`. */
+/**
+ * Both capabilities run on the deep tier (owner, 2026-12-10). Filing decides what the brain holds and what a new note replaces,
+ * so it must be right: on the 40 hardest notes Haiku 4.5 made wrong replacements and needed repairs where the newer models did
+ * not (`.gsd/LOG.md`, the filing model comparison). Cheaper tiers are an optimisation for later, measured first.
+ */
 export const DEFAULT_ROUTES: Readonly<Record<Capability, CapabilityRoute>> = Object.freeze({
-  categorise: Object.freeze({ tier: 'fast' }),
-  // A status draws on many notes at once, so it starts on the balanced tier (provisional until the evaluation of T-192).
-  status: Object.freeze({ tier: 'balanced' }),
+  categorise: Object.freeze({ tier: 'deep' }),
+  status: Object.freeze({ tier: 'deep' }),
 });
 
 /** Chosen for one call: it beats the configuration. `model` wins over `tier` if both are given. */

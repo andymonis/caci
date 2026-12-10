@@ -920,7 +920,7 @@ describe('the usage metering section of the README', () => {
       'An agent\'s own model costs the operator nothing and is not recorded',
       'deleted account',
       'nothing identifies anyone',
-      'It ships with demo (free) and Haiku 4.5 only',
+      'It ships with demo (free), Haiku 4.5, Haiku 5.5, Sonnet 5.5 and Opus 5.5',
       'never counted as free',
       'records hold tokens and not money',
       'never allowed to overwrite a file',

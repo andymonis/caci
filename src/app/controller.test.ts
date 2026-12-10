@@ -19,7 +19,7 @@ describe('propose: a proposal for a note', () => {
       itemId: 'note-1',
       note: NOTE.text,
       rationale: 'About a doctor visit.',
-      model: expect.stringContaining('haiku'),
+      model: expect.stringContaining('opus'),
       attempts: 1,
       context: { categoriesRead: 2, capped: false },
     });

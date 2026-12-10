@@ -173,7 +173,7 @@ describe('the usage command: reading the records', () => {
     s.close();
     const r = await run(['--month', '2026-11', '--by', 'model', '--data-dir', s.data]);
     expect(r.code).toBe(0);
-    expect(r.out).toContain('prices as of 2026-11-12');
+    expect(r.out).toContain('prices as of 2026-12-10');
     expect(r.out).not.toContain('Models with no price');
   });
 
