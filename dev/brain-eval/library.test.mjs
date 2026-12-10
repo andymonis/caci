@@ -18,7 +18,7 @@ describe('the library', () => {
     expect(loaded.ok, JSON.stringify(loaded.problems)).toBe(true);
     for (const s of scenarios) expect(validateScenario(s), s.id).toEqual([]);
   });
-  it('has thirteen scenarios with 10 to 40 notes each and about 30 to 80 questions', () => {
+  it('has thirteen scenarios with 10 to 40 notes each and about 30 to 100 questions', () => {
     expect(scenarios.map((s) => s.id)).toEqual(['activity-cancelled', 'appointment-details-one-changes', 'appointment-moved-twice', 'changed-routine', 'contact-details-change', 'fact-corrected', 'group-event-plans-change', 'medication-change', 'old-detail-still-relevant', 'profile-one-value-changes', 'second-medication-added', 'two-appointments-similar-words', 'two-people-not-mixed']);
     for (const s of scenarios) {
       expect(s.notes.length, s.id).toBeGreaterThanOrEqual(10);
@@ -28,12 +28,20 @@ describe('the library', () => {
     }
     const questions = scenarios.flatMap((s) => s.questions);
     expect(questions.length).toBeGreaterThanOrEqual(30);
-    expect(questions.length).toBeLessThanOrEqual(80);
+    expect(questions.length).toBeLessThanOrEqual(100);
   });
   it('covers all five kinds of question, several of each, and every question says why', () => {
     const questions = scenarios.flatMap((s) => s.questions);
     for (const kind of KINDS) expect(questions.filter((q) => q.kind === kind).length, kind).toBeGreaterThanOrEqual(3);
     for (const q of questions) expect(typeof q.why === 'string' && q.why.length > 10, q.id).toBe(true);
+  });
+  it('marks the questions that need B2 (R-027) in their why, so a failure on today\'s brain is expected and named', () => {
+    const hydra = scenarios.find((s) => s.id === 'group-event-plans-change');
+    expect(hydra.questions.filter((q) => q.why.startsWith('Needs B2 (R-027')).map((q) => q.id)).toEqual(['date-history', 'start-history', 'start-time-after-stale']);
+    // the stale restatement repeats a replaced value without saying it is out of date, and the ! note asserts a change to a confirmed fact
+    expect(hydra.notes.find((n) => n.id === 'n25').text).toMatch(/8am/);
+    expect(hydra.notes.find((n) => n.id === 'n26').text.startsWith('!')).toBe(true);
+    expect(hydra.notes.find((n) => n.id === 'n07').text).toMatch(/confirmed/i);
   });
   it('contains the brief\'s own example: 2 x Tablet A becomes 1 x Tablet B', () => {
     const q = scenarios.find((s) => s.id === 'medication-change').questions.find((x) => x.id === 'tablets-now');
