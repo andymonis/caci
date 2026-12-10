@@ -73,13 +73,16 @@ describe('exporting a person\'s own brain', () => {
     await w.send(w.p.ann, 'Mum now takes tablet day blood morning.'); // replaces the first
     const d = await doc(w.dir, { kind: 'user', username: 'ann' });
     expect(d).toMatchObject({ format: 'caci-brain-export', version: 1, exportedAt: 1_700_000_000_000, brain: { kind: 'personal', name: 'ann' } });
-    expect(d.counts).toMatchObject({ facts: 1, inputs: 2 });
-    expect(d.facts).toHaveLength(1);
-    expect(d.facts[0]).toMatchObject({ title: expect.stringContaining('Mum now takes'), categories: [{ id: expect.any(String), weight: expect.any(Number) }] });
+    // the export holds everything, the replaced fact too, as an earlier version (R-027 D10)
+    expect(d.counts).toMatchObject({ facts: 2, inputs: 2 });
+    expect(d.facts).toHaveLength(2);
+    const now = d.facts.find((f) => (f as { title?: string }).title?.includes('Mum now takes'));
+    expect(now).toMatchObject({ categories: [{ id: expect.any(String), weight: expect.any(Number) }] });
+    expect(d.facts.filter((f) => f.superseded !== undefined)).toEqual([expect.objectContaining({ title: expect.stringContaining('2 x Tablet A'), superseded: { by: now?.id, at: expect.any(Number) } })]);
     expect(d.categories.length).toBeGreaterThan(0);
-    expect(d.counts.links).toBe(d.facts[0]?.categories.length);
+    expect(d.counts.links).toBe(d.facts.reduce((n, f) => n + f.categories.length, 0));
     expect(d.ledger.filter((e) => e.kind === 'input').map((e) => e.text)).toEqual(['Mum now takes tablet day blood morning.', 'Mum takes 2 x Tablet A a day for her blood pressure.']);
-    expect(d.ledger.some((e) => e.action === 'removed' && e.kind === 'item' && (e.summary ?? '').includes('2 x Tablet A'))).toBe(true);
+    expect(d.ledger.some((e) => e.action === 'superseded' && e.kind === 'item' && (e.summary ?? '').includes('2 x Tablet A'))).toBe(true);
     expect(d.ledger.every((e) => e.by === 'ann')).toBe(true);
     expect(d.ledger.filter((e) => e.kind === 'input').every((e) => !('subject' in e))).toBe(true);
   });

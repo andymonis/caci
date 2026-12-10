@@ -142,7 +142,18 @@ export function createBrowser(adapter: StorageAdapter) {
 
     async summary(graphId: string): Promise<Result<GraphSummary, CaciError>> {
       const r = await describeGraph(adapter, graphId);
-      return r.ok ? ok(Object.freeze({ itemCount: r.value.itemCount, categoryCount: r.value.categoryCount, edgeCount: r.value.edgeCount })) : err({ source: 'graph', error: r.error });
+      if (!r.ok) return err({ source: 'graph', error: r.error });
+      // the item count is of current facts (R-027 D10); superseded facts are kept as history and not counted
+      let current = 0;
+      let cursor: string | null = null;
+      do {
+        const listed = await read(graphId, { from: { all: true }, filter: { partition: 'item' }, return: { shape: 'nodes', includeData: true }, page: { limit: 1000, cursor } });
+        if (!listed.ok) return listed;
+        const out = listed.value as NodesOutput;
+        current += out.nodes.filter((n) => isCurrentFact(n.data)).length;
+        cursor = out.nextCursor;
+      } while (cursor !== null);
+      return ok(Object.freeze({ itemCount: current, categoryCount: r.value.categoryCount, edgeCount: r.value.edgeCount }));
     },
 
     async categories(graphId: string, input: PageInput | undefined): Promise<Result<CategoryPage, CaciError>> {

@@ -114,14 +114,14 @@ export async function runBrainArm({ lib, controls, scenario, fileWith, answerWit
     return { model: m, rec, caci: lib.createCaciController({ ...base, llm }) };
   });
 
-  /** The text of every stored item, one string per item. */
+  /** The text of every current item, one string per item. A superseded fact (R-027) is history: it is not "in the brain". */
   async function stored() {
     const out = [];
     let cursor = null;
     do {
       const r = await lib.query(adapter, { version: 1, graphId: login.value.graphId, from: { all: true }, filter: { partition: 'item' }, return: { shape: 'nodes', includeData: true }, page: { limit: 500, ...(cursor === null ? {} : { cursor }) } });
       if (!r.ok) throw new Error(`could not read the brain: ${r.error.message}`);
-      for (const n of r.value.nodes) out.push(tokens(Object.values(n.data ?? {}).filter((v) => typeof v === 'string').join(' ')));
+      for (const n of r.value.nodes) if (n.data?.state !== 'superseded') out.push(tokens(Object.values(n.data ?? {}).filter((v) => typeof v === 'string').join(' ')));
       cursor = r.value.nextCursor ?? null;
     } while (cursor !== null);
     return out;
@@ -161,7 +161,7 @@ export async function runBrainArm({ lib, controls, scenario, fileWith, answerWit
 
   /** Where each tracked fact stands: not said yet, stored, stored and then replaced, or said but never stored. */
   function standing(shot) {
-    const texts = shot.items.map((n) => tokens(Object.values(n.data ?? {}).filter((v) => typeof v === 'string').join(' ')));
+    const texts = shot.items.filter((n) => n.data?.state !== 'superseded').map((n) => tokens(Object.values(n.data ?? {}).filter((v) => typeof v === 'string').join(' ')));
     return tracked.map((t) => {
       const [mentioned] = groupsIn([t.alternatives], said);
       const [inBrain] = groupsIn([t.alternatives], texts);

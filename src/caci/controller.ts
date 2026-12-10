@@ -1,4 +1,4 @@
-import type { ControllerError, Controller, PendingProposal, ProposalSummary } from '../app/index.js';
+import { isCurrentFact, type ControllerError, type Controller, type PendingProposal, type ProposalSummary } from '../app/index.js';
 import { err, ok, type JsonValue, type Result, type StorageAdapter } from '../graph_store/index.js';
 import { createRegistrationThrottle as createWindowLimiter, type Authenticated, type UserController } from '../users/index.js';
 import { parseScope, PERSONAL, type Provenance, type ResolvedScope, type ScopeResolver, type ScopesError, type Scope } from '../scopes/index.js';
@@ -410,7 +410,7 @@ export function createCaciController(init: CaciControllerInit): CaciController {
       const parts: Array<Omit<LedgerEntry, 'id' | 'at' | 'scope' | 'actor' | 'proposalId'>> = [
         ...([...words].length > 8000 ? [] : [{ action: 'added' as const, kind: 'input' as const, subject: proposal.id, text: words }]),
         ...done.tidied.map((c) => ({ action: 'removed' as const, kind: 'category' as const, subject: c.id, ...(c.name === undefined ? {} : { title: capText(c.name, TITLE_MAX) }) })),
-        ...proposal.summary.removed.map((r) => ({ action: 'removed' as const, kind: 'item' as const, subject: r.id, title: r.title, summary: r.summary })),
+        ...proposal.summary.removed.map((r) => ({ action: 'superseded' as const, kind: 'item' as const, subject: r.id, title: r.title, summary: r.summary })),
         ...proposal.summary.updatedCategories.map((id) => ({ action: 'updated' as const, kind: 'category' as const, subject: id, ...textOf('category', id) })),
         ...proposal.summary.newCategories.map((id) => ({ action: 'added' as const, kind: 'category' as const, subject: id, ...textOf('category', id) })),
         ...proposal.summary.newItems.map((id) => ({ action: 'added' as const, kind: 'item' as const, subject: id, ...textOf('item', id) })),
@@ -967,8 +967,10 @@ export function createCaciController(init: CaciControllerInit): CaciController {
           ...(where.provenance === undefined ? {} : { scope: where.provenance }),
           ...(mine === undefined ? {} : { resolvedByYou: Object.freeze({ verb: mine.verb, at: mine.at }) }),
           fact: Object.freeze({ ...(title === undefined ? {} : { title }), ...(summary === undefined ? {} : { summary }) }),
-          current: there,
-          replacedLater: found.removed !== undefined,
+          // a superseded fact (R-027) is still in the brain, as an earlier version: not current, and replaced later even when the
+          // log that said so has been purged
+          current: there && isCurrentFact(data),
+          replacedLater: found.removed !== undefined || (there && !isCurrentFact(data)),
           recorded,
           ...(by === undefined ? {} : { enteredBy: Object.freeze(by) }),
           ...(found.added === undefined ? {} : { at: found.added.at }),

@@ -180,12 +180,22 @@ export function createController(init: ControllerInit): Controller {
 
       const { rationale, usage, model, attempts } = proposed.value;
       let mutation = options?.stamp === undefined ? proposed.value.mutation : stamped(proposed.value.mutation, options.stamp.contributedBy, now());
-      // The model named numbers; the ids come from what the controller found, and the deletes are built here, never by the model.
-      // (the guard has already checked that each number is one of those shown, and that none is repeated)
+      // The model named numbers; the ids come from what the controller found, and the changes to them are built here, never by
+      // the model (the guard has already checked that each number is one of those shown, and that none is repeated). Since R-027
+      // (D9) a replaced fact is kept, marked superseded, in the same atomic write: by the new fact with its key, else the first.
       const replaced = proposed.value.replaces.map((n) => candidates[n - 1] as Candidate);
       if (replaced.length > 0) {
-        const deletes = replaced.map((c) => ({ op: 'deleteNode' as const, partition: 'item' as const, id: c.id }));
-        const checked = parseMutation({ ...mutation, ops: [...deletes, ...mutation.ops] }, graphOptions);
+        const newFacts = mutation.ops.filter((op): op is Extract<typeof op, { op: 'upsertNode' }> => op.op === 'upsertNode' && op.partition === 'item');
+        const keyOf = (data: unknown): string | undefined => (typeof data === 'object' && data !== null && typeof (data as { key?: unknown }).key === 'string' ? (data as { key: string }).key : undefined);
+        const at = now();
+        const supersede = replaced.map((c) => ({
+          op: 'upsertNode' as const,
+          partition: 'item' as const,
+          id: c.id,
+          mode: 'merge' as const,
+          data: { state: 'superseded', supersededBy: (c.key === undefined ? undefined : newFacts.find((f) => keyOf(f.data) === c.key)?.id) ?? itemId, supersededAt: at },
+        }));
+        const checked = parseMutation({ ...mutation, ops: [...mutation.ops, ...supersede] }, graphOptions);
         if (!checked.ok) return graph(checked.error);
         mutation = checked.value;
       }
@@ -260,27 +270,26 @@ export function createController(init: ControllerInit): Controller {
     if (taken.state !== 'found') return unavailable(taken.state, String(proposalId));
     const { proposal } = taken;
     try {
-      // What the removed notes were filed under, while their links still exist (for the tidy after the write).
-      let affected: TidiedCategory[] = [];
-      if (proposal.summary.removed.length > 0) {
-        const before = await categoriesOf(proposal.graphId, proposal.summary.removed.map((r) => r.id)).catch(() => undefined);
-        if (before?.ok === true) affected = before.value;
-        else warn('could not read which categories the replaced notes were in, so empty categories will not be tidied');
+      // A replaced fact is kept, superseded, with its links (R-027 D9), so no category is left empty and nothing is tidied.
+      // A fact deleted since the preview (by a verb, or another approval) is not brought back: marking it would make a new,
+      // empty, unlinked item, so only the facts that still exist are marked.
+      let mutation = proposal.mutation;
+      const marks = mutation.ops.filter((op) => op.op === 'upsertNode' && op.partition === 'item' && typeof op.data === 'object' && op.data !== null && op.data['state'] === 'superseded').map((op) => (op as { id: string }).id);
+      if (marks.length > 0) {
+        const there = await readExisting(adapter, proposal.graphId, { items: marks, categories: [] }, graphOptions);
+        if (!there.ok) {
+          store.restore(proposal);
+          return graph(there.error);
+        }
+        const gone = new Set(marks.filter((id) => !there.value.items.includes(id)));
+        if (gone.size > 0) mutation = { ...mutation, ops: mutation.ops.filter((op) => !(op.op === 'upsertNode' && op.partition === 'item' && gone.has(op.id) && typeof op.data === 'object' && op.data !== null && op.data['state'] === 'superseded')) };
       }
-      const written = await write(adapter, proposal.mutation, graphOptions);
+      const written = await write(adapter, mutation, graphOptions);
       if (!written.ok) {
         store.restore(proposal);
         return graph(written.error);
       }
-      let tidied: TidiedCategory[] = [];
-      if (affected.length > 0) {
-        try {
-          tidied = await tidy(proposal.graphId, affected);
-        } catch {
-          warn('could not tidy the categories left empty by a replacement; they will stay until the next replacement or by hand');
-        }
-      }
-      return ok(Object.freeze({ proposal, written: written.value, tidied: Object.freeze(tidied) }));
+      return ok(Object.freeze({ proposal, written: written.value, tidied: Object.freeze([] as TidiedCategory[]) }));
     } catch {
       store.restore(proposal);
       return app(appError('UNEXPECTED', 'approve failed unexpectedly; the proposal was kept'));

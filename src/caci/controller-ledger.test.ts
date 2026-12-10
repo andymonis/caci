@@ -38,21 +38,21 @@ describe('what is recorded after an approval', () => {
     expect(got[0]?.at).toBeGreaterThanOrEqual(w.now.value);
     expect(got.every((e) => /^l[a-z0-9]{16}$/.test(e.id))).toBe(true);
   });
-  it('the dose story: the new note is added, the old note removed with its text, the emptied category removed, newest first', async () => {
+  it('the dose story: the new note is added and the old note recorded as superseded with its text; nothing is tidied (R-027 D13), newest first', async () => {
     const { w, ledger } = await setup();
     const first = await file(w, 'ann', OLD);
     const oldId = first.made.summary.newItems[0] as string;
     w.now.value += 60_000;
     const { made, done } = await file(w, 'ann', CHANGE);
     const got = (await entries(ledger, personal(w, 'ann'))).filter((e) => e.proposalId === made.id);
-    expect(got.map(summary)).toEqual([`added item ${made.summary.newItems[0]}`, `added category morning`, `removed item ${oldId}`, 'removed category pressure']);
-    const removed = got.find((e) => e.action === 'removed' && e.kind === 'item');
-    expect(removed).toMatchObject({ title: expect.stringContaining('Mum takes'), summary: expect.stringContaining('2 x Tablet A') });
-    expect(got.find((e) => e.kind === 'category' && e.action === 'removed')?.title).toBe('Pressure');
-    expect(done.tidied?.map((t) => t.id)).toEqual(['pressure']);
+    expect(got.map(summary)).toEqual([`added item ${made.summary.newItems[0]}`, `added category morning`, `superseded item ${oldId}`]);
+    const superseded = got.find((e) => e.action === 'superseded' && e.kind === 'item');
+    expect(superseded).toMatchObject({ title: expect.stringContaining('Mum takes'), summary: expect.stringContaining('2 x Tablet A') });
+    expect(got.some((e) => e.action === 'removed')).toBe(false);
+    expect('tidied' in done).toBe(false);
     // the whole log is newest first
     const all = await entries(ledger, personal(w, 'ann'));
-    expect(all.slice(0, 4).map((e) => e.proposalId)).toEqual(Array(4).fill(made.id));
+    expect(all.slice(0, 3).map((e) => e.proposalId)).toEqual(Array(3).fill(made.id));
   });
   it('a note that only adds records only what it added', async () => {
     const { w, ledger } = await setup();
@@ -107,7 +107,7 @@ describe('scopes', () => {
     const { made } = await file(w, 'bob', CHANGE, circle(c));
     const bob = (w.graphIds.bob as string).slice(5);
     const got = (await entries(ledger, { kind: 'circle', circleId: c })).filter((e) => e.proposalId === made.id);
-    expect(got.map((e) => `${e.action} ${e.kind}`)).toEqual(['added item', 'added category', 'removed item', 'removed category']);
+    expect(got.map((e) => `${e.action} ${e.kind}`)).toEqual(['added item', 'added category', 'superseded item']);
     expect(got.every((e) => e.actor === bob && e.scope.kind === 'circle')).toBe(true);
     expect(await entries(ledger, personal(w, 'bob'))).toEqual([]);
     expect(await entries(ledger, personal(w, 'ann'))).toEqual([]);
@@ -201,7 +201,7 @@ describe('reading the change log', () => {
     w.now.value += 5000;
     await file(w, 'ann', CHANGE);
     const got = must(await read(w, 'ann'));
-    expect(got.items.map((e) => `${e.action} ${e.kind}`)).toEqual(['added item', 'added category', 'removed item', 'removed category', 'added input', 'added item', 'added category', 'added input']);
+    expect(got.items.map((e) => `${e.action} ${e.kind}`)).toEqual(['added item', 'added category', 'superseded item', 'added input', 'added item', 'added category', 'added input']);
     expect(got.items[0]?.by).toEqual({ username: 'ann', displayName: 'ann' });
     expect(got.items[2]).toMatchObject({ title: expect.stringContaining('Mum takes'), summary: expect.stringContaining('2 x Tablet A') });
     expect(got.nextCursor).toBeNull();

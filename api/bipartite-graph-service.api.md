@@ -154,6 +154,10 @@ export interface ExportFact {
     readonly key?: string;
     // (undocumented)
     readonly summary?: string;
+    readonly superseded?: {
+        readonly by?: string;
+        readonly at?: number;
+    };
     // (undocumented)
     readonly title?: string;
 }

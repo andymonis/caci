@@ -65,6 +65,8 @@ const titleOf = (data) => {
 export function opText(op) {
   if (op.op === 'deleteNode') return `Remove ${op.partition === 'item' ? 'note' : 'category'} ${op.id}`;
   if (op.op === 'link') return `Link item ${op.item} to category ${op.category}${typeof op.weight === 'number' ? ` (weight ${op.weight})` : ''}`;
+  // a replaced note is kept, marked as an earlier version (R-027 D9)
+  if (op.partition === 'item' && op.data && typeof op.data === 'object' && op.data.state === 'superseded') return `Keep note ${op.id} as an earlier version`;
   return `${op.partition === 'item' ? 'Add or update item' : 'Add or update category'} ${op.id}${titleOf(op.data)}`;
 }
 
@@ -80,7 +82,7 @@ export function replaceLines(summary) {
   const removed = Array.isArray(summary.removed) ? summary.removed : [];
   return removed.map((r) => {
     const name = r.title !== '' ? r.title : r.id;
-    return `This note replaces: ${name}${r.summary === '' ? '' : ` (${r.summary})`}. The old note will be removed when you approve.`;
+    return `This note replaces: ${name}${r.summary === '' ? '' : ` (${r.summary})`}. The old note will be kept as an earlier version when you approve.`;
   });
 }
 
@@ -102,12 +104,9 @@ export function writtenText(outcome) {
   if (s.newLinks.length > 0) parts.push(plural(s.newLinks.length, 'link', 'links'));
   const gone = Array.isArray(s.removed) ? s.removed.length : 0;
   const tidied = Array.isArray(outcome.tidied) ? outcome.tidied.length : 0;
-  if (gone > 0 || tidied > 0) {
-    const bits = [];
-    if (gone > 0) bits.push(plural(gone, 'old note', 'old notes'));
-    if (tidied > 0) bits.push(plural(tidied, 'empty category', 'empty categories'));
-    parts.push(`removed ${bits.join(' and ')}`);
-  }
+  // since R-027 a replaced note is kept as an earlier version (D9); a tidy only follows a delete
+  if (gone > 0) parts.push(`kept ${plural(gone, 'old note', 'old notes')} as ${gone === 1 ? 'an earlier version' : 'earlier versions'}`);
+  if (tidied > 0) parts.push(`removed ${plural(tidied, 'empty category', 'empty categories')}`);
   const where = outcome.scope && outcome.scope.kind === 'circle' ? ` Added to the circle "${typeof outcome.scope.circleName === 'string' && outcome.scope.circleName !== '' ? outcome.scope.circleName : 'this circle'}".` : '';
   return `Written: ${plural(outcome.applied, 'operation', 'operations')}${parts.length === 0 ? '' : ` (${parts.join(', ')})`}.${where}`;
 }

@@ -146,7 +146,7 @@ function section({ results: all, filing, meta }) {
     })]));
   }
 
-  out.push('', 'Where failed answers lost the fact (a fact lost at filing never reached the brain; at replace, it was stored and then deleted because a later note replaced it; at context, never reached the model; at answer, the model had it and did not say it; stale, the old fact was given as current)');
+  out.push('', 'Where failed answers lost the fact (a fact lost at filing never reached the brain; at replace, it was stored and then a later note replaced it (deleted before R-027, kept as an earlier version since); at context, never reached the model; at answer, the model had it and did not say it; stale, the old fact was given as current)');
   out.push(table([['arm', 'model', 'filing', 'replace', 'context', 'answer', 'stale', 'other'], ...Object.keys(s.cells).map((key) => {
     const [arm, model] = key.split('|');
     const c = lostCounts(results.filter((r) => r.arm === arm && r.model === model));

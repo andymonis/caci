@@ -176,7 +176,7 @@ describe('replacing in the report (R-014)', () => {
   ];
   const text = formatReport({ results, filing, meta: { ...META, replace: true } });
   it('counts the failed answers that lost their fact to a deletion in their own column', () => {
-    expect(text).toContain('at replace, it was stored and then deleted');
+    expect(text).toContain('at replace, it was stored and then a later note replaced it');
     expect(text).toMatch(/arm\s+model\s+filing\s+replace\s+context\s+answer\s+stale\s+other/);
     expect(text).toMatch(/brain\s+fast\s+1\s+1\s+0\s+0\s+0\s+0/);
   });

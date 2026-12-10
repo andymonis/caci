@@ -1,5 +1,7 @@
 # The Fact-Level Brain — Specification
 
+> **Changed by R-027 (2026-12-10):** a replaced fact is no longer deleted. It is kept, marked superseded (`state`, `supersededBy`, `supersededAt`), with its links; answers, search, browse and counts show current facts only, nothing is tidied after a replacement, and the ledger records `superseded`. See `specs/R-027-reliable-brain.md` D1, D9, D10, D13. The rest of this specification stands.
+
 Oct 19, 2026 · @Andy
 
 **Status: built as F1 (T-232 to T-241); decisions D1 to D14 were taken as confirmed by the owner's instruction to build (2026-10-19). Amendments made while building: the `key` is asked for but optional in the reply (D4); the default `maxCandidates` is 12 (D5); with `maxFacts` 1 the behaviour is today's but the instruction text speaks of facts. The owner's real before and after run (`maxFacts` 8 against 1, `--repeat 3`) decides whether it helps.** It follows R-014 (the current-view brain) and its first measured cost: replacing deletes the **whole** old note, so any detail the new note does not repeat is lost (the ward of a moved appointment, a phone number, a birthday). The owner's expectation, recorded 2026-10-19: where one note states several facts (name, date of birth, email, phone number) the brain should hold them as **separate entries**, so updating the phone number cannot erase the date of birth.
@@ -108,14 +110,14 @@ The preview says "This note adds N facts" (each as its title and summary) and, w
 | ID | Tests |
 |----|-------|
 | FL-AC-01 | `src/app/facts.test.ts` — "previews each fact, writes them all in one step, with their links"; `src/llm/demo-facts.test.ts` — "a profile note becomes three facts with minted ids, a key each, and a link each, accepted by the real guard" |
-| FL-AC-02 | `src/app/facts.test.ts` — "removes only the phone fact; the date of birth, the email and their links stay, and the new number is there"; `src/llm/demo-facts.test.ts` — "a changed phone number replaces only the phone fact and reuses its key" |
-| FL-AC-03 | `src/app/facts.test.ts` — "removes only the phone fact; the date of birth, the email and their links stay, and the new number is there"; `web/replace-journey.test.mjs` — "a profile note becomes separate facts, and changing the phone number replaces only the phone fact" |
+| FL-AC-02 | `src/app/facts.test.ts` — "replaces only the phone fact, kept as an earlier version; the date of birth, the email and their links stay, and the new number is there"; `src/llm/demo-facts.test.ts` — "a changed phone number replaces only the phone fact and reuses its key" |
+| FL-AC-03 | `src/app/facts.test.ts` — "replaces only the phone fact, kept as an earlier version; the date of birth, the email and their links stay, and the new number is there"; `web/replace-journey.test.mjs` — "a profile note becomes separate facts, and changing the phone number replaces only the phone fact" |
 | FL-AC-04 | `src/llm/capabilities/categorise/guard.test.ts` — "refuses an id that was not minted, a gap, a repeat and a wrong order, naming the fact"; `src/llm/capabilities/categorise/guard.test.ts` — "every fact needs a link, and a link must come from one of the facts"; `src/llm/capabilities/categorise/guard.test.ts` — "accepts exactly maxFacts facts and refuses one more"; `src/llm/capabilities/categorise/guard.test.ts` — "the key must be plain text of 1 to keyMaxChars characters" |
 | FL-AC-05 | `src/llm/capabilities/categorise/guard.test.ts` — "with one fact allowed a second item is refused as before"; `src/llm/demo-facts.test.ts` — "with only one fact allowed (the meta says so) the reply is today" |
 | FL-AC-06 | `src/app/facts.test.ts` — "items stored before facts existed (no key) are still candidates by words and replaced whole"; `src/app/candidates.test.ts` — "an item without a stored key is still matched by words, as before" |
 | FL-AC-07 | `src/app/facts.test.ts` — "every new fact is stamped with who and when, and a forged stamp is removed" |
 | FL-AC-08 | `web/replace-journey.test.mjs` — "a profile note becomes separate facts, and changing the phone number replaces only the phone fact" |
-| FL-AC-09 | `src/app/replace.test.ts` — "a category left with no notes is removed, one that still has notes stays, and the result names what was removed" |
+| FL-AC-09 | `src/app/replace.test.ts` — "a category whose only fact was replaced keeps it as an earlier version, so it is not emptied and nothing is tidied" |
 | FL-AC-10 | `src/llm/demo-facts.test.ts` — "1,500 random notes with random existing lists all pass the real guard first time" |
 | FL-AC-11 | `dev/brain-eval/library.test.mjs` — "with one fact allowed the whole note is replaced and the details are lost; the diagnostic says replace"; `dev/brain-eval/library.test.mjs` — "so the facts version loses fewer facts than maxFacts 1 on these scenarios (the A/B through the controls)" |
 | FL-AC-12 | `web/capture-page.test.mjs` — "lists the facts that will be added, as text, above the removals and the notes"; `web/replace-journey.test.mjs` — "a profile note becomes separate facts, and changing the phone number replaces only the phone fact" |

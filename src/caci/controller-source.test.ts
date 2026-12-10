@@ -107,11 +107,21 @@ describe('the source of a fact', () => {
     expect(s.at).toBeUndefined();
   });
 
-  it('a removed fact whose entries are gone is not found', async () => {
+  it('a replaced fact whose log entries are gone is still found in the brain, as an earlier version (R-027 D9)', async () => {
     const { w, ledger } = await setup();
     const first = await file(w, 'ann', OLD);
     w.now.value += 60_000;
     await file(w, 'ann', CHANGE);
+    await ledger.purgeBefore(Number.MAX_SAFE_INTEGER);
+    const old = must<SourceView>(await source(w, 'ann', { scope: personal, id: first.id }));
+    expect(old).toMatchObject({ current: false, replacedLater: true, recorded: false });
+    expect(old.fact.summary).toContain('2 x Tablet A');
+  });
+
+  it('a fact deleted by a verb whose log entries are gone is not found', async () => {
+    const { w, ledger } = await setup();
+    const first = await file(w, 'ann', OLD);
+    must(await w.caci.resolveFact(w.tokens.ann as string, { scope: personal, id: first.id, verb: 'clear' }));
     await ledger.purgeBefore(Number.MAX_SAFE_INTEGER);
     expect(errorOf(await source(w, 'ann', { scope: personal, id: first.id })).error.message).toBe('no such item');
   });

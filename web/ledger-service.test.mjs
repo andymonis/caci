@@ -25,9 +25,9 @@ describe('the change log against the real service', () => {
     const own = (await w.ann.ledger.list(undefined)).value;
     expect(own.nextCursor).toBeNull();
     const actions = own.items.map((e) => `${e.action} ${e.kind}`);
-    expect(actions).toContain('removed item');
+    expect(actions).toContain('superseded item');
     expect(actions.filter((a) => a === 'added item')).toHaveLength(2);
-    const removed = own.items.find((e) => e.action === 'removed' && e.kind === 'item');
+    const removed = own.items.find((e) => e.action === 'superseded' && e.kind === 'item');
     expect(removed.title).toContain('Tablet A');
     expect(removed.by).toEqual({ username: 'ann', displayName: 'Display ann' });
     for (let i = 1; i < own.items.length; i++) expect(own.items[i - 1].at).toBeGreaterThanOrEqual(own.items[i].at);

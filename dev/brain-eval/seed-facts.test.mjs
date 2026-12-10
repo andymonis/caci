@@ -128,8 +128,8 @@ describe('the brain arm with seeded facts (demo model)', () => {
     // before each note, exactly the seeded facts dated before it are in the brain (plus the facts the earlier notes made)
     let filed = 0;
     for (const [k, step] of seen.entries()) {
-      // a note's new facts are added and the facts it replaced (R-014) are gone
-      filed += r.filing[k].facts - r.filing[k].replaced.length;
+      // a note's new facts are added; the facts it replaced stay in the graph as earlier versions (R-027 D9)
+      filed += r.filing[k].facts;
       const due = facts.filter((f) => f.at < timeOf(small.notes[k].at)).length;
       expect(step.items, step.note).toBe(due + filed);
     }

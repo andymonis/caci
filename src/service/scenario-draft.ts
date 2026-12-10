@@ -20,7 +20,8 @@ const NOTE_CHARS = 8000;
 export function scenarioDraft(doc: BrainExport): ScenarioDraft {
   const typed = doc.ledger.filter((e) => e.kind === 'input' && typeof e.text === 'string' && e.text.trim() !== '' && [...e.text].length <= NOTE_CHARS).map((e) => ({ at: e.at, text: e.text as string })).sort((a, b) => a.at - b.at);
   const known = new Set(doc.ledger.filter((e) => e.kind === 'item' && e.action === 'added' && e.subject !== undefined).map((e) => e.subject as string));
-  const older = doc.facts.filter((f) => !known.has(f.id) && (f.title !== undefined || f.summary !== undefined));
+  // a superseded fact (R-027) was replaced by a later one: history, not an older note to replay
+  const older = doc.facts.filter((f) => !known.has(f.id) && f.superseded === undefined && (f.title !== undefined || f.summary !== undefined));
   const first = typed[0]?.at ?? doc.exportedAt;
   const olderNotes = older
     .map((f, i) => ({ at: Math.min(f.at ?? first - (older.length - i) * 1000, first), text: f.title !== undefined && f.summary !== undefined ? `${f.title}: ${f.summary}` : (f.title ?? f.summary) as string }))

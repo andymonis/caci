@@ -540,7 +540,7 @@ describe('a note that replaces an older one (R-014)', () => {
     const { page } = await start({ 'POST /api/capture/propose': proposed(REPLACING) });
     await propose(page);
     const lines = rows(page, 'capture-lines').map(text);
-    expect(lines).toEqual(['This note replaces: <b>Tablet A</b> (2 x daily). The old note will be removed when you approve.']);
+    expect(lines).toEqual(['This note replaces: <b>Tablet A</b> (2 x daily). The old note will be kept as an earlier version when you approve.']);
     expect(rows(page, 'capture-ops').map(text)[0]).toBe('Remove note note-0');
     expect(rows(page, 'capture-lines')[0].querySelector('[data-slot="text"]').children.length).toBe(0);
   });
@@ -559,7 +559,7 @@ describe('a note that replaces an older one (R-014)', () => {
     await propose(page);
     page.el('capture-approve').fire('click');
     await settle();
-    expect(page.el('capture-outcome-text').textContent).toBe('Written: 4 operations (1 new item, 1 new category, 1 link, removed 1 old note and 1 empty category).');
+    expect(page.el('capture-outcome-text').textContent).toBe('Written: 4 operations (1 new item, 1 new category, 1 link, kept 1 old note as an earlier version, removed 1 empty category).');
   });
 });
 
@@ -569,7 +569,7 @@ describe('a note of several facts (R-015)', () => {
     const { page } = await start({ 'POST /api/capture/propose': proposed({ summary: { ...SUMMARY, facts: FACTS, removed: [{ id: 'o', title: 'Old', summary: 'x' }], notes: ['a note'] } }) });
     await propose(page);
     const lines = rows(page, 'capture-lines').map(text);
-    expect(lines).toEqual(['This note adds 2 facts:', '<b>Mum: born</b>: 4 June 1950', 'Mum: phone: 07700 900123', 'This note replaces: Old (x). The old note will be removed when you approve.', 'Note: a note']);
+    expect(lines).toEqual(['This note adds 2 facts:', '<b>Mum: born</b>: 4 June 1950', 'Mum: phone: 07700 900123', 'This note replaces: Old (x). The old note will be kept as an earlier version when you approve.', 'Note: a note']);
     expect(rows(page, 'capture-lines')[1].querySelector('[data-slot="text"]').children.length).toBe(0);
   });
   it('shows nothing about facts for a note of one', async () => {

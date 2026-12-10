@@ -24,7 +24,7 @@ async function propose(b, text) {
 }
 
 describe('a new fact replaces the old one, through the capture page', () => {
-  it('previews the removal, changes nothing until approved, then the old note is gone and the outcome says so', async () => {
+  it('previews the replacement, changes nothing until approved, then the old note is kept as an earlier version and the outcome says so', async () => {
     const w = await world();
     const ann = browser(w.ann, '#/capture');
     await waitFor(() => !el(ann, 'view-capture').hidden && !el(ann, 'capture-submit').disabled);
@@ -44,13 +44,13 @@ describe('a new fact replaces the old one, through the capture page', () => {
     await propose(ann, 'Change: Mum takes Tablet A once a day with food now');
     const replaces = lineTexts(ann, 'capture-lines').filter((l) => l.startsWith('This note replaces'));
     expect(replaces).toHaveLength(1);
-    expect(replaces[0]).toContain('The old note will be removed when you approve.');
-    expect(lineTexts(ann, 'capture-ops').some((l) => l.startsWith('Remove note '))).toBe(true);
+    expect(replaces[0]).toContain('The old note will be kept as an earlier version when you approve.');
+    expect(lineTexts(ann, 'capture-ops').some((l) => l.startsWith('Keep note ') && l.endsWith(' as an earlier version'))).toBe(true);
     expect(JSON.stringify(await countItems())).toBe(before); // nothing written by the preview
 
     el(ann, 'capture-approve').fire('click');
     await waitFor(() => !el(ann, 'capture-outcome').hidden);
-    expect(el(ann, 'capture-outcome-text').textContent).toMatch(/removed 1 old note/);
+    expect(el(ann, 'capture-outcome-text').textContent).toMatch(/kept 1 old note as an earlier version/);
 
     const after = (await w.ann.notes.mineSummary()).value;
     // the first capture added one note; the second replaced it, so the total did not grow
@@ -78,7 +78,7 @@ describe('a new fact replaces the old one, through the capture page', () => {
     ann.go('#/ledger');
     await waitFor(() => !el(ann, 'view-ledger').hidden && el(ann, 'ledger-list').children.length > 0);
     const lines = lineTexts(ann, 'ledger-list');
-    expect(lines.some((l) => l.includes('· Display ann · removed note ·') && l.includes('twice a day'))).toBe(true);
+    expect(lines.some((l) => l.includes('· Display ann · superseded note ·') && l.includes('twice a day'))).toBe(true);
     expect(lines.filter((l) => l.includes('added note'))).toHaveLength(2);
     expect(lines.every((l) => l.includes('· Display ann ·') || l.includes('· Entered by Display ann: "'))).toBe(true);
     expect(lines.filter((l) => l.includes('Entered by Display ann: "'))).toHaveLength(2); // the words typed for each of the two updates
@@ -115,7 +115,7 @@ describe('a new fact replaces the old one, through the capture page', () => {
     expect(lineTexts(ann, 'capture-lines').some((l) => l.startsWith('This note adds'))).toBe(false);
     el(ann, 'capture-approve').fire('click');
     await waitFor(() => !el(ann, 'capture-outcome').hidden);
-    expect(el(ann, 'capture-outcome-text').textContent).toMatch(/removed 1 old note/);
+    expect(el(ann, 'capture-outcome-text').textContent).toMatch(/kept 1 old note as an earlier version/);
 
     const after = (await titles()).join('\n');
     expect(after).toContain('4 June 1950');
@@ -125,7 +125,7 @@ describe('a new fact replaces the old one, through the capture page', () => {
 
     const log = (await w.ann.ledger.list(undefined)).value.items.map((e) => `${e.action} ${e.kind} ${e.title ?? ''}`);
     expect(log.filter((l) => l.startsWith('added item')).length).toBe(4);
-    expect(log.filter((l) => l.startsWith('removed item'))).toHaveLength(1);
-    expect(log.find((l) => l.startsWith('removed item'))).toContain('07700 900123');
+    expect(log.filter((l) => l.startsWith('superseded item'))).toHaveLength(1);
+    expect(log.find((l) => l.startsWith('superseded item'))).toContain('07700 900123');
   });
 });

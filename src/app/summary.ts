@@ -41,7 +41,10 @@ export interface ProposalSummary {
   readonly reusedCategories: readonly string[];
   /** Each distinct link, in the order the proposal gives them. */
   readonly newLinks: readonly Link[];
-  /** Notes that would be removed, because the new note replaces them. Always empty unless the caller offered notes that may be removed. */
+  /**
+   * The facts this note replaces. Since R-027 (D9) they are kept as earlier versions, marked superseded, not deleted; the field
+   * keeps its name because the routes and pages read it. Always empty unless the caller offered facts that may be replaced.
+   */
   readonly removed: readonly RemovedItem[];
   /** Things that would make the write fail. A person should not approve a proposal that has any. */
   readonly problems: readonly string[];
@@ -89,6 +92,13 @@ export function summarise(mutation: Mutation, existing: ExistingNodes, offered?:
       if (!isObject(op) || typeof op.op !== 'string') return invalid(`ops[${index}] is not an operation`);
       if (op.op === 'upsertNode') {
         if (typeof op.id !== 'string' || (op.partition !== 'item' && op.partition !== 'category')) return invalid(`ops[${index}] is not a valid upsertNode`);
+        // marking a replaced fact superseded (R-027 D9): only a fact that was offered for replacement may be marked
+        if (isObject(op.data) && op.data.state === 'superseded') {
+          const match = op.partition === 'item' && offered !== undefined ? offered.find((o) => o.id === op.id) : undefined;
+          if (match === undefined) problems.push(`ops[${index}]: marking ${quote(op.id)} as an earlier version is not allowed because it is not one of the notes offered for replacement`);
+          else if (!removed.some((r) => r.id === match.id)) removed.push({ id: match.id, title: match.title, summary: match.summary });
+          continue;
+        }
         const [known, now, created, updated] =
           op.partition === 'item' ? [items, itemsNow, newItems, updatedItems] : [categories, categoriesNow, newCategories, updatedCategories];
         add(known.has(op.id) ? updated : created, op.id);
@@ -150,7 +160,7 @@ export function describeSummary(summary: ProposalSummary): string {
   if (summary.updatedItems.length > 0) lines.push(`Existing items that would change: ${list(summary.updatedItems)}`);
   if (summary.updatedCategories.length > 0) lines.push(`Existing categories that would change: ${list(summary.updatedCategories)}`);
   if (summary.removed.length > 0) {
-    lines.push('This note replaces, and these will be removed when you approve:', ...summary.removed.map((r) => `  - ${oneLine(r.title) || quote(r.id)}${r.summary === '' ? '' : `: ${oneLine(r.summary)}`}`));
+    lines.push('This note replaces these; they will be kept as earlier versions when you approve:', ...summary.removed.map((r) => `  - ${oneLine(r.title) || quote(r.id)}${r.summary === '' ? '' : `: ${oneLine(r.summary)}`}`));
   }
   if (summary.problems.length > 0) lines.push('Problems (this would fail if approved):', ...summary.problems.map((p) => `  - ${p}`));
   if (summary.notes.length > 0) lines.push('Notes:', ...summary.notes.map((n) => `  - ${n}`));

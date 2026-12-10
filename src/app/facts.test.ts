@@ -99,16 +99,19 @@ describe('a change replaces only its own fact', () => {
     expect(sent).toContain('mum / email');
   });
 
-  it('removes only the phone fact; the date of birth, the email and their links stay, and the new number is there', async () => {
+  it('replaces only the phone fact, kept as an earlier version; the date of birth, the email and their links stay, and the new number is there', async () => {
     const s = await setup({ existing: SEEDED, script: [reply(CHANGE)] });
     const p = await must(s.controller.propose('notes', CHANGE_NOTE));
     expect(p.summary.removed.map((r) => r.id)).toEqual(['f-phone']);
-    expect(p.mutation.ops.filter((o) => o.op === 'deleteNode')).toEqual([{ op: 'deleteNode', partition: 'item', id: 'f-phone' }]);
+    expect(p.mutation.ops.some((o) => o.op === 'deleteNode')).toBe(false);
+    expect(p.mutation.ops.filter((o) => o.op === 'upsertNode' && (o.data as Record<string, unknown> | undefined)?.state === 'superseded').map((o) => (o as { id: string }).id)).toEqual(['f-phone']);
     await must(s.controller.approve(p.id));
-    expect(await items(s.inner)).toEqual(['f-dob', 'f-email', 'note-1']);
+    expect(await items(s.inner)).toEqual(['f-dob', 'f-email', 'f-phone', 'note-1']);
     const sub = await query(s.inner, { version: 1, graphId: 'notes', from: { all: true }, return: { shape: 'subgraph', includeData: true } });
     const edges = sub.ok && 'edges' in sub.value ? sub.value.edges.map((e) => `${e.item}>${e.category}`).sort() : [];
-    expect(edges).toEqual(['f-dob>mum', 'f-email>contact', 'f-email>mum', 'note-1>contact', 'note-1>mum']);
+    expect(edges).toEqual(['f-dob>mum', 'f-email>contact', 'f-email>mum', 'f-phone>contact', 'f-phone>mum', 'note-1>contact', 'note-1>mum']);
+    const phone = sub.ok && 'nodes' in sub.value ? sub.value.nodes.find((n) => n.id === 'f-phone')?.data : undefined;
+    expect(phone).toMatchObject({ state: 'superseded', supersededBy: 'note-1' });
   });
 
   it('a fact the model did not list in replaces stays, even if it was shown', async () => {

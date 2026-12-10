@@ -96,19 +96,20 @@ const notes = async (who: Person, scope = 'personal'): Promise<string[]> => {
 const NO_CIRCLE = { code: 'NOT_FOUND', message: 'no such circle' };
 
 describe('in a personal brain', () => {
-  it('the new dose replaces the old: browse and status no longer show the old dose, and the change log shows what happened', async () => {
+  it('the new dose replaces the old: browse and status no longer show the old dose, it is kept as an earlier version, and the change log shows what happened', async () => {
     const w = await world();
     await w.capture(w.p.ann, OLD);
     expect(await notes(w.p.ann)).toEqual([expect.stringContaining('2 x Tablet A')]);
     const { proposal, written } = await w.capture(w.p.ann, CHANGE);
     expect(proposal.summary.removed).toHaveLength(1);
-    expect(proposal.text).toContain('this note replaces, and these will be removed when you approve:'.replace('this', 'This'));
-    expect(written.tidied).toEqual([{ id: 'pressure', name: 'Pressure' }]);
+    expect(proposal.text).toContain('This note replaces these; they will be kept as earlier versions when you approve:');
+    expect(written.tidied).toBeUndefined();
     const after = await notes(w.p.ann);
     expect(after).toHaveLength(1);
     expect(after[0]).toContain('tablet day blood morning');
     expect(JSON.stringify(after)).not.toContain('2 x Tablet A');
-    expect((await w.p.ann.call('GET', '/api/graph')).json.summary).toMatchObject({ itemCount: 1, categoryCount: 1 });
+    // one current fact; the old one's category stays, holding it as an earlier version
+    expect((await w.p.ann.call('GET', '/api/graph')).json.summary).toMatchObject({ itemCount: 1, categoryCount: 2 });
     const status = await w.p.ann.call('POST', '/api/status', { text: 'what tablets does Mum take?' });
     expect(status.status).toBe(200);
     expect(status.text).not.toContain('2 x Tablet A');
@@ -117,7 +118,7 @@ describe('in a personal brain', () => {
     const log = await w.p.ann.call('GET', '/api/ledger');
     expect(log.status).toBe(200);
     const rows = log.json.items as Array<{ action: string; kind: string; summary?: string; by?: { username: string } }>;
-    expect(rows.map((r) => `${r.action} ${r.kind}`)).toEqual(['added item', 'added category', 'removed item', 'removed category', 'added input', 'added item', 'added category', 'added input']);
+    expect(rows.map((r) => `${r.action} ${r.kind}`)).toEqual(['added item', 'added category', 'superseded item', 'added input', 'added item', 'added category', 'added input']);
     // the words typed for each update are kept beside the facts they made (R-017)
     expect(rows.filter((r) => r.kind === 'input').map((r) => (r as { text?: string }).text)).toEqual([expect.stringContaining('Mum now takes tablet day blood morning'), expect.stringContaining('2 x Tablet A')]);
     expect(rows[2]?.summary).toContain('2 x Tablet A');
@@ -184,7 +185,8 @@ describe('in a circle', () => {
     expect(await notes(w.p.ann, `circle:${w.circleId}`)).toHaveLength(1);
     const asAnn = (await w.p.ann.call('GET', `/api/ledger?scope=circle:${w.circleId}`)).json;
     expect(asAnn.scope).toEqual({ kind: 'circle', circleId: w.circleId, circleName: 'Parent' });
-    expect(asAnn.items.filter((r: { action: string }) => r.action === 'removed')).toHaveLength(2);
+    expect(asAnn.items.filter((r: { action: string }) => r.action === 'superseded')).toHaveLength(1);
+    expect(asAnn.items.filter((r: { action: string }) => r.action === 'removed')).toHaveLength(0);
     expect(asAnn.items[0].by.username).toBe('bob');
     expect((await w.p.bob.call('GET', `/api/ledger?scope=circle:${w.circleId}`)).json).toEqual(asAnn);
     expect((await w.p.cat.call('GET', `/api/ledger?scope=circle:${w.circleId}`)).json).toEqual(asAnn);

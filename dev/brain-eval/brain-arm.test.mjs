@@ -115,14 +115,14 @@ describe('what a filing replaced is recorded, and a deleted fact is told from on
     expect((await run()).filing.every((f) => f.replaced.length === 0)).toBe(true);
   });
 
-  it('a replaced note whose category nothing else uses leaves it empty, and that is counted as tidied', async () => {
+  it('a replaced fact is kept as an earlier version with its links, so its category is never emptied or tidied (R-027 D9)', async () => {
     const s = {
       id: 'x', title: 't', description: 'd',
       notes: [{ id: 'n1', at: '2026-01-05', text: 'Hypertension clinic: Mum takes Tablet A every morning.' }, { id: 'n2', at: '2026-01-06', text: 'Mum takes gardening gloves every morning.' }],
       questions: [{ id: 'q', kind: 'recall', after: 'n2', ask: 'zzz', must: [['Tablet A']] }],
     };
     const r = await run({ scenario: s, replace: true, makeClient: (who) => (who.role === 'file' ? replaceEverything(demoClient()) : demoClient()) });
-    expect(r.filing.map((f) => [f.replaced.length, f.tidied])).toEqual([[0, 0], [1, 1]]);
+    expect(r.filing.map((f) => [f.replaced.length, f.tidied])).toEqual([[0, 0], [1, 0]]);
   });
 
   it('lostAt says "replace" only when the missing fact was held by a removed note', () => {

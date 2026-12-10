@@ -31,6 +31,8 @@ export interface ExportFact {
   /** The username of who entered it, when a circle's fact is stamped and the account still exists. */
   readonly author?: string;
   readonly at?: number;
+  /** Set when a later fact replaced this one and the brain keeps it as an earlier version (R-027 D9): by which fact, and when. */
+  readonly superseded?: { readonly by?: string; readonly at?: number };
   readonly categories: ReadonlyArray<{ readonly id: string; readonly weight: number }>;
 }
 
@@ -144,6 +146,9 @@ export async function exportBrain(options: { readonly dataDir: string; readonly 
         ...(text(data?.['key']) === undefined ? {} : { key: text(data?.['key']) as string }),
         ...(by === undefined ? {} : { author: by }),
         ...(typeof at === 'number' && Number.isSafeInteger(at) ? { at } : {}),
+        ...(data?.['state'] === 'superseded'
+          ? { superseded: { ...(typeof data['supersededBy'] === 'string' ? { by: data['supersededBy'] } : {}), ...(typeof data['supersededAt'] === 'number' && Number.isSafeInteger(data['supersededAt']) ? { at: data['supersededAt'] } : {}) } }
+          : {}),
         categories: links.get(id) ?? [], // the graph store lists a page's edges by item and then by category
       });
     }

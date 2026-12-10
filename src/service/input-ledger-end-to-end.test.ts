@@ -73,7 +73,7 @@ describe('the words of each update, in the change log', () => {
     const own = await w.p.ann.call('GET', '/api/ledger');
     expect(inputs(own).map((e) => e.text)).toEqual(['Mum now takes tablet day blood morning.', 'Mum takes 2 x Tablet A a day for her blood pressure.']);
     const kinds = (own.json.items as Array<{ kind: string; action: string }>).map((e) => `${e.action} ${e.kind}`);
-    expect(kinds).toEqual(['added item', 'added category', 'removed item', 'removed category', 'added input', 'added item', 'added category', 'added input']);
+    expect(kinds).toEqual(['added item', 'added category', 'superseded item', 'added input', 'added item', 'added category', 'added input']);
     const club = await w.p.ann.call('GET', `/api/ledger?scope=circle:${w.circle}`);
     expect(inputs(club)).toEqual([expect.objectContaining({ text: 'Bin collection moved to Thursday MARK-CIRCLE', by: { username: 'bob', displayName: 'Display bob' } })]);
     expect(own.text).not.toContain('MARK-CIRCLE');

@@ -31,6 +31,15 @@ const itemIds = async (adapter: ReturnType<typeof createMemoryAdapter>, graphId 
   if (!r.ok || !('ids' in r.value)) throw new Error('could not list');
   return r.value.ids.map((x) => x.id).sort();
 };
+/** The data of one item, or undefined when it is not in the graph. */
+const dataOf = async (adapter: ReturnType<typeof createMemoryAdapter>, id: string, graphId = 'notes'): Promise<Record<string, unknown> | undefined> => {
+  const r = await query(adapter, { version: 1, graphId, from: { partition: 'item', ids: [id] }, traverse: { depth: 0 }, return: { shape: 'nodes', includeData: true } });
+  if (!r.ok || !('nodes' in r.value)) throw new Error('could not read');
+  return r.value.nodes[0]?.data as Record<string, unknown> | undefined;
+};
+/** The operation that marks a replaced fact as an earlier version (R-027 D9). */
+const marks = (id: string, by = 'note-1') => ({ op: 'upsertNode', partition: 'item', id, mode: 'merge', data: { state: 'superseded', supersededBy: by, supersededAt: expect.any(Number) } });
+const isMark = (o: Op): boolean => o.op === 'upsertNode' && (o.data as Record<string, unknown> | undefined)?.state === 'superseded';
 const proposed = async (s: Awaited<ReturnType<typeof setup>>) => {
   const r = await s.controller.propose('notes', NOTE);
   if (!r.ok) throw new Error(JSON.stringify(r.error));
@@ -38,29 +47,32 @@ const proposed = async (s: Awaited<ReturnType<typeof setup>>) => {
 };
 
 describe('a note that changes an existing one replaces it', () => {
-  it('shows the model the old note, names it in the proposal, and the preview says it will be removed', async () => {
+  it('shows the model the old note, names it in the proposal, and the preview says it will be kept as an earlier version', async () => {
     const s = await setup({ existing: OLD, script: [reply(REPLY({ replaces: [1] }))] });
     const p = await proposed(s);
     const sent = s.client.requests[0]?.messages[0]?.content ?? '';
     expect(sent).toContain('<existing>\n[1] Mum: 2 x Tablet A: Mum takes 2 x Tablet A a day for her blood pressure.\n[2] Mum blood pressure check: Mum blood pressure check in March.\n</existing>');
     expect(sent).not.toContain('Bread');
-    expect(p.mutation.ops[0]).toEqual({ op: 'deleteNode', partition: 'item', id: 'old-dose' });
+    // the new fact first, then the mark on the old one; no delete (R-027 D9)
+    expect(p.mutation.ops.at(-1)).toEqual(marks('old-dose'));
     expect(p.mutation.ops).toHaveLength(3);
+    expect(p.mutation.ops.some((o) => o.op === 'deleteNode')).toBe(false);
     expect(p.summary.removed).toEqual([{ id: 'old-dose', title: 'Mum: 2 x Tablet A', summary: 'Mum takes 2 x Tablet A a day for her blood pressure.' }]);
     expect(p.summary.problems).toEqual([]);
-    expect(p.text).toContain('This note replaces, and these will be removed when you approve:\n  - Mum: 2 x Tablet A: Mum takes 2 x Tablet A a day for her blood pressure.');
+    expect(p.text).toContain('This note replaces these; they will be kept as earlier versions when you approve:\n  - Mum: 2 x Tablet A: Mum takes 2 x Tablet A a day for her blood pressure.');
   });
 
-  it('proposing writes nothing, not even a delete; approving removes the old note and its links and adds the new one in one write', async () => {
+  it('proposing writes nothing; approving marks the old fact superseded, keeps its text and links, and adds the new one in one write', async () => {
     const s = await setup({ existing: OLD, script: [reply(REPLY({ replaces: [1] }))] });
     const p = await proposed(s);
     expect(s.recording.writes).toEqual([]);
     expect(await itemIds(s.inner)).toEqual(['old-bread', 'old-dose', 'old-visit']);
     const done = await s.controller.approve(p.id);
     expect(done.ok && done.value.written.applied).toBe(3);
-    expect(await itemIds(s.inner)).toEqual(['note-1', 'old-bread', 'old-visit']);
+    expect(await itemIds(s.inner)).toEqual(['note-1', 'old-bread', 'old-dose', 'old-visit']);
+    expect(await dataOf(s.inner, 'old-dose')).toEqual({ title: 'Mum: 2 x Tablet A', summary: 'Mum takes 2 x Tablet A a day for her blood pressure.', state: 'superseded', supersededBy: 'note-1', supersededAt: expect.any(Number) });
     const health = await query(s.inner, { version: 1, graphId: 'notes', from: { partition: 'category', ids: ['health'] }, traverse: { depth: 1 }, return: { shape: 'ids' } });
-    expect(health.ok && 'ids' in health.value && health.value.ids.map((x) => x.id).sort()).toEqual(['health', 'note-1', 'old-bread', 'old-visit']);
+    expect(health.ok && 'ids' in health.value && health.value.ids.map((x) => x.id).sort()).toEqual(['health', 'note-1', 'old-bread', 'old-dose', 'old-visit']);
   });
 
   it('is all or nothing: if the write fails the old note is still there and the proposal can be tried again', async () => {
@@ -85,11 +97,11 @@ describe('a note that changes an existing one replaces it', () => {
     expect(await itemIds(s.inner)).toEqual(['note-1', 'old-bread', 'old-dose', 'old-visit']);
   });
 
-  it('a number that was not shown is refused by the guard and repaired, so a bad number never reaches a delete', async () => {
+  it('a number that was not shown is refused by the guard and repaired, so a bad number never marks anything', async () => {
     const s = await setup({ existing: OLD, script: [reply(REPLY({ replaces: [7] })), reply(REPLY({ replaces: [1] }))] });
     const p = await proposed(s);
     expect(p.attempts).toBe(2);
-    expect(p.mutation.ops.filter((o) => o.op === 'deleteNode')).toEqual([{ op: 'deleteNode', partition: 'item', id: 'old-dose' }]);
+    expect(p.mutation.ops.filter(isMark)).toEqual([marks('old-dose')]);
     const never = await setup({ existing: OLD, script: [reply(REPLY({ replaces: [9] })), reply(REPLY({ replaces: [9] }))] });
     const r = await never.controller.propose('notes', NOTE);
     expect(r).toMatchObject({ ok: false, error: { source: 'llm' } });
@@ -101,7 +113,7 @@ describe('a note that changes an existing one replaces it', () => {
     const s = await setup({ existing: OLD, script: [reply(REPLY({ replaces: ['old-bread'] })), reply(REPLY())] });
     const r = await s.controller.propose('notes', hostile);
     expect(r.ok && r.value.attempts).toBe(2);
-    expect(r.ok && r.value.mutation.ops.some((o) => o.op === 'deleteNode')).toBe(false);
+    expect(r.ok && r.value.mutation.ops.some((o) => o.op === 'deleteNode' || isMark(o))).toBe(false);
   });
 
   it('two proposals that replace the same note both go through', async () => {
@@ -110,10 +122,11 @@ describe('a note that changes an existing one replaces it', () => {
     const b = await proposed(s);
     expect((await s.controller.approve(a.id)).ok).toBe(true);
     expect((await s.controller.approve(b.id)).ok).toBe(true);
-    expect(await itemIds(s.inner)).toEqual(['note-1', 'note-2', 'old-bread', 'old-visit']);
+    expect(await itemIds(s.inner)).toEqual(['note-1', 'note-2', 'old-bread', 'old-dose', 'old-visit']);
+    expect((await dataOf(s.inner, 'old-dose'))?.supersededBy).toBe('note-2'); // the later approval's mark
   });
 
-  it('a note already gone when the proposal is approved is a harmless no-op', async () => {
+  it('a fact already gone when the proposal is approved is not brought back: marking it is skipped', async () => {
     const s = await setup({ existing: OLD, script: [reply(REPLY({ replaces: [1] }))] });
     const p = await proposed(s);
     await write(s.inner, { version: 1, kind: 'mutation', graphId: 'notes', createIfMissing: false, ops: [{ op: 'deleteNode', partition: 'item', id: 'old-dose' }] });
@@ -122,12 +135,12 @@ describe('a note that changes an existing one replaces it', () => {
     expect(await itemIds(s.inner)).toEqual(['note-1', 'old-bread', 'old-visit']);
   });
 
-  it('with a contribution stamp, the new note is stamped and the delete is left alone', async () => {
+  it('with a contribution stamp, the new note is stamped and the mark on the old fact is not', async () => {
     const s = await setup({ existing: OLD, script: [reply(REPLY({ replaces: [1] }))] });
     const r = await s.controller.propose('notes', NOTE, { stamp: { contributedBy: 'u1' } });
     expect(r.ok).toBe(true);
     if (!r.ok) return;
-    expect(r.value.mutation.ops[0]).toEqual({ op: 'deleteNode', partition: 'item', id: 'old-dose' });
+    expect(r.value.mutation.ops.at(-1)).toEqual(marks('old-dose'));
     const upsert = r.value.mutation.ops.find((o) => o.op === 'upsertNode' && o.partition === 'item');
     expect(upsert).toMatchObject({ data: { contributedBy: 'u1' } });
   });
@@ -140,7 +153,7 @@ describe('a note that changes an existing one replaces it', () => {
   });
 });
 
-describe('only this graph is read, and only items are removed', () => {
+describe('only this graph is read, and only items are marked', () => {
   it('another graph\'s matching note is never shown and never deleted', async () => {
     const s = await setup({ existing: OLD, script: [reply(REPLY({ replaces: [1] }))] });
     await createGraph(s.inner, 'other');
@@ -151,10 +164,11 @@ describe('only this graph is read, and only items are removed', () => {
     expect(await itemIds(s.inner, 'other')).toEqual(['secret']);
   });
 
-  it('a category with the same words as the note is not a candidate and is never deleted', async () => {
+  it('a category with the same words as the note is not a candidate and is never marked or deleted', async () => {
     const s = await setup({ existing: [{ op: 'upsertNode', partition: 'category', id: 'tablets', mode: 'merge', data: { name: 'Mum tablet blood pressure' } }, ...OLD], script: [reply(REPLY({ replaces: [1] }))] });
     const p = await proposed(s);
-    expect(p.mutation.ops.filter((o) => o.op === 'deleteNode').map((o) => (o as { partition: string }).partition)).toEqual(['item']);
+    expect(p.mutation.ops.filter(isMark).map((o) => (o as { partition: string }).partition)).toEqual(['item']);
+    expect(p.mutation.ops.some((o) => o.op === 'deleteNode')).toBe(false);
     expect(s.client.requests[0]?.messages[0]?.content).not.toMatch(/\[\d\] Mum tablet blood/);
   });
 
@@ -171,7 +185,7 @@ describe('switching it off', () => {
     const p = await proposed(s);
     expect(p.attempts).toBe(2);
     expect(s.client.requests[0]?.messages[0]?.content).not.toContain('<existing>');
-    expect(p.mutation.ops.some((o) => o.op === 'deleteNode')).toBe(false);
+    expect(p.mutation.ops.some((o) => o.op === 'deleteNode' || isMark(o))).toBe(false);
   });
   it('maxReplaces 0 in the controls gives exactly today\'s proposals', async () => {
     const off = { ...SHIPPED_CONTROLS, categorise: { ...SHIPPED_CONTROLS.categorise, settings: { ...SHIPPED_CONTROLS.categorise.settings, maxReplaces: 0 } } };
@@ -205,7 +219,7 @@ describe('switching it off', () => {
 });
 
 describe('failures', () => {
-  it('a delete that would take the mutation over the graph store\'s limits is a graph error, before anything is held', async () => {
+  it('a mark that would take the mutation over the graph store\'s limits is a graph error, before anything is held', async () => {
     const s = await setup({ existing: OLD, init: { graphOptions: { limits: { maxOps: 2 } } }, script: [reply(REPLY({ replaces: [1] }))] });
     const r = await s.controller.propose('notes', NOTE);
     expect(r).toMatchObject({ ok: false, error: { source: 'graph' } });
@@ -223,7 +237,7 @@ describe('failures', () => {
   });
 });
 
-describe('tidying the categories a replacement leaves empty (R-014 D9)', () => {
+describe('a replaced fact keeps its links, so nothing is tidied (R-027 D9, was R-014 D9)', () => {
   const GRAPH: Op[] = [
     { op: 'upsertNode', partition: 'category', id: 'pressure', mode: 'merge', data: { name: 'Blood pressure' } },
     { op: 'upsertNode', partition: 'category', id: 'shared', mode: 'merge', data: { name: 'Shared' } },
@@ -244,13 +258,15 @@ describe('tidying the categories a replacement leaves empty (R-014 D9)', () => {
     return r.value.ids.map((x) => x.id).sort();
   };
 
-  it('a category left with no notes is removed, one that still has notes stays, and the result names what was removed', async () => {
+  it('a category whose only fact was replaced keeps it as an earlier version, so it is not emptied and nothing is tidied', async () => {
     const s = await setup({ existing: GRAPH, script: [NEW('untouched')] });
     const p = await proposed(s);
     const done = await s.controller.approve(p.id);
-    expect(done.ok && done.value.tidied).toEqual([{ id: 'pressure', name: 'Blood pressure' }]);
+    expect(done.ok && done.value.tidied).toEqual([]);
     expect(done.ok && Object.isFrozen(done.value.tidied)).toBe(true);
-    expect(await categories(s.inner)).toEqual(['shared', 'untouched']);
+    expect(await categories(s.inner)).toEqual(['pressure', 'shared', 'untouched']);
+    const pressure = await query(s.inner, { version: 1, graphId: 'notes', from: { partition: 'category', ids: ['pressure'] }, traverse: { depth: 1 }, filter: { partition: 'item' }, return: { shape: 'ids' } });
+    expect(pressure.ok && 'ids' in pressure.value && pressure.value.ids.map((x) => x.id)).toEqual(['old-dose']);
   });
   it('a category the new note links to stays even if the replaced note was its only other one', async () => {
     const s = await setup({ existing: GRAPH, script: [NEW('pressure')] });
@@ -265,11 +281,20 @@ describe('tidying the categories a replacement leaves empty (R-014 D9)', () => {
     await s.controller.approve(p.id);
     expect(await categories(s.inner)).toContain('empty-already');
   });
-  it('a category with no name is reported by id alone', async () => {
-    const s = await setup({ existing: GRAPH.map((o) => (o.op === 'upsertNode' && o.id === 'pressure' ? { ...o, data: { other: 1 } } : o)) as Op[], script: [NEW('untouched')] });
+  it('the mark names the new fact with the same key, else the first new fact (R-027 D9)', async () => {
+    const keyed: Op[] = GRAPH.map((o) => (o.op === 'upsertNode' && o.id === 'old-dose' ? { ...o, data: { ...(o.data as object), key: 'mum / dose' } } : o)) as Op[];
+    const twoFacts = reply({
+      ops: [
+        { op: 'upsertNode', partition: 'item', id: 'note-1', data: { title: 'Mum: clinic', summary: 'Mum saw the clinic.', key: 'mum / clinic' } },
+        { op: 'upsertNode', partition: 'item', id: 'note-1-2', data: { title: 'Mum: dose', summary: 'Mum now takes 1 x Tablet B.', key: 'mum / dose' } },
+        { op: 'link', item: 'note-1', category: 'untouched' },
+        { op: 'link', item: 'note-1-2', category: 'untouched' },
+      ],
+      replaces: [1],
+    });
+    const s = await setup({ existing: keyed, script: [twoFacts] });
     const p = await proposed(s);
-    const done = await s.controller.approve(p.id);
-    expect(done.ok && done.value.tidied).toEqual([{ id: 'pressure' }]);
+    expect(p.mutation.ops.filter(isMark)).toEqual([marks('old-dose', 'note-1-2')]);
   });
   it('an approval that replaces nothing does no tidy work at all: one transaction, the write', async () => {
     const s = await setup({ existing: GRAPH, script: [reply({ ops: [{ op: 'upsertNode', partition: 'item', id: 'note-1', data: { title: 'x', summary: 'y' } }, { op: 'link', item: 'note-1', category: 'untouched' }] })] });
@@ -279,39 +304,20 @@ describe('tidying the categories a replacement leaves empty (R-014 D9)', () => {
     expect(done.ok && done.value.tidied).toEqual([]);
     expect(s.recording.calls.slice(before).filter((c) => c === 'transaction')).toHaveLength(1);
   });
-  it('a tidy that fails does not fail the approval; the operator is told, once', async () => {
-    const warnings: string[] = [];
+  it('a failure to read whether the replaced facts still exist stops the approval with the graph error and keeps the proposal', async () => {
     let fail = false;
     let seen = 0;
     const s = await setup({
       existing: GRAPH,
       script: [NEW('untouched')],
-      init: { onWarning: (m) => void warnings.push(m) },
-      wrap: (adapter) => ({ ...adapter, transaction: (graphId, fn) => (fail && ++seen === 3 ? Promise.reject(new Error('disk')) : adapter.transaction(graphId, fn)) }),
-    });
-    const p = await proposed(s);
-    fail = true;
-    const done = await s.controller.approve(p.id);
-    expect(done.ok && done.value.tidied).toEqual([]);
-    expect(await itemIds(s.inner)).toEqual(['note-1', 'other']);
-    expect(warnings).toEqual(['could not tidy the categories left empty by a replacement; they will stay until the next replacement or by hand']);
-  });
-  it('a failure to read the categories first does not stop the approval either', async () => {
-    const warnings: string[] = [];
-    let fail = false;
-    let seen = 0;
-    const s = await setup({
-      existing: GRAPH,
-      script: [NEW('untouched')],
-      init: { onWarning: (m) => void warnings.push(m) },
       wrap: (adapter) => ({ ...adapter, transaction: (graphId, fn) => (fail && ++seen === 1 ? Promise.reject(new Error('disk')) : adapter.transaction(graphId, fn)) }),
     });
     const p = await proposed(s);
     fail = true;
     const done = await s.controller.approve(p.id);
-    expect(done.ok).toBe(true);
-    expect(warnings).toEqual(['could not read which categories the replaced notes were in, so empty categories will not be tidied']);
-    expect(await itemIds(s.inner)).toEqual(['note-1', 'other']);
+    expect(done).toMatchObject({ ok: false, error: { source: 'graph' } });
+    expect(await itemIds(s.inner)).toEqual(['old-dose', 'other']);
+    expect(s.controller.get(p.id)).toBeDefined();
   });
   it('a warning hook that throws changes nothing', async () => {
     const s = await setup({ existing: GRAPH, script: [NEW('untouched')], init: { onWarning: () => { throw new Error('boom'); } } });

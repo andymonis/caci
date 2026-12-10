@@ -21,20 +21,21 @@ async function file(w: World, who: string, text: string, scope?: { kind: 'circle
   const done = must(await w.caci.approve(w.tokens[who] as string, made.id));
   return { made, done };
 }
-async function noteTexts(w: World, graphId: string): Promise<string[]> {
+/** The summaries of the current facts; `earlier` gives those kept as earlier versions instead (R-027 D9). */
+async function noteTexts(w: World, graphId: string, earlier = false): Promise<string[]> {
   const r = await query(w.graphs, { version: 1, graphId, from: { all: true }, filter: { partition: 'item' }, return: { shape: 'nodes', includeData: true } });
   if (!r.ok || !('nodes' in r.value)) throw new Error('could not read');
-  return r.value.nodes.map((n) => String((n.data as { summary?: string }).summary)).sort();
+  return r.value.nodes.filter((n) => ((n.data as { state?: string }).state === 'superseded') === earlier).map((n) => String((n.data as { summary?: string }).summary)).sort();
 }
 
 describe('in a personal brain', () => {
-  it('the new dose replaces the old note: the preview says so, and after approval only the new note is there', async () => {
+  it('the new dose replaces the old note: the preview says so, and after approval only the new note is current, the old one kept as an earlier version', async () => {
     const w = await setup();
     await file(w, 'ann', OLD);
     const made = must(await w.caci.propose(w.tokens.ann as string, { text: CHANGE }));
     expect(made.summary.removed).toHaveLength(1);
     expect(made.summary.removed[0]?.summary).toContain('2 x Tablet A');
-    expect(made.text).toContain('This note replaces, and these will be removed when you approve:');
+    expect(made.text).toContain('This note replaces these; they will be kept as earlier versions when you approve:');
     expect(await noteTexts(w, w.graphIds.ann as string)).toHaveLength(1);
     const done = must(await w.caci.approve(w.tokens.ann as string, made.id));
     expect(done.applied).toBe(made.operations.length);
@@ -42,6 +43,7 @@ describe('in a personal brain', () => {
     expect(texts).toHaveLength(1);
     expect(texts[0]).toContain('1 x Tablet B');
     expect(texts.join(' ')).not.toContain('2 x Tablet A');
+    expect(await noteTexts(w, w.graphIds.ann as string, true)).toEqual([expect.stringContaining('2 x Tablet A')]);
   });
   it('a note that only adds keeps the old one, and the view has no removals', async () => {
     const w = await setup();
@@ -50,15 +52,14 @@ describe('in a personal brain', () => {
     expect(made.summary.removed).toEqual([]);
     expect(await noteTexts(w, w.graphIds.ann as string)).toHaveLength(2);
   });
-  it('an emptied category is tidied and the approval says so; nothing about it when nothing was tidied', async () => {
+  it('a category whose only fact was replaced is not tidied: it keeps the earlier version, and counts no current fact (R-027 D9, D10)', async () => {
     const w = await setup();
     const first = await file(w, 'ann', OLD);
     expect('tidied' in first.done).toBe(false);
     const { done } = await file(w, 'ann', 'Mum now takes tablet day blood morning.');
-    expect(done.tidied?.map((t) => t.id)).toEqual(['pressure']);
-    expect(done.tidied?.[0]?.name).toBe('Pressure');
+    expect('tidied' in done).toBe(false);
     const cats = must(await w.caci.categories(w.tokens.ann as string));
-    expect(cats.items.map((c) => c.id)).toEqual(['morning']);
+    expect(cats.items.map((c) => [c.id, c.itemCount])).toEqual([['morning', 1], ['pressure', 0]]);
   });
   it('another person with a similar note is never touched', async () => {
     const w = await setup();

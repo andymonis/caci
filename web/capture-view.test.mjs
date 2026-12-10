@@ -129,20 +129,21 @@ describe('replacing and removing (R-014)', () => {
   it('opText names a removal', () => {
     expect(opText({ op: 'deleteNode', partition: 'item', id: 'note-0' })).toBe('Remove note note-0');
     expect(opText({ op: 'deleteNode', partition: 'category', id: 'old' })).toBe('Remove category old');
+    expect(opText({ op: 'upsertNode', partition: 'item', id: 'note-1', mode: 'merge', data: { state: 'superseded', supersededBy: 'n', supersededAt: 1 } })).toBe('Keep note note-1 as an earlier version');
   });
   it('replaceLines says what is replaced, with the title, else the id, and nothing when nothing is', () => {
     expect(replaceLines(SUMMARY())).toEqual([]);
     expect(replaceLines(SUMMARY({ removed: [] }))).toEqual([]);
     expect(replaceLines(SUMMARY({ removed: [{ id: 'n0', title: 'Tablet A', summary: '2 x daily' }, { id: 'n1', title: '', summary: '' }] }))).toEqual([
-      'This note replaces: Tablet A (2 x daily). The old note will be removed when you approve.',
-      'This note replaces: n1. The old note will be removed when you approve.',
+      'This note replaces: Tablet A (2 x daily). The old note will be kept as an earlier version when you approve.',
+      'This note replaces: n1. The old note will be kept as an earlier version when you approve.',
     ]);
   });
   it('writtenText adds what was removed', () => {
     const removed = [{ id: 'a', title: 'A', summary: '' }];
-    expect(writtenText({ applied: 4, summary: SUMMARY({ newItems: ['n'], removed }), tidied: [{ id: 'c' }] })).toBe('Written: 4 operations (1 new item, removed 1 old note and 1 empty category).');
-    expect(writtenText({ applied: 2, summary: SUMMARY({ removed }) })).toBe('Written: 2 operations (removed 1 old note).');
-    expect(writtenText({ applied: 3, summary: SUMMARY({ removed: [...removed, ...removed] }), tidied: [{ id: 'c' }, { id: 'd' }] })).toBe('Written: 3 operations (removed 2 old notes and 2 empty categories).');
+    expect(writtenText({ applied: 4, summary: SUMMARY({ newItems: ['n'], removed }), tidied: [{ id: 'c' }] })).toBe('Written: 4 operations (1 new item, kept 1 old note as an earlier version, removed 1 empty category).');
+    expect(writtenText({ applied: 2, summary: SUMMARY({ removed }) })).toBe('Written: 2 operations (kept 1 old note as an earlier version).');
+    expect(writtenText({ applied: 3, summary: SUMMARY({ removed: [...removed, ...removed] }), tidied: [{ id: 'c' }, { id: 'd' }] })).toBe('Written: 3 operations (kept 2 old notes as earlier versions, removed 2 empty categories).');
     expect(writtenText({ applied: 1, summary: SUMMARY(), tidied: [{ id: 'c' }] })).toBe('Written: 1 operation (removed 1 empty category).');
     expect(writtenText({ applied: 1, summary: SUMMARY() })).toBe('Written: 1 operation.');
   });

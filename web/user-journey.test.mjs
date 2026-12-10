@@ -282,7 +282,7 @@ describe('the everyday app, through the pages, against the real service', () => 
 
     // the fact it replaced can still be traced, and says it was replaced
     const ledger = createLedgerClient({ fetchFn: eve.fetchFn });
-    const removed = (await ledger.list({ kind: 'circle', circleId: club })).value.items.find((e) => e.action === 'removed' && e.kind === 'item');
+    const removed = (await ledger.list({ kind: 'circle', circleId: club })).value.items.find((e) => e.action === 'superseded' && e.kind === 'item');
     const old = (await ledger.source({ kind: 'circle', circleId: club }, removed.subject)).value;
     expect(old).toMatchObject({ current: false, replacedLater: true, recorded: true, words: 'Mum: tablets are Tablet A, 2 x daily.' });
     expect(old.enteredBy.username).toBe('fay');

@@ -3,7 +3,7 @@
 
 import { formatTime } from './capture-view.js';
 
-export const LEDGER_NOTICE = 'This is a review log of recent changes to the notes: what was added, updated or removed, when, and by whom. It is not a full record of every version of your notes. It is kept for a limited time (90 days unless the operator chose otherwise), and older entries are forgotten. The words typed for each update are kept with the change, for as long as the change log is kept, and everyone who can read this log can read them.';
+export const LEDGER_NOTICE = 'This is a review log of recent changes to the notes: what was added, updated, superseded (replaced by a newer note and kept as an earlier version) or removed, when, and by whom. It is not a full record of every change. It is kept for a limited time (90 days unless the operator chose otherwise), and older entries are forgotten. The words typed for each update are kept with the change, for as long as the change log is kept, and everyone who can read this log can read them.';
 export const LEDGER_EMPTY = 'Nothing has changed here yet, or the older changes have been forgotten.';
 export const LEDGER_LOADING = 'Loading…';
 export const NO_ONE = 'someone who has since left';

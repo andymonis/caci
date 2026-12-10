@@ -272,7 +272,20 @@ describe('summarise: notes that a new note replaces (R-014)', () => {
     expect(s.removed).toEqual([{ id: 'old-1', title: 'Mum: 2 x Tablet A', summary: 'a day' }, { id: 'old-2', title: 'Bread', summary: '' }]);
     expect(s.problems).toEqual([]);
     const text = describeSummary(s);
-    expect(text).toContain('This note replaces, and these will be removed when you approve:\n  - Mum: 2 x Tablet A: a day\n  - Bread');
+    expect(text).toContain('This note replaces these; they will be kept as earlier versions when you approve:\n  - Mum: 2 x Tablet A: a day\n  - Bread');
+  });
+  it('a mark that keeps an offered fact as an earlier version (R-027 D9) is listed like a replacement, not as an updated item', () => {
+    const mark = (id: string, partition: 'item' | 'category' = 'item'): Op => ({ op: 'upsertNode', partition, id, mode: 'merge', data: { state: 'superseded', supersededBy: 'n1', supersededAt: 1 } });
+    const s = withOffered(mutation(upsertItem('n1'), link('n1', 'health'), mark('old-1'), mark('old-1')));
+    expect(s.removed).toEqual([{ id: 'old-1', title: 'Mum: 2 x Tablet A', summary: 'a day' }]);
+    expect(s.updatedItems).toEqual([]);
+    expect(s.problems).toEqual([]);
+    const bad = withOffered(mutation(upsertItem('n1'), link('n1', 'health'), mark('other'), mark('health', 'category')));
+    expect(bad.removed).toEqual([]);
+    expect(bad.problems).toEqual([
+      'ops[2]: marking other as an earlier version is not allowed because it is not one of the notes offered for replacement',
+      'ops[3]: marking health as an earlier version is not allowed because it is not one of the notes offered for replacement',
+    ]);
   });
   it('a summary with no removals says nothing about them', () => {
     expect(describeSummary(withOffered(mutation(upsertItem('n1'), link('n1', 'health'))))).not.toContain('replaces');
