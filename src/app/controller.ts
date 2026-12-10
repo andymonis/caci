@@ -186,12 +186,17 @@ export function createController(init: ControllerInit): Controller {
 
       const note = await normaliseInput(input, init.normalisers);
       if (!note.ok) return app(note.error);
+      // R-027 D6, D7: a note whose first character is `!` asserts its facts. The model gets the note without it; the facts are
+      // marked confirmed and no conflict is raised. The note itself (kept for the change log) keeps the `!`.
+      const asserted = /^\s*!/u.test(note.value);
+      const forModel = asserted ? note.value.replace(/^\s*!\s*/u, '') : note.value;
+      if (forModel.trim() === '') return app(appError('INVALID_INPUT', 'the note is empty'));
 
       // The notes this one might replace: found here, by the controller, from this graph only (R-014).
       let candidates: Candidate[] = [];
       let history: EarlierFact[] = [];
       if (candidateOptions !== undefined) {
-        const found = await readCandidatesAndHistory(adapter, graphId, note.value, candidateOptions, graphOptions);
+        const found = await readCandidatesAndHistory(adapter, graphId, forModel, candidateOptions, graphOptions);
         if (!found.ok) return graph(found.error);
         candidates = found.value.candidates;
         history = found.value.history;
@@ -200,13 +205,14 @@ export function createController(init: ControllerInit): Controller {
       const id = proposalIds();
       const itemId = itemIds();
       const proposed = await llm.categorise(
-        { text: note.value, graphId, itemId, requestId: id, categories: read.value.categories, existing: candidates.map((c) => ({ title: c.title, summary: c.summary, ...(c.key === undefined ? {} : { key: c.key }) })) },
+        { text: forModel, graphId, itemId, requestId: id, categories: read.value.categories, existing: candidates.map((c) => ({ title: c.title, summary: c.summary, ...(c.key === undefined ? {} : { key: c.key }) })) },
         options?.categorise,
       );
       if (!proposed.ok) return err({ source: 'llm', error: proposed.error });
 
       const { rationale, usage, model, attempts } = proposed.value;
       let mutation = options?.stamp === undefined ? proposed.value.mutation : stamped(proposed.value.mutation, options.stamp.contributedBy, now());
+      if (asserted) mutation = { ...mutation, ops: mutation.ops.map((op) => (op.op === 'upsertNode' && op.partition === 'item' ? { ...op, data: { ...((op.data ?? {}) as Record<string, JsonValue>), confirmed: true } } : op)) } as Mutation;
       // The model named numbers; the ids come from what the controller found, and the changes to them are built here, never by
       // the model (the guard has already checked that each number is one of those shown, and that none is repeated). Since R-027
       // (D9) a replaced fact is kept, marked superseded, in the same atomic write: by the new fact with its key, else the first.
@@ -233,7 +239,7 @@ export function createController(init: ControllerInit): Controller {
 
       // R-027 D5, D14, D15: a note that would overwrite a confirmed fact or bring back a superseded value is held two ways; the
       // default keeps the current fact, and the person may choose the new one when approving
-      const conflicts = findConflicts({ facts: proposedFacts(mutation), replaced, candidates, history });
+      const conflicts = findConflicts({ facts: proposedFacts(mutation), replaced, candidates, history, asserted });
       let chosen = { mutation, summary: summary.value };
       if (conflicts.length > 0) {
         const kept = keepCurrent(mutation, conflicts);
@@ -250,7 +256,7 @@ export function createController(init: ControllerInit): Controller {
         mutation: chosen.mutation,
         ...(rationale === undefined ? {} : { rationale }),
         summary: chosen.summary,
-        text: describeSummary(chosen.summary) + (conflicts.length === 0 ? '' : `\n${describeConflicts(conflicts)}`),
+        text: describeSummary(chosen.summary) + (asserted ? '\nMarked as confirmed (!): its facts replace what they replace without asking.' : '') + (conflicts.length === 0 ? '' : `\n${describeConflicts(conflicts)}`),
         ...(conflicts.length === 0 ? {} : { conflicts: Object.freeze(conflicts), withNew: Object.freeze({ mutation, summary: summary.value }) }),
         usage,
         model,

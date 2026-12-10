@@ -107,3 +107,38 @@ describe('in the capture controller', () => {
     expect(r.ok && r.value.withNew).toBeUndefined();
   });
 });
+
+describe('a note that starts with ! (R-027 D6, D7, RB-10)', () => {
+  const DATE_EXISTING: Op[] = [
+    { op: 'upsertNode', partition: 'category', id: 'hydra-ride', mode: 'merge', data: { name: 'Hydra Ride' } },
+    { op: 'upsertNode', partition: 'item', id: 'date-6', mode: 'merge', data: { title: 'Hydra Ride: date', summary: 'The Hydra Ride is on Sunday 6 June 2027.', key: 'hydra ride / date', confirmed: true } },
+    { op: 'link', item: 'date-6', category: 'hydra-ride', ensureNodes: false },
+  ];
+  const moved = reply({ ops: [{ op: 'upsertNode', partition: 'item', id: 'note-1', data: { title: 'Hydra Ride: date', summary: 'The Hydra Ride is on Sunday 13 June 2027.', key: 'hydra ride / date' } }, { op: 'link', item: 'note-1', category: 'hydra-ride' }], replaces: [1] });
+
+  it('without !, replacing the confirmed date is a conflict, and the default keeps 6 June', async () => {
+    const s = await setup({ existing: DATE_EXISTING, script: [moved] });
+    const r = await s.controller.propose('notes', { kind: 'text', text: 'The council has moved the Hydra Ride to Sunday 13 June 2027.' });
+    expect(r.ok && r.value.conflicts?.map((c) => c.kind)).toEqual(['confirmed']);
+  });
+
+  it('with !, the model gets the note without it, there is no conflict, the new fact is confirmed, and the note keeps its !', async () => {
+    const s = await setup({ existing: DATE_EXISTING, script: [moved] });
+    const r = await s.controller.propose('notes', { kind: 'text', text: '  !The council has moved the Hydra Ride to Sunday 13 June 2027.' });
+    if (!r.ok) throw new Error(JSON.stringify(r.error));
+    const sent = s.client.requests[0]?.messages[0]?.content ?? '';
+    expect(sent).toContain('The council has moved');
+    expect(sent).not.toContain('!The council');
+    expect(r.value.conflicts).toBeUndefined();
+    expect(r.value.note.trimStart().startsWith('!')).toBe(true);
+    expect(r.value.mutation.ops[0]).toMatchObject({ id: 'note-1', data: { confirmed: true } });
+    expect(r.value.mutation.ops.at(-1)).toMatchObject({ id: 'date-6', data: { state: 'superseded', supersededBy: 'note-1' } });
+    expect(r.value.text).toContain('Marked as confirmed (!)');
+  });
+
+  it('a ! alone is an empty note, refused before the model is asked', async () => {
+    const s = await setup({ existing: DATE_EXISTING, script: [moved] });
+    expect(await s.controller.propose('notes', { kind: 'text', text: ' ! ' })).toMatchObject({ ok: false, error: { source: 'app', error: { code: 'INVALID_INPUT', message: 'the note is empty' } } });
+    expect(s.client.callCount).toBe(0);
+  });
+});

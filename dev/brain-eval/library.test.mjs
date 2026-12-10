@@ -166,8 +166,7 @@ describe('replacing (R-014): the library separates a brain that replaces well fr
     const answers = (await runAll((c) => c)).filter((a) => !NEW.includes(a.scenario));
     const failed = answers.filter((a) => !a.pass);
     expect(failed.length).toBeGreaterThanOrEqual(1);
-    // until T-385 teaches the controller what a leading ! means, the ! note's new date is held back as a conflict (lost at filing)
-    for (const a of failed.filter((x) => x.question !== 'date-moved-bang')) expect(a.diagnostic?.lostAt, `${a.scenario}/${a.question}`).toBe('replace');
+    for (const a of failed) expect(a.diagnostic?.lostAt, `${a.scenario}/${a.question}`).toBe('replace');
     const noReplace = [];
     for (const scenario of scenarios.filter((x) => !NEW.includes(x.id))) {
       const r = await runBrainArm({ lib, controls, scenario, fileWith: FAST, answerWith: [FAST], makeClient: filedWith((c) => c), replace: false });
