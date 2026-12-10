@@ -11,3 +11,7 @@ npm run bench:sqlite -- --size smoke --samples 5 --no-save
 Measured (p50, p95, max in milliseconds): the items of one category (a page of 50), the categories of one item, `describeGraph`, the first page and page 100 of the 5,000-item category (the cost of reaching a cursor), one single-operation write and one 1,000-operation write. NFR-05's target is a single-category lookup under 20 ms at p95 ("OVER TARGET" is printed if not). The three-clause set query is measured after M4b. Results are saved as JSON in `bench-results/` (git-ignored).
 
 Numbers depend on the machine; compare runs on the same one. Anything over target belongs in the PLAN Backlog with its number.
+
+## Retrieval through the graph (R-027 RB-14)
+
+`node dev/bench/retrieval.mjs [--facts 10000] [--samples 30]` (after `npm run build`) builds a brain of the Hydra Ride scenario's notes as facts plus seeded facts (`dev/brain-eval/seed-facts.mjs`, 10,000 by default) on a real SQLite file in a temporary folder (deleted afterwards), then times the answer context for typed questions, which finds its facts through the categories. Target: under 200 ms at p95. Measured on 2026-12-10 on this laptop: 10,026 facts, p50 32.5 ms, p95 41.9 ms.

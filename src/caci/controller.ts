@@ -749,7 +749,8 @@ export function createCaciController(init: CaciControllerInit): CaciController {
         const all = only === undefined ? await readableScopes(token) : ok([only] as readonly ResolvedScope[]);
         if (!all.ok) return all;
         const lookup: ResolvedLookup | undefined = init.resolutions === undefined ? undefined : async (r, ids) => new Set((await (init.resolutions as ResolutionStore).listFor(userId, r.scope.kind === 'personal' ? { kind: 'personal' } : { kind: 'circle', circleId: r.scope.circleId }, ids)).map((x) => x.factId));
-        const context = await statusContext.read(all.value, clock(), lookup);
+        // a request in the person's own words is answered from the facts found for it (R-027 D18); a check keeps the newest (D20)
+        const context = await statusContext.read(all.value, clock(), lookup, check === undefined && pulse !== true ? text : undefined);
         if (!context.ok) return context;
         reportResolutions(context.value.resolutionsUnavailable);
         statusHourly.record(userId, clock()); // the model is about to be asked

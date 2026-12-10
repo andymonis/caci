@@ -1,6 +1,6 @@
 import type { JsonObject, StorageAdapter } from '../graph_store/index.js';
 import { err, ok, query, type Result } from '../graph_store/index.js';
-import { isCurrentFact } from '../app/index.js';
+import { isCurrentFact, wordsOf } from '../app/index.js';
 import type { StatusEntry } from '../llm/index.js';
 import type { Provenance, ResolvedScope } from '../scopes/index.js';
 import type { CaciError } from './errors.js';
@@ -26,7 +26,7 @@ export interface StatusContextLimits {
 export const DEFAULT_STATUS_CONTEXT_LIMITS = Object.freeze({ maxTotalChars: 12_000, maxEntryChars: 600, maxPerScope: 200, maxReadPerScope: 2000, maxConcurrentReads: 4 });
 
 export interface StatusContext {
-  /** The numbered entries (position + 1 is the number), newest first. */
+  /** The numbered entries (position + 1 is the number): for a question, the facts found for it first (R-027 D18), then the newest. */
   readonly entries: readonly StatusEntry[];
   /** Where each entry came from, in the same order. */
   readonly provenance: readonly Provenance[];
@@ -49,6 +49,10 @@ export type ResolvedLookup = (scope: ResolvedScope, ids: readonly string[]) => P
 const PAGE = 500;
 const BATCH = 50;
 const RESOLVED_BATCH = 500;
+/** Retrieval (R-027 D18): categories matched, facts read from each, and the most categories listed to match against. */
+const RETRIEVE_CATEGORIES = 8;
+const RETRIEVE_PER_CATEGORY = 200;
+const RETRIEVE_CATEGORY_READ = 5000;
 const NAME_CLIP = 60;
 const EXTRA_KEYS = 5;
 const STAMP_KEYS = ['contributedBy', 'contributedAt', 'title', 'summary'] as const;
@@ -191,6 +195,69 @@ export function createStatusContext(adapter: StorageAdapter, limits: StatusConte
     return ok({ items: newest, read: open.length, resolved, unavailable, earlier });
   }
 
+  /**
+   * Retrieval through the graph for a question (R-027 D18): the question's words are matched to the scope's category names and
+   * ids; the current facts filed under the best categories are read and ranked by words shared with the question, then by how
+   * many of the matched categories they are filed under, then newest. Superseded facts met on the way are kept as earlier
+   * versions. Facts the asker has resolved are left out. Reads only, and never the whole brain: the category list and at most
+   * `RETRIEVE_PER_CATEGORY` facts of each of `RETRIEVE_CATEGORIES` categories.
+   */
+  async function related(r: ResolvedScope, scopeIndex: number, question: string, now: number, earlier: Map<string, Earlier[]>, resolvedLookup?: ResolvedLookup): Promise<Result<Array<Candidate & { readonly score: number; readonly hits: number }>, CaciError>> {
+    const wanted = wordsOf(question);
+    if (wanted.size === 0) return ok([]);
+    const scored: Array<{ id: string; score: number }> = [];
+    let cursor: string | null = null;
+    let seen = 0;
+    do {
+      const listed = await read(r.graphId, { from: { all: true }, filter: { partition: 'category' }, return: { shape: 'nodes', includeData: true }, page: { limit: PAGE, ...(cursor === null ? {} : { cursor }) } });
+      if (!listed.ok) return listed;
+      const out = listed.value as NodesOut;
+      for (const n of out.nodes) {
+        const name = typeof n.data?.['name'] === 'string' ? n.data['name'] : '';
+        const score = [...wordsOf(`${name} ${n.id.replace(/[-_]/g, ' ')}`)].filter((w) => wanted.has(w)).length;
+        if (score > 0) scored.push({ id: n.id, score });
+      }
+      seen += out.nodes.length;
+      cursor = seen >= RETRIEVE_CATEGORY_READ ? null : out.nextCursor;
+    } while (cursor !== null);
+    const best = scored.sort((a, b) => b.score - a.score || byText(a.id, b.id)).slice(0, RETRIEVE_CATEGORIES);
+    const facts = new Map<string, { data: JsonObject | undefined; hits: number }>();
+    for (const c of best) {
+      const listed = await read(r.graphId, { from: { partition: 'category', ids: [c.id] }, traverse: { depth: 1 }, filter: { partition: 'item' }, return: { shape: 'nodes', includeData: true }, page: { limit: RETRIEVE_PER_CATEGORY, order: 'desc' } });
+      if (!listed.ok) return listed;
+      for (const n of (listed.value as NodesOut).nodes) {
+        if (n.partition !== 'item') continue;
+        if (!isCurrentFact(n.data)) {
+          const by = n.data?.['supersededBy'];
+          const at = n.data?.['supersededAt'];
+          const said = typeof n.data?.['summary'] === 'string' ? oneLine(n.data['summary']) : typeof n.data?.['title'] === 'string' ? oneLine(n.data['title']) : '';
+          if (typeof by === 'string' && said !== '' && !(earlier.get(by) ?? []).some((e) => e.id === n.id)) earlier.set(by, [...(earlier.get(by) ?? []), { id: n.id, text: said, until: typeof at === 'number' && Number.isSafeInteger(at) ? at : undefined }]);
+          continue;
+        }
+        const known = facts.get(n.id);
+        facts.set(n.id, { data: n.data, hits: (known?.hits ?? 0) + 1 });
+      }
+    }
+    let ids = [...facts.keys()];
+    if (resolvedLookup !== undefined && ids.length > 0) {
+      try {
+        const done = await resolvedLookup(r, ids.slice(0, RESOLVED_BATCH));
+        ids = ids.filter((id) => !done.has(id));
+      } catch {
+        // as for the newest facts: without the lookup nothing is left out for that reason
+      }
+    }
+    const textWords = (data: JsonObject | undefined): Set<string> => wordsOf(['title', 'summary', 'key'].map((k) => (typeof data?.[k] === 'string' ? data[k] : '')).join(' '));
+    return ok(
+      ids
+        .map((id) => {
+          const f = facts.get(id) as { data: JsonObject | undefined; hits: number };
+          return { scopeIndex, id, when: timeOf(id, f.data, now), data: f.data, score: [...textWords(f.data)].filter((w) => wanted.has(w)).length, hits: f.hits };
+        })
+        .sort((a, b) => b.score - a.score || b.hits - a.hits || (b.when ?? -1) - (a.when ?? -1) || byText(a.id, b.id)),
+    );
+  }
+
   /** Category names (or ids) for the given items, from edges read through named seeds. */
   async function categoriesOf(graphId: string, ids: readonly string[]): Promise<Result<Map<string, string[]>, CaciError>> {
     const found = new Map<string, string[]>();
@@ -212,7 +279,11 @@ export function createStatusContext(adapter: StorageAdapter, limits: StatusConte
 
   return {
     /** Builds the context from the scopes the person may read right now, in the order given (their own brain first). */
-    async read(readable: readonly ResolvedScope[], now: number, resolvedLookup?: ResolvedLookup): Promise<Result<StatusContext, CaciError>> {
+    /**
+     * `question`, for a request in the person's own words (not a check), turns on retrieval through the graph (R-027 D18): the
+     * facts found for it come first, and the newest facts fill what budget is left.
+     */
+    async read(readable: readonly ResolvedScope[], now: number, resolvedLookup?: ResolvedLookup, question?: string): Promise<Result<StatusContext, CaciError>> {
       const perScope: Array<{ items: Candidate[]; read: number; resolved: number; unavailable: boolean; earlier: Map<string, Earlier[]> } | undefined> = [];
       for (let at = 0; at < readable.length; at += settings.maxConcurrentReads) {
         const chunk = readable.slice(at, at + settings.maxConcurrentReads);
@@ -224,11 +295,25 @@ export function createStatusContext(adapter: StorageAdapter, limits: StatusConte
           else return result;
         }
       }
-      const all = perScope.flatMap((s) => s?.items ?? []);
+      const newest = perScope.flatMap((s) => s?.items ?? []);
       const totalRead = perScope.reduce((n, s) => n + (s?.read ?? 0), 0);
-      all.sort((a, b) => (b.when ?? -1) - (a.when ?? -1) || a.scopeIndex - b.scopeIndex || byText(a.id, b.id));
+      newest.sort((a, b) => (b.when ?? -1) - (a.when ?? -1) || a.scopeIndex - b.scopeIndex || byText(a.id, b.id));
+      let found: Array<Candidate & { readonly score: number; readonly hits: number }> = [];
+      if (question !== undefined) {
+        for (const [index, r] of readable.entries()) {
+          const scope = perScope[index];
+          if (scope === undefined) continue;
+          const got = await related(r, index, question, now, scope.earlier, resolvedLookup);
+          if (!got.ok) return got;
+          found.push(...got.value);
+        }
+        found = found.sort((a, b) => b.score - a.score || b.hits - a.hits || (b.when ?? -1) - (a.when ?? -1) || a.scopeIndex - b.scopeIndex || byText(a.id, b.id));
+      }
+      const first = new Set(found.map((c) => `${c.scopeIndex}:${c.id}`));
+      const all: Candidate[] = [...found, ...newest.filter((c) => !first.has(`${c.scopeIndex}:${c.id}`))];
 
-      // Take newest first until the budget is spent. Category names are read only for the items that were taken.
+      // Take the facts found for the question, then the newest, until the budget is spent. Category names are read only for the
+      // items that were taken.
       const chosen: Candidate[] = [];
       let used = 0;
       for (const c of all) {
@@ -254,7 +339,7 @@ export function createStatusContext(adapter: StorageAdapter, limits: StatusConte
         provenance.push(scope.provenance);
         ids.push(c.id);
       }
-      return ok(Object.freeze({ entries: Object.freeze(entries), provenance: Object.freeze(provenance), ids: Object.freeze(ids), entriesLeftOut: totalRead - chosen.length, entriesResolved: perScope.reduce((n, s) => n + (s?.resolved ?? 0), 0), resolutionsUnavailable: perScope.some((s) => s?.unavailable === true) }));
+      return ok(Object.freeze({ entries: Object.freeze(entries), provenance: Object.freeze(provenance), ids: Object.freeze(ids), entriesLeftOut: Math.max(0, totalRead - chosen.length), entriesResolved: perScope.reduce((n, s) => n + (s?.resolved ?? 0), 0), resolutionsUnavailable: perScope.some((s) => s?.unavailable === true) }));
     },
   };
 }

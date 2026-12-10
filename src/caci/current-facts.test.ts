@@ -99,3 +99,39 @@ describe('earlier versions in the answer context (R-027 D11, RB-06)', () => {
     expect(got.ok && got.value.entries[0]?.text).not.toContain('earlier:');
   });
 });
+
+describe('retrieval through the graph for a question (R-027 D18, RB-11)', () => {
+  async function buried() {
+    const adapter = createMemoryAdapter();
+    const ops: unknown[] = [
+      { op: 'upsertNode', partition: 'category', id: 'hydra-ride', data: { name: 'Hydra Ride' } },
+      { op: 'upsertNode', partition: 'category', id: 'chores', data: { name: 'Chores' } },
+      { op: 'upsertNode', partition: 'item', id: idAt(-1000), data: { title: 'Hydra Ride: date', summary: 'The Hydra Ride is on Sunday 6 June 2027.', key: 'hydra ride / date' } },
+      { op: 'link', item: idAt(-1000), category: 'hydra-ride' },
+    ];
+    // 600 newer facts about something else, so the date is far outside the newest-first budget
+    for (let i = 0; i < 600; i++) ops.push({ op: 'upsertNode', partition: 'item', id: idAt(i), data: { title: `Bins ${i}`, summary: `Put out the bins, week ${i}, and swept the yard.` } }, { op: 'link', item: idAt(i), category: 'chores' });
+    for (let at = 0; at < ops.length; at += 1000) {
+      const r = await write(adapter, { version: 1, kind: 'mutation', graphId: 'g', createIfMissing: true, ops: ops.slice(at, at + 1000) as never });
+      if (!r.ok) throw new Error(r.error.message);
+    }
+    return adapter;
+  }
+
+  it('a question finds an old fact through the category its words name, and it comes first', async () => {
+    const got = await createStatusContext(await buried()).read([scope], BASE + 3_600_000, undefined, 'When is the Hydra Ride?');
+    if (!got.ok) throw new Error(JSON.stringify(got.error));
+    expect(got.value.ids[0]).toBe(idAt(-1000));
+    expect(got.value.entries[0]?.text).toContain('Sunday 6 June 2027');
+  });
+
+  it('a check (no question) keeps the newest facts, so the old date is left out (D20)', async () => {
+    const got = await createStatusContext(await buried()).read([scope], BASE + 3_600_000);
+    expect(got.ok && got.value.ids).not.toContain(idAt(-1000));
+  });
+
+  it('a question whose words name no category falls back to the newest facts', async () => {
+    const got = await createStatusContext(await buried()).read([scope], BASE + 3_600_000, undefined, 'Anything new?');
+    expect(got.ok && got.value.ids[0]).toBe(idAt(599));
+  });
+});
