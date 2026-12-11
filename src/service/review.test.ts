@@ -29,6 +29,7 @@ const SPECS = [
   { name: 'R-023', file: 'specs/R-023-join-links.md', minReferences: 35, minThreats: 11, criteria: 18, prefix: 'JL-AC-', criteriaHeading: '### Where each criterion is checked', minRisks: 9 },
   { name: 'R-025', file: 'specs/R-025-verbs-and-resolution.md', minReferences: 30, minThreats: 8, criteria: 12, prefix: 'VR-AC-', criteriaHeading: '### Where each criterion is checked', minRisks: 9 },
   { name: 'R-024', file: 'specs/R-024-usage-metering.md', minReferences: 30, minThreats: 8, criteria: 12, prefix: 'UM-AC-', criteriaHeading: '### Where each criterion is checked', minRisks: 9 },
+  { name: 'R-028', file: 'specs/R-028-dated-facts.md', minReferences: 25, minThreats: 8, criteria: 8, prefix: 'DF-AC-', criteriaHeading: '### Where each criterion is checked', minRisks: 8 },
   { name: 'R-027', file: 'specs/R-027-reliable-brain.md', minReferences: 25, minThreats: 9, criteria: 8, prefix: 'RB-AC-', criteriaHeading: '### Where each criterion is checked', minRisks: 8 },
   { name: 'R-022', file: 'specs/R-022-agent-access.md', minReferences: 30, minThreats: 10, criteria: 12, prefix: 'AG-AC-', criteriaHeading: '### Where each criterion is checked', minRisks: 11 },
 ] as const;

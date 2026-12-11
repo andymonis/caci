@@ -1,9 +1,9 @@
 # State
 
-**Milestone:** B2 the reliable brain complete (R-027, T-369 to T-390, 2026-12-10; all acceptance criteria met after the scorer fix). E1 (sign-up sheets) is paused. Earlier: R1, X1 and every milestone before them.
-**Current task:** B3 dated facts (R-028, T-391 to T-400), running through to T-400 (owner, 2026-12-11).
+**Milestone:** B3 dated facts complete (R-028, T-391 to T-400, 2026-12-11; every criterion met, $2.45 of $3). Before it B2 the reliable brain (R-027). E1 (sign-up sheets) is paused. Earlier: R1, X1 and every milestone before them.
+**Current task:** none. Next, the owner's choice: the B3 Backlog items (a check's budget at scale; the insurance-quote retrieval miss at 2,000), E1, or the hand checks below.
 **Next (needs the owner):** the owner's Chrome hand check of R1 (below). G1 relevant category context (R-021, T-299 to T-304) waits for the owner to confirm R-021's decisions. H1 Parts B and C (T-282 to T-292) are not being pursued since the 2026-11-06 direction change (CaCi is the brain, not a reminder engine); R-020 is withdrawn; R-019 (a better long-term view for an agent surface) is linked in `spec.md` but not planned.
-**Last updated:** 2026-12-10 (B3 planned)
+**Last updated:** 2026-12-11 (B3 closed)
 
 ## Position
 CaCi (package `bipartite-graph`; TypeScript, Node 22.13+, SQLite via `node:sqlite`) is a bipartite graph store plus the layers above it: LLM capabilities (`categorise`, `status`, controlled by text files in `controls/`), the capture and CaCi controllers, users, circles, scopes, sharing, ledger, usage metering, an agent (MCP, read-only) surface, an HTTP API, the service (wiring, CLI commands) and two plain-JS web apps (`/` everyday app, `/admin` back office). It runs on the owner's Raspberry Pi for the owner and family. `npm run gate` (tsc, eslint, vitest, API Extractor on every entry point) is green: 333 files, about 10,005 tests at R1's close.
@@ -26,7 +26,7 @@ The full history, task by task, is in `.gsd/LOG.md` (not imported automatically)
 - **R1 hand check not done (T-350):** in Chrome on the real service: Pulse then the number and buttons (`pay`, `clear`, `remove` for an owner only), `/pay 2` typed in both boxes, a mistyped verb filing nothing, focus after each step, the console free of policy violations, and an access key made with the resolve box. The journey test covers the same through the page code only.
 - **R1 notes:** `GET /api/facts/verbs` was added to the three routes of the spec so screens can draw buttons from a customised `controls/verbs.json`; schema is now 12 (11 resolutions, 12 the token flag); an agent with the resolve flag and the personal scope can delete facts in the person's own brain (the form says so).
 - **Baseline done (T-373b, 2026-12-10, $1.25 of the $3 B2 ceiling; $1.75 left):** saved in `brain-eval-results/baseline-2026-12-10-71ff6f4/` (git-ignored), including the filed brains for `--from-brain`. Main finding: Haiku's wrong replacements, not the context, cause most misses at size 0 (see LOG).
-- **users.db is schema 13** (T-379a: the ledger action `superseded`); the Pi's next deploy migrates it, with the usual snapshot first.
+- **users.db is schema 13** (T-379a: the ledger action `superseded`); the Pi's next deploy migrates it, with the usual snapshot first. B3 needs no migration: dates are plain fact data and month categories are ordinary categories.
 - **The 2,000-oldest defect is fixed (T-377):** the status context and the filing candidates read newest-first and stop at their caps of 2,000.
 - **Owner-run checks not yet done:** the real-model comparisons (`npm run eval -- --capability status|focus`, `npm run brain-eval` with and without `--no-replace`, and with `maxFacts` 1 against 8); the Tailscale hand run on the Pi (the doctor's JSON field names are from memory); a real agent connecting to `/mcp`; the join-link pages in a browser (G3's hand check was not done); `npm run usage` after real use.
 - `usage-prices.json` prices only `demo` and Haiku 4.5; Sonnet and Opus calls are reported as unpriced until prices are added.

@@ -1,6 +1,6 @@
 # Dated Facts: Checks Over an Unlimited Brain — Specification
 
-**ID:** R-028. **Status: confirmed 2026-12-11; milestone B3 (T-391 to T-400).** D1 to D4 are the owner's (2026-12-10, answering the planning questions); D5 to D16 were proposed and confirmed with the plan (2026-12-11). This is R-027 Part E, and it replaces R-018 Part B (D15 there, and the unbuilt T-282 to T-285).
+**ID:** R-028. **Status: built as B3, 2026-12-11 (T-391 to T-400).** D1 to D4 are the owner's (2026-12-10); D5 to D16 were confirmed with the plan (2026-12-11). Every acceptance criterion is met; model spending $2.45 of $3. Deviations recorded in the LOG: the date functions live in `src/llm/fact-dates.ts`, `until` is at most 365 days after `when`, dates may be from 1900 to 2199.
 
 ## Overview
 
@@ -88,20 +88,39 @@ This specification makes a check read the facts **in its window**, chosen in cod
 2. **Baseline (free):** check recall of today's code on seeded dated facts, before anything changes. Filed facts in the B2 saved brains have no dates, so the baseline of filed facts is the paid run.
 3. **Paid (once, at most $3):** the Hydra and `dates-due-and-events` scenarios filed and answered on Opus, one repeat, seeds 0 and 2,000. Estimate printed and checked before running.
 
-## Threats and controls (draft; completed at T-400)
+## Threats and controls
 
-| Threat | Control |
-|--------|---------|
-| A wrong date hides an urgent fact | Undated and unsure stay undated (D5) and fill from the newest; the preview shows the date before approval (D12); the measurement checks extraction (DF-AC-08). |
-| The model forges the index | Only code makes month links; `when-` ids and links refused (D6). |
-| A crafted note makes a check read the whole brain | Reads bounded by the window's months and the cap (D15). |
-| A check reads a brain the person may not read | The same resolver and scopes as today; reads per readable scope only. |
-| A resolved due keeps nagging | Resolutions leave it out (R-025 D11); the lookback ends it (D8). |
-| Month categories leak into what people see as subjects | Hidden from every reader in D11. |
+| Threat | Covered by |
+|--------|------------|
+| A wrong date hides an urgent fact | No date rather than a guess (D5), the date shown before approval (D12), measured on Opus (15 of 15 right, T-399): `src/app/month-links.test.ts` — "the proposal links the fact to its month, the summary shows the date and never the month category, and approve writes both"; `web/capture-view.test.mjs` — "dateLines gives the date the model read for each dated fact, and nothing when none is dated" |
+| The model forges the index or a date | Only code makes month links; `when-` ids and links and impossible dates are refused by name (D6): `src/llm/capabilities/categorise/guard.test.ts` — "the model may not create a when- category nor link to one: the system files dates"; `src/llm/capabilities/categorise/guard.test.ts` — "an impossible or out-of-order date, a due without a date, or a due that is not true is refused by name" |
+| A client sends a misleading time zone or today | The zone is validated (422 naming it) and today is computed by the server: `src/api/capture-routes.test.ts` — "a real zone is accepted, anything else is a 422 naming timeZone and the model is not asked"; `src/app/today.test.ts` — "a zone that is not one is refused before the model is asked" |
+| A crafted note makes a check read the whole brain | Reads bounded by the window's months, the cap and the newest read (D15): `src/caci/check-window.test.ts` — "Coming up holds the ride filed months ago, and reads only its months and the newest undated facts, not the whole brain" |
+| A check reads a brain the person may not read | The same resolver and scopes as any status, decided before anything is read: `src/caci/controller-check.test.ts` — "a stranger, a made-up circle and a non-text check get the same answers as a status would, nothing asked" |
+| A resolved due keeps nagging, or an old one never ends | Resolutions leave it out; the lookback ends it (D8): `src/caci/check-window.test.ts` — "a due fact the asker has resolved is left out; a shorter lookback ends an overdue one sooner"; `src/caci/check-window.test.ts` — "an unpaid bill is overdue in the Pulse and one past the lookback is not; after /pay it is gone; the answer counts what was outside" |
+| Month categories leak into what people or the model see as subjects | Hidden from every reader in D11: `src/caci/dated-facts.test.ts` — "browse lists and counts no month category, and asking for one is not found"; `src/caci/dated-facts.test.ts` — "the view of one fact shows its date and not its month category"; `src/app/month-links.test.ts` — "the model never sees a month category in its list, and the text describes a dated summary" |
+| A conflict or a delete leaves a stray month link or log entry | The links go with their fact: `src/app/month-links.test.ts` — "when a conflict keeps the current fact, the month link of the dropped fact goes with it; choosing the new one writes it"; `src/caci/dated-facts.test.ts` — "clearing the only fact of a month records no category removal for the month in the change log" |
 
-## Residual risks (draft)
+### Where each criterion is checked
 
-1. **A date the model resolves wrongly** is written once approved; the preview is the only check.
+| ID | Checked by |
+|----|------------|
+| DF-AC-01 | `src/caci/check-window.test.ts` — "Coming up holds the ride filed months ago, and reads only its months and the newest undated facts, not the whole brain"; `src/caci/check-window.test.ts` — "before R-028 the same check never reached the ride (the newest 2,000 facts only)" |
+| DF-AC-02 | Opus dated "June next year" as `2027-06` and Coming up held it (T-399, LOG); the path: `src/app/today.test.ts` — "is the day in the zone of the person, with its weekday, before the categories"; `src/llm/fact-dates.test.ts` — "reads a day and a month as the days they cover" |
+| DF-AC-03 | `src/caci/check-window.test.ts` — "an unpaid bill is overdue in the Pulse and one past the lookback is not; after /pay it is gone; the answer counts what was outside" |
+| DF-AC-04 | `src/caci/check-window.test.ts` — "the week holds overdue dues first, then its dated facts by date, then undated ones; the rest is left out and counted (DF-AC-03, DF-AC-04)"; `src/caci/check-window.test.ts` — "the month and the year take in what falls inside them, and a range by any day it touches" |
+| DF-AC-05 | `src/llm/capabilities/categorise/guard.test.ts` — "the model may not create a when- category nor link to one: the system files dates"; `src/llm/capabilities/categorise/guard.test.ts` — "a category may not carry a date" |
+| DF-AC-06 | `src/caci/dated-facts.test.ts` — "browse lists and counts no month category, and asking for one is not found"; `src/app/month-links.test.ts` — "the model never sees a month category in its list, and the text describes a dated summary" |
+| DF-AC-07 | `src/caci/check-window.test.ts` — "with undated facts only, a check reads exactly what it read before (DF-AC-07)" |
+| DF-AC-08 | T-399 (LOG): 15 of 15 dates right, check recall 8/8 at 0 and 4/4 at 2,000, $2.45; scored by `dev/brain-eval/retrieval.test.mjs` — "asks the real check with no text, and the diagnostic says which facts outside the window reached the context" |
+
+### Residual risks (not covered, with the reason)
+
+1. **A date the model resolves wrongly** is written once approved; the preview is the only check (Opus was 15 of 15 in T-399, on one run).
 2. **Facts filed before B3 have no date** (D4) and still drop out of checks in a very large brain.
 3. **A due with no date** ("pay Gav back") is undated and found only by the newest fill.
 4. **The window is a hard line** (R-018 risk 3).
+5. **A check's budget at scale**: when a window holds more dated facts than fit the context, the latest-dated are cut (T-398 at 10,000 seeded facts; Backlog).
+6. **The demo model dates only explicit days**, so free runs leave vague months undated (T-398's one leak at size 0).
+7. **Hydra was not filed on Opus at 2,000 seeded facts** in B3 (budget); its check recall there is the demo-filed one.
+8. **One run per measurement** (the owner's accepted trade-off for cost).

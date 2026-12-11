@@ -77,7 +77,7 @@ The Hydra Ride (`docs/stories/2026-12-08-hydra-ride.md`) is the test case throug
 - **Part B, bounded reads:** D16, D17. Fixes the 2,000 limit.
 - **Part C, history and conflicts:** D1, D5 to D15.
 - **Part D, retrieval:** D18, D19.
-- **Part E (outline, not planned):** checks over an unlimited brain. Facts gain a date and an open or done state when filed (R-018 Part B), so a check reads the facts in its window through a dated index instead of the newest ones. Planned after Parts A to D are measured.
+- **Part E (built as R-028, B3, 2026-12-11; see `specs/R-028-dated-facts.md`):** checks over an unlimited brain. Facts gain a date and an open or done state when filed (R-018 Part B), so a check reads the facts in its window through a dated index instead of the newest ones. Planned after Parts A to D are measured.
 
 ## Requirements
 
