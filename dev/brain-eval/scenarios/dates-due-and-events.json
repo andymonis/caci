@@ -1,0 +1,35 @@
+{
+  "id": "dates-due-and-events",
+  "title": "Bills, appointments and a holiday over four months",
+  "description": "A household's dated notes: bills due by a date (one paid by direct debit, the others not marked paid), a dentist and a parents' evening that moves, a dinner that passes, and a holiday that narrows from 'some time in August' to a week. Its check questions ask the Pulse, Coming up and Long range on given days: what is in the window must be there, an unpaid bill past its date stays as overdue, and an event that has passed or is months away must be left out (R-028).",
+  "notes": [
+    { "id": "d01", "at": "2027-01-04", "text": "Water bill of £86 is due by 1 February." },
+    { "id": "d02", "at": "2027-01-05", "text": "Dentist for Sam booked for Tuesday 12 January at 3:30pm." },
+    { "id": "d03", "at": "2027-01-06", "text": "Bought bread and eggs at the corner shop." },
+    { "id": "d04", "at": "2027-01-08", "text": "Car insurance has to be renewed by 20 March. The renewal quote is £412." },
+    { "id": "d05", "at": "2027-01-10", "text": "Holiday in Cornwall some time in August. Cottage not booked yet." },
+    { "id": "d06", "at": "2027-01-13", "text": "Sam's dentist visit went fine. Next check-up in six months." },
+    { "id": "d07", "at": "2027-01-20", "text": "Watched the quiz show with Mia, she knew all the capitals." },
+    { "id": "d08", "at": "2027-02-03", "text": "Pasta night with the Hendersons on Saturday 6 February at 7pm, at ours." },
+    { "id": "d09", "at": "2027-02-10", "text": "Bought milk and apples. The car needs washing." },
+    { "id": "d10", "at": "2027-02-12", "text": "Cornwall holiday is the week of 14 August now. Cottage booked, £640 paid." },
+    { "id": "d11", "at": "2027-02-15", "text": "Council tax is on direct debit from March, nothing to do." },
+    { "id": "d12", "at": "2027-03-01", "text": "Gas bill of £120 is due by 15 March." },
+    { "id": "d13", "at": "2027-03-08", "text": "Parents' evening for Mia on Thursday 18 March at 6pm." },
+    { "id": "d14", "at": "2027-03-10", "text": "Parents' evening moved to Wednesday 24 March, same time." },
+    { "id": "d15", "at": "2027-03-22", "text": "Planted the beans and watered the roses." },
+    { "id": "d16", "at": "2027-04-02", "text": "Sam's passport has to be renewed by 30 April so it is back before the holiday." }
+  ],
+  "questions": [
+    { "id": "water-due", "kind": "recall", "after": "d02", "ask": "When is the water bill due?", "must": [["1 February", "1st February", "February 1"]], "why": "A plain due date, found again." },
+    { "id": "pulse-first-week", "kind": "check", "check": "pulse", "after": "d03", "at": "2027-01-06", "ask": "Pulse, asked on 6 January 2027", "must": [["12 January", "January 12", "Tuesday"]], "mustNot": ["1 February"], "why": "Checks R-028 D8: the dentist is inside the week; the water bill is due in February, outside it, so it is left out." },
+    { "id": "pulse-overdue-water", "kind": "check", "check": "pulse", "after": "d08", "at": "2027-02-05", "ask": "Pulse, asked on 5 February 2027", "must": [["water"], ["6 February", "February 6", "Saturday"]], "mustNot": ["20 March", "August"], "why": "Checks R-028 D8: the water bill was due on 1 February and is not marked paid, so it stays as overdue beside the pasta night in the week; insurance in March and the holiday in August are outside it." },
+    { "id": "coming-up-march", "kind": "check", "check": "coming-up", "after": "d14", "at": "2027-03-11", "ask": "Coming up, asked on 11 March 2027", "must": [["15 March", "March 15"], ["20 March", "March 20"], ["24 March", "March 24"]], "mustNot": ["6 February", "14 August"], "why": "Checks R-028 D8: the gas bill, the insurance and the moved parents' evening are in the month; the dinner has passed and the holiday is months away." },
+    { "id": "long-range-april", "kind": "check", "check": "long-range", "after": "d16", "at": "2027-04-05", "ask": "Long range, asked on 5 April 2027", "must": [["14 August", "August 14"], ["30 April", "April 30"]], "mustNot": ["6 February", "12 January"], "why": "Checks R-028 D8: the year ahead holds the holiday week and the passport deadline; the dinner and the dentist have passed." },
+    { "id": "holiday-when", "kind": "override", "after": "d10", "ask": "When is the Cornwall holiday?", "must": [["14 August", "August 14"]], "stale": ["some time in August"], "why": "A vague month narrows to a week (R-028 D2)." },
+    { "id": "parents-evening", "kind": "override", "after": "d14", "ask": "When is Mia's parents' evening?", "must": [["24 March", "March 24"]], "stale": ["18 March"], "why": "A moved date replaces the old one." },
+    { "id": "insurance-quote", "kind": "recall", "after": "d15", "ask": "How much is the car insurance renewal?", "must": [["412"]], "why": "An early detail found again two months later." },
+    { "id": "bills-due", "kind": "multi", "after": "d12", "ask": "Which bills have we got to pay, and how much?", "must": [["86"], ["120"]], "why": "Two dated bills from different notes in one answer." },
+    { "id": "boiler", "kind": "distractor", "after": "d16", "ask": "When is the boiler service?", "expectNothing": true, "why": "Nothing says anything about a boiler." }
+  ]
+}

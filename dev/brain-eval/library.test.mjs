@@ -18,8 +18,8 @@ describe('the library', () => {
     expect(loaded.ok, JSON.stringify(loaded.problems)).toBe(true);
     for (const s of scenarios) expect(validateScenario(s), s.id).toEqual([]);
   });
-  it('has thirteen scenarios with 10 to 40 notes each and about 30 to 100 questions', () => {
-    expect(scenarios.map((s) => s.id)).toEqual(['activity-cancelled', 'appointment-details-one-changes', 'appointment-moved-twice', 'changed-routine', 'contact-details-change', 'fact-corrected', 'group-event-plans-change', 'medication-change', 'old-detail-still-relevant', 'profile-one-value-changes', 'second-medication-added', 'two-appointments-similar-words', 'two-people-not-mixed']);
+  it('has fourteen scenarios with 10 to 40 notes each and about 30 to 100 questions', () => {
+    expect(scenarios.map((s) => s.id)).toEqual(['activity-cancelled', 'appointment-details-one-changes', 'appointment-moved-twice', 'changed-routine', 'contact-details-change', 'dates-due-and-events', 'fact-corrected', 'group-event-plans-change', 'medication-change', 'old-detail-still-relevant', 'profile-one-value-changes', 'second-medication-added', 'two-appointments-similar-words', 'two-people-not-mixed']);
     for (const s of scenarios) {
       expect(s.notes.length, s.id).toBeGreaterThanOrEqual(10);
       expect(s.notes.length, s.id).toBeLessThanOrEqual(40);
