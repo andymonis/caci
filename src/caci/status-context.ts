@@ -12,8 +12,10 @@ import type { CaciError } from './errors.js';
 // Nothing is written and nothing is kept.
 
 export interface StatusContextLimits {
-  /** Characters (entry text plus where it came from) over all entries. Default 12,000. */
+  /** Characters (entry text plus where it came from) over all entries of a question. Default 12,000. */
   readonly maxTotalChars?: number;
+  /** The same for a check, the Pulse included (B4): its window already chooses the facts, so it may send more. Default 12,000. */
+  readonly maxCheckChars?: number;
   /** One entry's text is cut to this many characters. Default 600. */
   readonly maxEntryChars?: number;
   /** The newest this many items of each scope are candidates. Default 200. */
@@ -28,7 +30,7 @@ export interface StatusContextLimits {
   readonly maxPerMonth?: number;
 }
 
-export const DEFAULT_STATUS_CONTEXT_LIMITS = Object.freeze({ maxTotalChars: 12_000, maxEntryChars: 600, maxPerScope: 200, maxReadPerScope: 2000, maxConcurrentReads: 4, dueLookbackDays: 90, maxPerMonth: 500 });
+export const DEFAULT_STATUS_CONTEXT_LIMITS = Object.freeze({ maxTotalChars: 12_000, maxCheckChars: 12_000, maxEntryChars: 600, maxPerScope: 200, maxReadPerScope: 2000, maxConcurrentReads: 4, dueLookbackDays: 90, maxPerMonth: 500 });
 
 export interface StatusContext {
   /** The numbered entries (position + 1 is the number): for a question, the facts found for it first (R-027 D18), then the newest. */
@@ -421,11 +423,12 @@ export function createStatusContext(adapter: StorageAdapter, limits: StatusConte
       // Take the facts found for the question, then the newest, until the budget is spent. Category names are read only for the
       // items that were taken.
       const chosen: Candidate[] = [];
+      const budget = window === undefined ? settings.maxTotalChars : settings.maxCheckChars;
       let used = 0;
       for (const c of all) {
         const where = whereOf((readable[c.scopeIndex] as ResolvedScope).provenance);
         const size = textOf(c.data, [], settings.maxEntryChars, earlierOf(c.id, perScope[c.scopeIndex]?.earlier ?? new Map())).length + where.length + 30; // 30 for the category names that may be added
-        if (used + size > settings.maxTotalChars) break;
+        if (used + size > budget) break;
         used += size;
         chosen.push(c);
       }

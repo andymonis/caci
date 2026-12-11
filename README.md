@@ -1069,9 +1069,9 @@ It also holds `descriptions` with `title`, `summary`, `key` and `name` (one line
 | `maxPointChars` | Longest point | `240` | 1 to 1,000 |
 | `maxRefs` | Most note numbers one point may cite | `5` | 1 to 20 |
 | `maxRequestChars` | Longest request (must not be below the service's own 500) | `500` | 1 to 5,000 |
-| `maxEntries` | Most notes sent as context | `500` | 1 to 2,000 |
+| `maxEntries` | Most notes sent as context | `2000` | 1 to 2,000 |
 | `maxEntryChars` | Longest single note sent | `1500` | 1 to 10,000 |
-| `maxTotalChars` | Most characters of notes sent in all | `30000` | 1 to 200,000 |
+| `maxTotalChars` | Most characters of notes sent in all | `200000` | 1 to 200,000 |
 | `maxOutputChars` | Longest reply accepted before it is read | `8000` | 500 to 100,000 |
 
 It also holds `descriptions` with `headline`, `pointText`, `refs` and `nothing`, and **`horizons`** (R-018): `rules` (the rules every focused check follows, up to 1,000 characters on one line) and, for each of `week`, `month` and `year`, a `maxPoints` (1 to 20, used instead of `maxPoints` for that check) and a `focus` (one line, up to 300 characters). A focused check (the Pulse, *Coming up*, *Long range*) puts its window, which **the code works out** in your time zone, with the focus and the rules into the system prompt through `{{horizonSection}}`; without a horizon that slot is empty and the prompt is unchanged. If you remove the slot from `system.txt`, a focused check is refused rather than sent without its window. Some combinations are refused because the guard could never be satisfied: `maxDataBytes` must hold the longest title, summary, key and category name; `maxOps` must be at least twice `maxFacts` (each fact needs an item and a link); `maxOutputChars` must hold `maxFacts` facts; `maxOutputChars` must hold the longest reply the other limits allow; an entry may not be longer than the total; and `maxRefs` may not exceed `maxEntries`.

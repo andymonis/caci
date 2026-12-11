@@ -332,7 +332,7 @@ describe('it reads and never writes', () => {
 
 describe('settings', () => {
   it('have defaults, and must be positive whole numbers', () => {
-    expect(DEFAULT_STATUS_CONTEXT_LIMITS).toEqual({ maxTotalChars: 12_000, maxEntryChars: 600, maxPerScope: 200, maxReadPerScope: 2000, maxConcurrentReads: 4, dueLookbackDays: 90, maxPerMonth: 500 });
+    expect(DEFAULT_STATUS_CONTEXT_LIMITS).toEqual({ maxTotalChars: 12_000, maxCheckChars: 12_000, maxEntryChars: 600, maxPerScope: 200, maxReadPerScope: 2000, maxConcurrentReads: 4, dueLookbackDays: 90, maxPerMonth: 500 });
     for (const bad of [0, -1, 1.5, Number.NaN]) {
       for (const name of Object.keys(DEFAULT_STATUS_CONTEXT_LIMITS)) expect(() => createStatusContext(createMemoryAdapter(), { [name]: bad })).toThrow(TypeError);
     }

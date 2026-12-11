@@ -40,7 +40,7 @@ export interface StatusPromptOptions {
   readonly maxEntries?: number;
   /** An entry longer than this is refused, not cut: the controller cuts its own text (default 1500). */
   readonly maxEntryChars?: number;
-  /** All entries together may be at most this long (default 30000). */
+  /** All entries together may be at most this long (default 200,000, from controls/status/settings.json). */
   readonly maxTotalChars?: number;
 }
 

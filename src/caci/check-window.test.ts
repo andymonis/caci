@@ -173,3 +173,34 @@ describe('through the CaCi controller (DF-AC-03)', () => {
     expect(entries()).not.toContain('Water bill');
   });
 });
+
+describe('a check has its own budget (B4)', () => {
+  const MANY: Fact[] = Array.from({ length: 60 }, (_, i) => ({ summary: `Event number ${i} with a little text to take some room`, when: `2027-06-${String(1 + (i % 28)).padStart(2, '0')}` }));
+
+  it('a check is cut at maxCheckChars, not maxTotalChars', async () => {
+    const a = await brain(MANY);
+    const small = await read(a, YEAR, undefined, { maxCheckChars: 1000, maxTotalChars: 100_000 });
+    const large = await read(a, YEAR, undefined, { maxCheckChars: 100_000, maxTotalChars: 1000 });
+    expect(small.entries.length).toBeGreaterThan(0);
+    expect(small.entries.length).toBeLessThan(60);
+    expect(large.entries.length).toBe(60);
+  });
+
+  it('a request without a window is cut at maxTotalChars, not maxCheckChars', async () => {
+    const a = await brain(MANY);
+    const small = await read(a, undefined, undefined, { maxTotalChars: 1000, maxCheckChars: 100_000 });
+    const large = await read(a, undefined, undefined, { maxTotalChars: 100_000, maxCheckChars: 1000 });
+    expect(small.entries.length).toBeLessThan(60);
+    expect(large.entries.length).toBe(60);
+  });
+
+  it('the defaults are equal, so a check sends what it sent before', async () => {
+    const a = await brain(MANY);
+    expect(await read(a, YEAR)).toEqual(await read(a, YEAR, undefined, { maxCheckChars: 12_000, maxTotalChars: 12_000 }));
+  });
+
+  it('a budget that is not a positive whole number is refused', () => {
+    expect(() => createStatusContext(createMemoryAdapter(), { maxCheckChars: 0 })).toThrow(/maxCheckChars/);
+    expect(() => createStatusContext(createMemoryAdapter(), { maxCheckChars: 1.5 })).toThrow(/maxCheckChars/);
+  });
+});

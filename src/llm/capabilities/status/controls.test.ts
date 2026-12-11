@@ -78,7 +78,7 @@ describe('wording is part 3, and only part 3', () => {
   });
 
   it('the shipped controls give today\'s limits', () => {
-    expect(SHIPPED_CONTROLS.status.settings).toMatchObject({ maxHeadline: 160, maxPoints: 5, maxPointChars: 240, maxRefs: 5, maxRequestChars: 500, maxEntries: 500, maxEntryChars: 1500, maxTotalChars: 30_000, maxOutputChars: 8000 });
+    expect(SHIPPED_CONTROLS.status.settings).toMatchObject({ maxHeadline: 160, maxPoints: 5, maxPointChars: 240, maxRefs: 5, maxRequestChars: 500, maxEntries: 2000, maxEntryChars: 1500, maxTotalChars: 200_000, maxOutputChars: 8000 });
   });
 });
 

@@ -154,17 +154,17 @@ describe('what is refused, not cut', () => {
     expect(failure(input({ text: '😀'.repeat(501) })).message).toContain('over the limit of 500');
   });
   it('too many entries, an entry that is too long and too much in all', () => {
-    expect(failure(input({ entries: Array.from({ length: 501 }, () => ({ where: 'p', text: 'x' })) })).message).toContain('over the limit of 500');
+    expect(failure(input({ entries: Array.from({ length: 2001 }, () => ({ where: 'p', text: 'x' })) })).message).toContain('over the limit of 2000');
     expect(failure(input({ entries: [{ where: 'p', text: 'x'.repeat(1500) }] })).message).toContain('entries[0]');
     expect(buildStatusPrompt(input({ entries: [{ where: 'p', text: 'x'.repeat(1499) }] })).ok).toBe(true);
-    expect(failure(input({ entries: Array.from({ length: 21 }, () => ({ where: 'p', text: 'x'.repeat(1499) })) })).message).toContain('in all');
+    expect(failure(input({ entries: Array.from({ length: 134 }, () => ({ where: 'p', text: 'x'.repeat(1499) })) })).message).toContain('in all');
   });
   it('limits can be set, and must be positive whole numbers of known names', () => {
     expect(failure(input(), { maxRequestChars: 10 }).message).toContain('over the limit of 10');
     expect(failure(input(), { maxRequestChars: 0 }).message).toContain('maxRequestChars');
     expect(failure(input(), { nope: 1 }).message).toContain('unknown option');
     expect(failure(input(), 'x').message).toContain('options: must be an object');
-    expect(STATUS_LIMITS).toMatchObject({ maxRequestChars: 500, maxEntries: 500, maxEntryChars: 1500, maxTotalChars: 30_000 });
+    expect(STATUS_LIMITS).toMatchObject({ maxRequestChars: 500, maxEntries: 2000, maxEntryChars: 1500, maxTotalChars: 200_000 });
   });
   it('malformed input of every kind is a CONFIG error that says where, never a throw', () => {
     for (const bad of [null, undefined, 7, 'x', [], {}, { text: 'x' }, { ...input(), extra: 1 }, { ...input(), text: 5 }, { ...input(), entries: 'x' }, { ...input(), entries: [null] }, { ...input(), entries: [{ where: '', text: 'x' }] }, { ...input(), entries: [{ where: 'p', text: '' }] }, { ...input(), entries: [{ where: 'p', text: 'x', when: -1 }] }, { ...input(), entries: [{ where: 'p', text: 'x', when: 1.5 }] }, { ...input(), entries: [{ where: 'p', text: 'x', extra: 1 }] }, { ...input(), now: 'now' }, { ...input(), now: -1 }, { ...input(), now: 9e15 }, { ...input(), timeZone: 'Mars/Olympus' }, { ...input(), timeZone: 7 }]) {
