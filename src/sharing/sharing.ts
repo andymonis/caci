@@ -7,6 +7,8 @@ import { isUserId, userGraphId, type Authenticated, type UserController, type Us
  * `src/app/fact-state.ts`; a service test keeps the two the same.
  */
 export const isCurrentFact = (data: JsonObject | undefined): boolean => data?.['state'] !== 'superseded';
+/** A month category of the date index (R-028 D11): never shared, so a grant naming one names nothing. A copy, as above. */
+const isMonthCategoryId = (id: string): boolean => /^when-\d{4}-(0[1-9]|1[0-2])$/.test(id);
 
 // Sharing (R-008): what a person shares of their own brain with another member of a circle. This file is the
 // grant side: setting, listing and withdrawing, for the person the session belongs to. It never writes to a graph
@@ -184,7 +186,7 @@ export function createSharing(init: SharingInit): Sharing {
         if (r.error.code === 'GRAPH_NOT_FOUND') return ok(new Map());
         return err(storageFailure());
       }
-      for (const node of (r.value as NodesOutput).nodes) if (node.partition === 'category') found.set(node.id, nameOf(node.data));
+      for (const node of (r.value as NodesOutput).nodes) if (node.partition === 'category' && !isMonthCategoryId(node.id)) found.set(node.id, nameOf(node.data));
     }
     return ok(found);
   }

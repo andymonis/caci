@@ -2,6 +2,7 @@ import type { JsonObject, StorageAdapter } from '../graph_store/index.js';
 import { err, ok, query, type Result } from '../graph_store/index.js';
 import { isCurrentFact, wordsOf } from '../app/index.js';
 import type { StatusEntry } from '../llm/index.js';
+import { factDateText, isMonthCategoryId } from '../llm/index.js';
 import type { Provenance, ResolvedScope } from '../scopes/index.js';
 import type { CaciError } from './errors.js';
 
@@ -55,7 +56,8 @@ const RETRIEVE_PER_CATEGORY = 200;
 const RETRIEVE_CATEGORY_READ = 5000;
 const NAME_CLIP = 60;
 const EXTRA_KEYS = 5;
-const STAMP_KEYS = ['contributedBy', 'contributedAt', 'title', 'summary'] as const;
+/** Fields shown in their own way, not as `key: value` extras: the stamps, the text, and the date (R-028 D10). */
+const STAMP_KEYS = ['contributedBy', 'contributedAt', 'title', 'summary', 'when', 'until', 'due'] as const;
 
 const clip = (text: string, max: number): string => [...text].slice(0, max).join('');
 const oneLine = (text: string): string => text.replace(/\p{Cc}/gu, ' ').replace(/\s+/g, ' ').trim();
@@ -115,6 +117,9 @@ function textOf(data: JsonObject | undefined, categories: readonly string[], max
   const summary = typeof data?.summary === 'string' ? oneLine(data.summary) : '';
   if (title !== '' && summary !== '') parts.push(`${clip(title, 120)}: ${clip(summary, 300)}`);
   else if (title !== '' || summary !== '') parts.push(clip(title || summary, 300));
+  // R-028 D10: the date in words, from the data, so the model need not read it from the summary
+  const date = factDateText(data);
+  if (date !== undefined) parts.push(`when: ${date}`);
   if (earlier.length > 0) parts.push(earlierText(earlier));
   let extras = 0;
   for (const [key, value] of Object.entries(data ?? {})) {
@@ -213,6 +218,7 @@ export function createStatusContext(adapter: StorageAdapter, limits: StatusConte
       if (!listed.ok) return listed;
       const out = listed.value as NodesOut;
       for (const n of out.nodes) {
+        if (isMonthCategoryId(n.id)) continue; // the system's date index (R-028 D11) is not a subject to match
         const name = typeof n.data?.['name'] === 'string' ? n.data['name'] : '';
         const score = [...wordsOf(`${name} ${n.id.replace(/[-_]/g, ' ')}`)].filter((w) => wanted.has(w)).length;
         if (score > 0) scored.push({ id: n.id, score });
@@ -268,7 +274,7 @@ export function createStatusContext(adapter: StorageAdapter, limits: StatusConte
         if (!r.ok) return r;
         const out = r.value as SubgraphOut;
         const names = new Map(out.nodes.filter((n) => n.partition === 'category').map((n) => [n.id, typeof n.data?.name === 'string' && n.data.name !== '' ? n.data.name : n.id] as const));
-        for (const e of out.edges) found.set(e.item, [...(found.get(e.item) ?? []), names.get(e.category) ?? e.category]);
+        for (const e of out.edges) if (!isMonthCategoryId(e.category)) found.set(e.item, [...(found.get(e.item) ?? []), names.get(e.category) ?? e.category]);
         if (out.nextCursor === null) break;
         cursor = out.nextCursor;
       }

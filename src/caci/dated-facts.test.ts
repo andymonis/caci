@@ -46,3 +46,60 @@ describe('a dated note through the CaCi controller (R-028)', () => {
     expect(made.text).not.toContain('Dates:');
   });
 });
+
+describe('month categories are hidden, dates are shown (R-028 D10, D11)', () => {
+  async function dated() {
+    const w = await world({ people: ['ann'] });
+    for (const text of ['Water bill of £86 is due by 1 February 2027.', 'Dentist for Sam on 12 January 2027 at 3pm.']) {
+      const made = must(await w.caci.propose(w.tokens.ann, { text }));
+      must(await w.caci.approve(w.tokens.ann, made.id));
+    }
+    return w;
+  }
+
+  it('browse lists and counts no month category, and asking for one is not found', async () => {
+    const w = await dated();
+    const g = await graph(w, w.graphIds.ann as string);
+    expect(g.nodes.filter((n) => n.id.startsWith('when-')).map((n) => n.id).sort()).toEqual(['when-2027-01', 'when-2027-02']);
+    const listed = must(await w.caci.categories(w.tokens.ann));
+    expect(listed.items.some((c) => c.id.startsWith('when-'))).toBe(false);
+    expect(listed.items.length).toBeGreaterThan(0);
+    const summary = must(await w.caci.summary(w.tokens.ann));
+    expect(summary.categoryCount).toBe(g.nodes.filter((n) => n.partition === 'category' && !n.id.startsWith('when-')).length);
+    const r = await w.caci.categoryItems(w.tokens.ann, 'when-2027-02');
+    expect(!r.ok && r.error.source === 'caci' && r.error.error.code).toBe('NOT_FOUND');
+  });
+
+  it('a fact\'s own view shows its date and not its month category', async () => {
+    const w = await dated();
+    const bill = (await graph(w, w.graphIds.ann as string)).nodes.find((n) => n.partition === 'item' && n.data?.['due'] === true);
+    const detail = must(await w.caci.item(w.tokens.ann, bill?.id));
+    expect(detail.date).toBe('1 Feb 2027 (due)');
+    expect(detail.categories.some((c) => c.id.startsWith('when-'))).toBe(false);
+    expect(detail.categories.length).toBeGreaterThan(0);
+  });
+
+  it('an answer entry says the date in words and is not "filed under" a month; a question does not match a month category', async () => {
+    const w = await dated();
+    must(await w.caci.status(w.tokens.ann, { text: 'What is happening in February 2027?' }));
+    const sent = w.modelCalls.at(-1)?.messages.map((m) => m.content).join('\n') ?? '';
+    expect(sent).toContain('when: 1 Feb 2027 (due)');
+    expect(sent).toContain('when: 12 Jan 2027');
+    expect(sent).not.toContain('February 2027,');
+    expect(sent).not.toMatch(/filed under[^\n]*(January|February) 2027/);
+    expect(sent).not.toContain('due: true');
+  });
+
+  it('clearing the only fact of a month records no category removal for the month in the change log', async () => {
+    const { createMemoryLedgerStore } = await import('../ledger/index.js');
+    const ledger = createMemoryLedgerStore();
+    const w = await world({ people: ['ann'], ledger });
+    const made = must(await w.caci.propose(w.tokens.ann, { text: 'Water bill of £86 is due by 1 February 2027.' }));
+    must(await w.caci.approve(w.tokens.ann, made.id));
+    const bill = (await graph(w, w.graphIds.ann as string)).nodes.find((n) => n.partition === 'item');
+    must(await w.caci.resolveFact(w.tokens.ann, { id: bill?.id, verb: 'clear' }));
+    const log = must(await w.caci.ledger(w.tokens.ann));
+    expect(log.items.some((e) => e.subject === 'when-2027-02')).toBe(false);
+    expect(log.items.some((e) => e.action === 'removed' && e.kind === 'item')).toBe(true);
+  });
+});

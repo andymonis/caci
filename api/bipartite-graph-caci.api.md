@@ -328,6 +328,7 @@ export interface ItemDetail {
         readonly name?: string;
         readonly weight: number;
     }>;
+    readonly date?: string;
     // (undocumented)
     readonly item: ItemView;
     readonly moreCategories?: true;

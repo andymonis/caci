@@ -14,7 +14,7 @@ import type { UsageRecorder } from './usage-recorder.js';
 import type { UsageScope } from '../usage/index.js';
 import { capText, newLedgerId, SUMMARY_MAX, TITLE_MAX, type LedgerEntry, type LedgerScope, type LedgerStore } from '../ledger/index.js';
 import type { Horizon, Llm } from '../llm/index.js';
-import { isTimeZone } from '../llm/index.js';
+import { isMonthCategoryId, isTimeZone } from '../llm/index.js';
 
 /** The longest note accepted: the categoriser's own limit, so a refusal here is clear and costs no model call. */
 export const MAX_NOTE_CHARS = 8000;
@@ -448,7 +448,7 @@ export function createCaciController(init: CaciControllerInit): CaciController {
       const words = proposal.note;
       const parts: Array<Omit<LedgerEntry, 'id' | 'at' | 'scope' | 'actor' | 'proposalId'>> = [
         ...([...words].length > 8000 ? [] : [{ action: 'added' as const, kind: 'input' as const, subject: proposal.id, text: words }]),
-        ...done.tidied.map((c) => ({ action: 'removed' as const, kind: 'category' as const, subject: c.id, ...(c.name === undefined ? {} : { title: capText(c.name, TITLE_MAX) }) })),
+        ...done.tidied.filter((c) => !isMonthCategoryId(c.id)).map((c) => ({ action: 'removed' as const, kind: 'category' as const, subject: c.id, ...(c.name === undefined ? {} : { title: capText(c.name, TITLE_MAX) }) })),
         ...proposal.summary.removed.map((r) => ({ action: 'superseded' as const, kind: 'item' as const, subject: r.id, title: r.title, summary: r.summary })),
         ...proposal.summary.updatedCategories.map((id) => ({ action: 'updated' as const, kind: 'category' as const, subject: id, ...textOf('category', id) })),
         ...proposal.summary.newCategories.map((id) => ({ action: 'added' as const, kind: 'category' as const, subject: id, ...textOf('category', id) })),
@@ -486,7 +486,7 @@ export function createCaciController(init: CaciControllerInit): CaciController {
         const at = clock();
         const proposalId = `verb-${verb}-${newLedgerId()}`;
         const parts: Array<Omit<LedgerEntry, 'id' | 'at' | 'scope' | 'actor' | 'proposalId'>> = [
-          ...tidied.map((c) => ({ action: 'removed' as const, kind: 'category' as const, subject: c.id, ...(c.name === undefined ? {} : { title: capText(c.name, TITLE_MAX) }) })),
+          ...tidied.filter((c) => !isMonthCategoryId(c.id)).map((c) => ({ action: 'removed' as const, kind: 'category' as const, subject: c.id, ...(c.name === undefined ? {} : { title: capText(c.name, TITLE_MAX) }) })),
           // the fact and its earlier versions (R-027 D12), each recorded with what it said
           ...[item, ...earlier].map((f) => ({ action: 'removed' as const, kind: 'item' as const, subject: f.id, ...(f.title === undefined ? {} : { title: capText(f.title, TITLE_MAX) }), ...(f.summary === undefined ? {} : { summary: capText(f.summary, SUMMARY_MAX) }) })),
         ];

@@ -1,4 +1,5 @@
 import { isCurrentFact } from '../app/index.js';
+import { factDateText, isMonthCategoryId } from '../llm/index.js';
 import { describeGraph, err, ok, query, type GraphError, type JsonObject, type NodesOutput, type Result, type StorageAdapter, type SubgraphOutput } from '../graph_store/index.js';
 import type { Provenance } from '../scopes/index.js';
 import { caciError, type CaciError } from './errors.js';
@@ -63,6 +64,8 @@ export interface ItemDetail {
   readonly categories: ReadonlyArray<{ readonly id: string; readonly name?: string; readonly weight: number }>;
   /** True when the item is filed under more categories than are listed here. */
   readonly moreCategories?: true;
+  /** The fact's date in words (R-028 D11): "6 Jun 2027", "June 2027", "1 Feb 2027 (due)". Absent when it has none. */
+  readonly date?: string;
 }
 
 /** `{ limit, cursor }` as the store wants it, or the error naming the field. */
@@ -143,6 +146,16 @@ export function createBrowser(adapter: StorageAdapter) {
     async summary(graphId: string): Promise<Result<GraphSummary, CaciError>> {
       const r = await describeGraph(adapter, graphId);
       if (!r.ok) return err({ source: 'graph', error: r.error });
+      // the month categories (R-028 D11) are the system's date index, not subjects: they are not counted
+      let months = 0;
+      let after: string | null = null;
+      do {
+        const listed = await read(graphId, { from: { all: true }, filter: { partition: 'category' }, return: { shape: 'ids' }, page: { limit: 1000, cursor: after } });
+        if (!listed.ok) return listed;
+        const out = listed.value as { ids: Array<{ id: string }>; nextCursor: string | null };
+        months += out.ids.filter((x) => isMonthCategoryId(x.id)).length;
+        after = out.nextCursor;
+      } while (after !== null);
       // the item count is of current facts (R-027 D10); superseded facts are kept as history and not counted
       let current = 0;
       let cursor: string | null = null;
@@ -153,7 +166,7 @@ export function createBrowser(adapter: StorageAdapter) {
         current += out.nodes.filter((n) => isCurrentFact(n.data)).length;
         cursor = out.nextCursor;
       } while (cursor !== null);
-      return ok(Object.freeze({ itemCount: current, categoryCount: r.value.categoryCount, edgeCount: r.value.edgeCount }));
+      return ok(Object.freeze({ itemCount: current, categoryCount: r.value.categoryCount - months, edgeCount: r.value.edgeCount }));
     },
 
     async categories(graphId: string, input: PageInput | undefined): Promise<Result<CategoryPage, CaciError>> {
@@ -163,7 +176,8 @@ export function createBrowser(adapter: StorageAdapter) {
       if (!listed.ok) return listed;
       const { nodes, nextCursor } = listed.value as NodesOutput;
       const items: CategoryView[] = [];
-      for (const node of nodes) {
+      // a month category (R-028 D11) is left out, so a page may hold fewer than its limit
+      for (const node of nodes.filter((n) => !isMonthCategoryId(n.id))) {
         const counted = await currentCount(graphId, node.id);
         if (!counted.ok) return counted;
         const { count, truncated } = counted.value;
@@ -179,6 +193,7 @@ export function createBrowser(adapter: StorageAdapter) {
       const page = pageOf(input);
       if (!page.ok) return page;
       if (id.value.length > MAX_ID_CHARS) return err(caciError('NOT_FOUND', 'no such category')); // too long to exist
+      if (isMonthCategoryId(id.value)) return err(caciError('NOT_FOUND', 'no such category')); // the system's date index (R-028 D11)
       const found = await read(graphId, { from: { partition: 'category', ids: [id.value] }, traverse: { depth: 0 }, return: { shape: 'nodes', includeData: true } });
       if (!found.ok) return found;
       const category = (found.value as NodesOutput).nodes.find((n) => n.partition === 'category' && n.id === id.value);
@@ -203,14 +218,15 @@ export function createBrowser(adapter: StorageAdapter) {
       const item = out.nodes.find((n) => n.partition === 'item' && n.id === id.value);
       if (item === undefined) return err(caciError('NOT_FOUND', 'no such item'));
       const names = new Map(out.nodes.filter((n) => n.partition === 'category').map((n) => [n.id, nameOf(n.data)] as const));
-      const mine = out.edges.filter((e) => e.item === id.value);
+      const mine = out.edges.filter((e) => e.item === id.value && !isMonthCategoryId(e.category));
       const categories = mine
         .slice(0, ITEM_CATEGORIES)
         .map((e) => {
           const name = names.get(e.category);
           return Object.freeze({ id: e.category, ...(name === undefined ? {} : { name }), weight: e.weight });
         });
-      return ok(Object.freeze({ item: itemView(item.id, item.data), categories, ...(mine.length > ITEM_CATEGORIES || out.nextCursor !== null || out.truncated ? { moreCategories: true as const } : {}) }));
+      const date = factDateText(item.data);
+      return ok(Object.freeze({ item: itemView(item.id, item.data), categories, ...(mine.length > ITEM_CATEGORIES || out.nextCursor !== null || out.truncated ? { moreCategories: true as const } : {}), ...(date === undefined ? {} : { date }) }));
     },
   };
 }
