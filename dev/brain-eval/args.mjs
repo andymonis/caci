@@ -9,6 +9,9 @@ export const ARMS = Object.freeze(['brain', 'replay']);
 export const DEFAULT_FILE_WITH = 'fast';
 export const DEFAULT_ANSWER_WITH = Object.freeze(['fast']);
 export const DEFAULT_REPEAT = 3;
+/** The range of --context-chars and --check-chars (B4); the top is the status controls' own ceiling. */
+export const MIN_BUDGET = 1000;
+export const MAX_BUDGET = 200_000;
 
 export const USAGE = `Usage: npm run brain-eval -- [options]
 
@@ -31,6 +34,8 @@ request) and replay (every raw note shown to the model in time order). Scores ea
   --from-brain FILE  rebuild the brains from FILE instead of filing: no filing model is called, so only the answers cost
   --order o          replay order: ${ORDERS.join(' or ')}. Default: ${ORDERS[0]}
   --window n         replay: a transcript above about n tokens is not sent. Default: ${DEFAULT_WINDOW_TOKENS}
+  --context-chars n  brain: the most characters of facts sent with a question, ${MIN_BUDGET.toLocaleString('en-US')} to ${MAX_BUDGET.toLocaleString('en-US')}. Default: the product's
+  --check-chars n    brain: the same for a check (the Pulse, Coming up, Long range). Default: the product's
   --controls DIR     try a candidate folder of LLM controls instead of controls/ (it is checked first)
   --no-replace       file every note as an addition, never replacing an older note (the way the brain worked before R-014), to measure what replacing costs or gains
   --demo             use the free demo model: checks the plumbing, says nothing about quality
@@ -43,7 +48,7 @@ request) and replay (every raw note shown to the model in time order). Scores ea
 
 A real run needs ANTHROPIC_API_KEY, costs money, and sends the scenarios' notes to Anthropic. Use invented text only.`;
 
-const FLAGS_WITH_VALUE = ['--scenarios', '--only', '--file-with', '--answer-with', '--arms', '--repeat', '--order', '--pad', '--seed-facts', '--seed', '--save-brain', '--from-brain', '--window', '--controls', '--rescore', '--out'];
+const FLAGS_WITH_VALUE = ['--scenarios', '--only', '--file-with', '--answer-with', '--arms', '--repeat', '--order', '--pad', '--seed-facts', '--seed', '--save-brain', '--from-brain', '--window', '--context-chars', '--check-chars', '--controls', '--rescore', '--out'];
 const FLAGS = ['--demo', '--yes', '--help', '--force', '--no-replace'];
 const list = (text) => text.split(',').map((s) => s.trim()).filter(Boolean);
 
@@ -51,7 +56,7 @@ const list = (text) => text.split(',').map((s) => s.trim()).filter(Boolean);
 export function parseArgs(argv) {
   const value = {
     scenarios: undefined, only: undefined, fileWith: DEFAULT_FILE_WITH, answerWith: [...DEFAULT_ANSWER_WITH], arms: [...ARMS], repeat: DEFAULT_REPEAT,
-    order: ORDERS[0], pad: [0], seedFacts: [0], seed: 1, saveBrain: undefined, fromBrain: undefined, window: DEFAULT_WINDOW_TOKENS, controls: undefined, compare: undefined, rescore: undefined, force: false, demo: false, yes: false, noReplace: false, out: 'brain-eval-results', help: false,
+    order: ORDERS[0], pad: [0], seedFacts: [0], seed: 1, saveBrain: undefined, fromBrain: undefined, window: DEFAULT_WINDOW_TOKENS, contextChars: undefined, checkChars: undefined, controls: undefined, compare: undefined, rescore: undefined, force: false, demo: false, yes: false, noReplace: false, out: 'brain-eval-results', help: false,
   };
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i];
@@ -115,6 +120,10 @@ export function parseArgs(argv) {
       const n = Number(next);
       if (!Number.isInteger(n) || n < 1000) return { ok: false, message: '--window must be a whole number of tokens, at least 1000' };
       value.window = n;
+    } else if (arg === '--context-chars' || arg === '--check-chars') {
+      const n = Number(next);
+      if (!Number.isInteger(n) || n < MIN_BUDGET || n > MAX_BUDGET) return { ok: false, message: `${arg} must be a whole number of characters from ${MIN_BUDGET} to ${MAX_BUDGET}` };
+      value[arg === '--context-chars' ? 'contextChars' : 'checkChars'] = n;
     } else if (arg === '--save-brain') value.saveBrain = next;
     else if (arg === '--from-brain') value.fromBrain = next;
     else if (arg === '--controls') value.controls = next;
@@ -127,6 +136,7 @@ export function parseArgs(argv) {
   if (value.answerWith.includes('none') && value.arms.includes('replay')) return { ok: false, message: '--answer-with none needs --arms brain: replay has no context to score' };
   if (value.saveBrain !== undefined && value.fromBrain !== undefined) return { ok: false, message: '--save-brain and --from-brain together make no sense: a rebuilt brain is already saved' };
   if ((value.saveBrain !== undefined || value.fromBrain !== undefined) && !value.arms.includes('brain')) return { ok: false, message: '--save-brain and --from-brain need the brain arm' };
+  if ((value.contextChars !== undefined || value.checkChars !== undefined) && !value.arms.includes('brain')) return { ok: false, message: '--context-chars and --check-chars need the brain arm' };
   if (value.demo && value.yes) return { ok: false, message: '--demo and --yes together make no sense: --yes is for real calls' };
   return { ok: true, value };
 }

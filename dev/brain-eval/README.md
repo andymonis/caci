@@ -22,6 +22,8 @@ A real run needs `ANTHROPIC_API_KEY` in the environment (`source ./set-key.sh` i
 | `--repeat n` | times each question is asked of each model, 1 to 10 (default 3) |
 | `--order o` | replay order: `oldest-first` (default) or `newest-first` |
 | `--window n` | replay: a transcript above about n tokens is not sent (default 150000) |
+| `--context-chars n` | brain: the most characters of facts sent with a question, 1,000 to 200,000 (default: the product's, 12,000) |
+| `--check-chars n` | brain: the same for a check, the Pulse, Coming up and Long range (default: the product's, 12,000). The report gives the size of the contexts sent, questions and checks apart (B4) |
 | `--pad n,m` | filler notes mixed into each scenario, one number or a list such as `0,100,300` (default 0) |
 | `--seed-facts n,m` | facts written straight into each brain with no model, before and between the scenario's notes, to test a big brain at no cost: one number or a list such as `0,500,2000` (default 0). A third look like the scenarios' facts (other events, people, riders); none holds a question's answer. The brain arm runs once per size, the replay arm at size 0 only. Cannot be a list together with `--pad` |
 | `--seed n` | seed for the filler and the seeded facts, so a run can be repeated (default 1) |

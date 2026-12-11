@@ -109,6 +109,19 @@ function byVolume({ results, filing, meta, field, values, heading, column, effec
   return parts.join('\n\n');
 }
 
+/** The size of the contexts sent (B4): characters of the entries block, and tokens at about 4 characters each, for questions and checks. */
+function contextSizeLines(all, out) {
+  const sized = all.filter((r) => r.arm === 'brain' && typeof r.contextChars === 'number');
+  if (sized.length === 0) return;
+  out.push('', 'Size of the context sent (the facts; about 4 characters a token)');
+  out.push(table([['asked as', 'contexts', 'average chars', 'largest chars', 'about tokens (average)'], ...[['question', (r) => r.kind !== 'check'], ['check', (r) => r.kind === 'check']].flatMap(([label, keep]) => {
+    const mine = sized.filter(keep).map((r) => r.contextChars);
+    if (mine.length === 0) return [];
+    const average = Math.round(mine.reduce((a, b) => a + b, 0) / mine.length);
+    return [[label, mine.length, average, Math.max(...mine), Math.round(average / 4)]];
+  })]));
+}
+
 function section({ results: all, filing, meta }) {
   const out = [];
   const results = answeredOnly(all);
@@ -116,10 +129,12 @@ function section({ results: all, filing, meta }) {
   out.push('Brain against replay');
   out.push(`  mode ${meta.mode} · arms ${s.arms.join(', ')} · filed with ${meta.fileWith ?? 'n/a'} · repeats ${meta.repeat} · controls ${meta.controls}${meta.replace === undefined ? '' : ` · replacing ${meta.replace ? 'on' : 'off'}`}${meta.aborted ? ' · STOPPED EARLY' : ''}`);
   if (meta.pad !== undefined && meta.pad > 0) out.push(`  padded with ${meta.pad} filler notes (seed ${meta.seed ?? 1})`);
+  if (meta.contextChars != null || meta.checkChars != null) out.push(`  context budgets: ${meta.contextChars ?? 'the product\'s'} characters for a question, ${meta.checkChars ?? 'the product\'s'} for a check`);
   if (meta.seedFacts !== undefined && meta.seedFacts > 0) out.push(`  ${meta.seedFacts} seeded facts per brain, written without a model (seed ${meta.seed ?? 1})`);
   const unanswered = all.length - results.length;
   out.push(`  ${results.length} answers over ${unique(all.map((r) => r.scenario)).length} scenarios${unanswered > 0 ? `; ${unanswered} contexts built with no answer model (--answer-with none)` : ''}`);
   retrievalSection(all, out);
+  contextSizeLines(all, out);
   if (results.length === 0) {
     filingLines(filing, results, out);
     return out.join('\n');

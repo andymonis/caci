@@ -74,7 +74,7 @@ export function lostAt(inBrain, inContext, inAnswer, inRemoved = []) {
  * @param {{steps:object[], filing:object[]}} [p.saved] rebuild the brain from a saved entry instead of filing: no filing model is called and `seedFacts` is ignored (the steps hold them)
  * @param {(event:object)=>void} [p.onEvent] a running commentary for the replay view: `start`, then per note a `note` (the filing, the whole graph and where each fact a question needs now stands), an `answer` per answer (with the context sent) and `end`
  */
-export async function runBrainArm({ lib, controls, scenario, fileWith, answerWith, makeClient, repeat = 1, replace = true, seedFacts = [], record = false, saved, signal, onResult, onEvent }) {
+export async function runBrainArm({ lib, controls, scenario, fileWith, answerWith, makeClient, repeat = 1, replace = true, seedFacts = [], record = false, saved, statusLimits = {}, signal, onResult, onEvent }) {
   const filing = [];
   const answers = [];
   const clock = { value: timeOf(scenario.notes[0].at) };
@@ -105,7 +105,7 @@ export async function runBrainArm({ lib, controls, scenario, fileWith, answerWit
   const capture = lib.createController({
     adapter, llm: fileLlm, now, ...(replace && controls.categorise.settings.maxReplaces > 0 ? {} : { candidates: false }), ids: lib.createItemIdGenerator({ now, prefix: 'note' }), proposalIds: lib.createItemIdGenerator({ now, prefix: 'prop' }), maxPending: HUGE,
   });
-  const limits = { maxPendingPerUser: HUGE, proposalsPerHour: HUGE, statusPerHour: HUGE, status: { maxPerScope: HUGE, maxReadPerScope: HUGE } };
+  const limits = { maxPendingPerUser: HUGE, proposalsPerHour: HUGE, statusPerHour: HUGE, status: { maxPerScope: HUGE, maxReadPerScope: HUGE, ...statusLimits } };
   // the check texts (R-018 D10) so check questions (R-028 D14) are asked as the real checks
   const base = { users, capture, graphAdapter: adapter, clock: now, limits, ...(lib.checkTexts === undefined ? {} : { checkTexts: lib.checkTexts }) };
   const filerCaci = lib.createCaciController(base);
@@ -200,7 +200,7 @@ export async function runBrainArm({ lib, controls, scenario, fileWith, answerWit
           arm: 'brain', scenario: scenario.id, question: question.id, kind: question.kind, model: a.model.label, run,
           ...(none ? { noAnswer: true, pass: null, score: null, error: null } : { pass: score.pass, score, error: r.ok ? null : { source: r.error.source, code: r.error.error?.code ?? null, message: r.error.error?.message ?? null } }),
           answer: view === null ? null : { headline: view.headline, points: view.points.map((p) => p.text), nothing: view.nothing },
-          tokens: usage, attempts: requests.length, entriesUsed: view?.entriesUsed ?? null, entriesLeftOut: view?.entriesLeftOut ?? null, diagnostic,
+          tokens: usage, attempts: requests.length, contextChars: requests[0] === undefined ? null : entriesOf(requests[0].content).length, entriesUsed: view?.entriesUsed ?? null, entriesLeftOut: view?.entriesLeftOut ?? null, diagnostic,
         };
         answers.push(record);
         onResult?.(record);

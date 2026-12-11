@@ -19,7 +19,7 @@ export function plannedCalls({ scenarios, arms, answerWith, repeat, pads = [0], 
   return { filing, brain, replay, total: filing + brain + replay };
 }
 
-export async function runEval({ lib, controls, scenarios, arms, fileWith, answerWith, repeat, order, windowTokens, makeClient, signal, onResult, pads = [0], seedSizes = [0], seed = 1, replace = true, record = false, saved }) {
+export async function runEval({ lib, controls, scenarios, arms, fileWith, answerWith, repeat, order, windowTokens, makeClient, signal, onResult, pads = [0], seedSizes = [0], seed = 1, replace = true, record = false, saved, statusLimits }) {
   const results = [];
   const filing = [];
   const brains = [];
@@ -35,7 +35,7 @@ export async function runEval({ lib, controls, scenarios, arms, fileWith, answer
         if (arms.includes('brain')) {
           const entry = saved === undefined ? undefined : savedEntry(saved, original.id, pad, size);
           if (saved !== undefined && entry === undefined) throw new Error(`no saved brain for ${original.id} (filler ${pad}, seeded ${size})`);
-          const r = await runBrainArm({ lib, controls, scenario, fileWith, answerWith, makeClient, repeat, replace, seedFacts: entry === undefined ? seedFacts(scenario, size, seed) : [], record, ...(entry === undefined ? {} : { saved: entry }), signal, onResult: collect });
+          const r = await runBrainArm({ lib, controls, scenario, fileWith, answerWith, makeClient, repeat, replace, seedFacts: entry === undefined ? seedFacts(scenario, size, seed) : [], record, statusLimits, ...(entry === undefined ? {} : { saved: entry }), signal, onResult: collect });
           filing.push(...r.filing.map((f) => ({ scenario: scenario.id, pad, seedFacts: size, ...f })));
           if (record && !r.aborted) brains.push({ scenario: original.id, pad, seedFacts: size, filing: r.filing, steps: r.steps });
         }

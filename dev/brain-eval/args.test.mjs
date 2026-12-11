@@ -16,7 +16,7 @@ describe('defaults', () => {
   it('are the ones the specification names', () => {
     expect(ok([])).toEqual({
       scenarios: undefined, only: undefined, fileWith: 'fast', answerWith: ['fast'], arms: ['brain', 'replay'], repeat: 3,
-      order: 'oldest-first', pad: [0], seedFacts: [0], seed: 1, saveBrain: undefined, fromBrain: undefined, window: 150000, controls: undefined, compare: undefined, rescore: undefined, force: false, noReplace: false, demo: false, yes: false, out: 'brain-eval-results', help: false,
+      order: 'oldest-first', pad: [0], seedFacts: [0], seed: 1, saveBrain: undefined, fromBrain: undefined, window: 150000, contextChars: undefined, checkChars: undefined, controls: undefined, compare: undefined, rescore: undefined, force: false, noReplace: false, demo: false, yes: false, out: 'brain-eval-results', help: false,
     });
     expect(ARMS).toEqual(['brain', 'replay']);
     expect(DEFAULT_ANSWER_WITH).toEqual(['fast']); // the cheapest model only; others by asking for them
@@ -27,7 +27,7 @@ describe('defaults', () => {
     expect(ok(['--demo', '--no-replace']).demo).toBe(true);
   });
   it('every option is in the usage text', () => {
-    for (const flag of ['--scenarios', '--only', '--file-with', '--answer-with', '--arms', '--repeat', '--order', '--pad', '--seed-facts', '--seed', '--save-brain', '--from-brain', '--window', '--controls', '--compare', '--rescore', '--force', '--no-replace', '--demo', '--yes', '--out', '--help']) expect(USAGE).toContain(flag);
+    for (const flag of ['--scenarios', '--only', '--file-with', '--answer-with', '--arms', '--repeat', '--order', '--pad', '--seed-facts', '--seed', '--save-brain', '--from-brain', '--window', '--context-chars', '--check-chars', '--controls', '--compare', '--rescore', '--force', '--no-replace', '--demo', '--yes', '--out', '--help']) expect(USAGE).toContain(flag);
   });
 });
 
@@ -88,6 +88,11 @@ describe('options', () => {
     [['--seed', '-1'], '--seed must be a whole number, 0 or more'],
     [['--seed', '1.5'], '--seed must be a whole number, 0 or more'],
     [['--window', '999'], '--window must be a whole number of tokens, at least 1000'],
+    [['--context-chars', '999'], '--context-chars must be a whole number of characters from 1000 to 200000'],
+    [['--context-chars', '200001'], '--context-chars must be a whole number of characters from 1000 to 200000'],
+    [['--check-chars', '1500.5'], '--check-chars must be a whole number of characters from 1000 to 200000'],
+    [['--check-chars', 'lots'], '--check-chars must be a whole number of characters from 1000 to 200000'],
+    [['--arms', 'replay', '--check-chars', '5000'], '--context-chars and --check-chars need the brain arm'],
     [['--window', 'x'], '--window must be a whole number of tokens, at least 1000'],
     [['--demo', '--yes'], '--demo and --yes together make no sense: --yes is for real calls'],
   ])('refuses %j', (argv, message) => expect(bad(argv)).toContain(message));
@@ -103,5 +108,13 @@ describe('options', () => {
   });
   it('resolves tiers and exact ids', () => {
     expect(resolveModels(['fast', 'claude-x'], { fast: 'a' })).toEqual([{ label: 'fast', choice: { tier: 'fast' } }, { label: 'claude-x', choice: { model: 'claude-x' } }]);
+  });
+});
+
+describe('the context budgets (B4)', () => {
+  it('--context-chars and --check-chars set the two budgets, each on its own', () => {
+    expect(ok(['--context-chars', '60000', '--check-chars', '100000'])).toMatchObject({ contextChars: 60_000, checkChars: 100_000 });
+    expect(ok(['--check-chars', '1000'])).toMatchObject({ contextChars: undefined, checkChars: 1000 });
+    expect(ok(['--context-chars', '200000'])).toMatchObject({ contextChars: 200_000, checkChars: undefined });
   });
 });

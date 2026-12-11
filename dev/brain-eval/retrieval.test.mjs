@@ -3,7 +3,7 @@ import * as anthropic from '../../src/llm/anthropic/index.ts';
 import { DEFAULT_TIERS } from '../../src/llm/index.ts';
 import { parseArgs } from './args.mjs';
 import { NO_ANSWER, runBrainArm } from './brain-arm.mjs';
-import { main } from './cli.mjs';
+import { main, statusLimitsOf } from './cli.mjs';
 import { controls, demoClient, lib } from './lib.test-util.mjs';
 import { formatReport, retrievalCounts, summarise } from './report.mjs';
 import { rescoreRun } from './rescore.mjs';
@@ -43,6 +43,52 @@ describe('check questions in the brain arm (R-028 D14)', () => {
     expect(check.diagnostic.leaked).toEqual(['Dentist']);
     expect(retrievalCounts([check])).toMatchObject({ n: 1, retrieved: 0 });
     expect(formatReport({ results: r.answers, filing: r.filing, meta: { mode: 'demo', repeat: 1 } })).toContain('Checks whose context held a fact outside their window (1)');
+  });
+});
+
+describe('the context budgets in the brain arm (B4)', () => {
+  const dated = {
+    ...scenario,
+    questions: [...scenario.questions, { id: 'c-pulse', kind: 'check', check: 'pulse', after: 'n3', at: '2026-03-02T12:00Z', ask: 'Pulse, 2 March', must: [['Tablet B']] }],
+  };
+  const answers = async (statusLimits) => {
+    const r = await runBrainArm({ lib, controls, scenario: dated, fileWith: FAST, answerWith: [NO_ANSWER], makeClient: () => demoClient(), ...(statusLimits === undefined ? {} : { statusLimits }) });
+    return Object.fromEntries(r.answers.map((a) => [a.question, a]));
+  };
+
+  it('records the size of each context sent, in characters of the entries block', async () => {
+    const a = await answers();
+    for (const id of ['q-now', 'c-pulse']) expect(a[id].contextChars).toBeGreaterThan(50);
+  });
+
+  it('the check budget cuts a check only, the question budget a question only', async () => {
+    const all = await answers();
+    // a budget that holds one fact of the three: a budget that holds none asks no model, so there is no context to measure
+    const one = Math.ceil(all['q-now'].contextChars / 2);
+    const checkCut = await answers({ maxCheckChars: one });
+    expect(checkCut['c-pulse'].contextChars).toBeGreaterThan(0);
+    expect(checkCut['c-pulse'].contextChars).toBeLessThan(all['c-pulse'].contextChars);
+    expect(checkCut['q-now'].contextChars).toBe(all['q-now'].contextChars);
+    const questionCut = await answers({ maxTotalChars: one });
+    expect(questionCut['q-now'].contextChars).toBeGreaterThan(0);
+    expect(questionCut['q-now'].contextChars).toBeLessThan(all['q-now'].contextChars);
+    expect(questionCut['c-pulse'].contextChars).toBe(all['c-pulse'].contextChars);
+  });
+
+  it('the report gives the size of the contexts, questions and checks apart, and names the budgets', async () => {
+    const a = await answers();
+    const text = formatReport({ results: Object.values(a), filing: [], meta: { mode: 'demo', repeat: 1, contextChars: 60_000, checkChars: null } });
+    expect(text).toContain('Size of the context sent');
+    expect(text).toMatch(/question\s+3\s+\d+/);
+    expect(text).toMatch(/check\s+1\s+\d+/);
+    expect(text).toContain("context budgets: 60000 characters for a question, the product's for a check");
+    expect(formatReport({ results: Object.values(a), filing: [], meta: { mode: 'demo', repeat: 1 } })).not.toContain('context budgets');
+  });
+
+  it('the command passes the budgets to the product and records them in the results', async () => {
+    const parsed = parseArgs(['--context-chars', '5000', '--check-chars', '7000']);
+    expect(statusLimitsOf(parsed.value)).toEqual({ maxTotalChars: 5000, maxCheckChars: 7000 });
+    expect(statusLimitsOf(parseArgs([]).value)).toEqual({});
   });
 });
 

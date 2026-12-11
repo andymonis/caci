@@ -11,6 +11,11 @@ import { plannedCalls, runEval } from './runner.mjs';
 import { NO_ANSWER } from './brain-arm.mjs';
 import { checkSaved, SAVED_KIND, SAVED_VERSION } from './saved-brain.mjs';
 
+/** The status context budgets of --context-chars and --check-chars (B4), as product limits; empty for the product's own. */
+export function statusLimitsOf(args) {
+  return { ...(args.contextChars === undefined ? {} : { maxTotalChars: args.contextChars }), ...(args.checkChars === undefined ? {} : { maxCheckChars: args.checkChars }) };
+}
+
 export const hashOf = (scenario) => createHash('sha256').update(JSON.stringify(scenario)).digest('hex').slice(0, 16);
 /** What a saved brain depends on (R-027 D22): the scenario's id and notes, so adding or changing a question keeps its saved brains usable. */
 export const notesHashOf = (scenario) => hashOf({ id: scenario.id, notes: scenario.notes });
@@ -166,6 +171,7 @@ export async function main(io) {
           `Controls: ${controlsLabel}`,
           `Scenarios: ${scenarios.length} (${scenarios.reduce((n, s) => n + s.notes.length, 0)} notes, ${scenarios.reduce((n, s) => n + s.questions.length, 0)} questions)`,
           ...(args.pad.some((n) => n > 0) ? [`Filler: ${args.pad.join(', ')} notes per scenario (seed ${args.seed}); the scenarios run once for each.`] : []),
+          ...(args.contextChars !== undefined || args.checkChars !== undefined ? [`Context budgets: ${args.contextChars ?? 'the product\'s'} characters for a question, ${args.checkChars ?? 'the product\'s'} for a check.`] : []),
           ...(args.seedFacts.some((n) => n > 0) ? [`Seeded facts: ${args.seedFacts.join(', ')} per brain (seed ${args.seed}), written without a model; the brain arm runs once for each size${args.arms.includes('replay') ? ', the replay arm at size 0 only' : ''}.`] : []),
           ...(saved !== undefined ? [`Brains: rebuilt from ${args.fromBrain} (filed ${saved.savedAt ?? 'at an unknown time'} with ${saved.fileWith ?? 'an unknown model'}); nothing is filed.`] : []),
           ...(args.saveBrain !== undefined ? [`The filed brains will be saved to ${args.saveBrain}.`] : []),
@@ -188,17 +194,17 @@ export async function main(io) {
   stderr(`Running about ${plan.total} ${mode} call${plan.total === 1 ? '' : 's'}…\n`);
   const startedAt = now();
   const { results, filing, aborted, brains } = await runEval({
-    lib, controls, scenarios, arms: args.arms, fileWith, answerWith, repeat: args.repeat, order: args.order, windowTokens: args.window, pads: args.pad, seedSizes: args.seedFacts, seed: args.seed, replace: !args.noReplace, makeClient, signal: io.signal,
+    lib, controls, scenarios, arms: args.arms, fileWith, answerWith, repeat: args.repeat, order: args.order, windowTokens: args.window, pads: args.pad, seedSizes: args.seedFacts, seed: args.seed, replace: !args.noReplace, makeClient, signal: io.signal, statusLimits: statusLimitsOf(args),
     record: args.saveBrain !== undefined, ...(saved === undefined ? {} : { saved }),
     onResult: (r, n) => stderr(`[${n}] ${r.arm} ${r.model} · ${r.scenario}/${r.question}${r.run > 1 ? ` #${r.run}` : ''}: ${r.pass ? 'pass' : 'FAIL'}\n`),
   });
 
-  const meta = { mode, repeat: args.repeat, aborted, controls: controlsLabel, fileWith: fileWith.label, seed: args.seed, replace: !args.noReplace };
+  const meta = { mode, repeat: args.repeat, aborted, controls: controlsLabel, fileWith: fileWith.label, seed: args.seed, replace: !args.noReplace, contextChars: args.contextChars ?? null, checkChars: args.checkChars ?? null };
   stdout(`\n${formatReport({ results, filing, meta })}\n`);
 
   const stamp = new Date(startedAt).toISOString().replace(/[:.]/g, '-');
   const json = {
-    kind: 'brain-eval', rulesVersion: RULES_VERSION, startedAt: new Date(startedAt).toISOString(), mode, controls: args.controls ?? null, repeat: args.repeat, arms: args.arms, order: args.order, windowTokens: args.window, pads: args.pad, seedFacts: args.seedFacts, seed: args.seed, replace: !args.noReplace,
+    kind: 'brain-eval', rulesVersion: RULES_VERSION, startedAt: new Date(startedAt).toISOString(), mode, controls: args.controls ?? null, repeat: args.repeat, arms: args.arms, order: args.order, windowTokens: args.window, pads: args.pad, seedFacts: args.seedFacts, seed: args.seed, replace: !args.noReplace, contextChars: args.contextChars ?? null, checkChars: args.checkChars ?? null,
     fileWith: fileWith.label, answerWith: answerWith.map((m) => m.label), models: resolved, aborted,
     scenarios: scenarios.map((s) => ({ id: s.id, hash: hashOf(s), notes: s.notes.length, questions: s.questions.map((q) => ({ id: q.id, kind: q.kind })) })),
     summary: summarise(results), filing, results,
