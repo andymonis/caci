@@ -59,6 +59,15 @@ export function datesIn(text: string, today: string): readonly string[] {
   return [...found].sort();
 }
 
+/**
+ * The first day the text names in an explicit form (`2027-02-01`, `01/02/2027`, `1 Feb 2027`, `1st of February`, `Feb 1`), resolved
+ * against `today`; weekday names, `today` and `tomorrow` are not counted. `undefined` for none. The demo model's `when` (R-028 D13).
+ */
+export function explicitDateIn(text: string, today: string): string | undefined {
+  const plain = text.replace(new RegExp(`\\b(${WEEKDAYS.join('|')}|today|tonight|tomorrow)\\b`, 'gi'), ' ');
+  return datesIn(plain, today)[0];
+}
+
 /** The days of the text that fall inside the window, both ends included. */
 export function datesInWindow(text: string, fromDay: string, toDay: string): readonly string[] {
   return datesIn(text, fromDay).filter((day) => day >= fromDay && day <= toDay);

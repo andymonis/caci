@@ -73,6 +73,12 @@ describe('sending an update', () => {
     expect(s.getState().messages[1].lines).toEqual(['Mum: phone: 0770']);
     expect(s.getState()).toMatchObject({ busy: false, canSend: true, canAsk: true });
   });
+  it('a dated fact says the date the model read, after a middle dot (R-028 D12)', async () => {
+    const summary = SUMMARY({ facts: [{ id: 'a', title: 'Water bill', summary: '£86 by 1 February', date: '1 Feb 2027 (due)' }, { id: 'b', title: 'Bread', summary: 'bought' }] });
+    const { s } = await make({ propose: () => okv({ id: 'p1', summary }) });
+    await s.send('Water bill £86 by 1 February, bought bread');
+    expect(s.getState().messages.at(-1).lines).toEqual(['Water bill: £86 by 1 February · 1 Feb 2027 (due)', 'Bread: bought']);
+  });
   it('lists every fact, and each fact replaced', async () => {
     const summary = SUMMARY({ facts: [{ id: 'a', title: 'Dad: ward', summary: 'ward C' }, { id: 'b', title: '', summary: 'only a summary' }, { id: 'c', title: 'only a title', summary: '' }], removed: [{ id: 'o', title: 'Dad: ward', summary: 'ward B' }, { id: 'p', title: 'old', summary: '' }] });
     const { s } = await make({ propose: () => okv({ id: 'p1', summary }) });

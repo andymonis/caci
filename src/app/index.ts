@@ -16,6 +16,7 @@ export type { Approved, ConflictChoice, Controller, ControllerError, ControllerI
 export type { PendingProposal } from './pending.js';
 export { DEFAULT_CANDIDATE_OPTIONS, madeAt, rankCandidates, readCandidates, readCandidatesAndHistory, wordsOf } from './candidates.js';
 export { isCurrentFact } from './fact-state.js';
+export { isMonthOp, withMonthLinks } from './month-links.js';
 export { describeConflicts, findConflicts, keepCurrent, proposedFacts, sameValue } from './conflicts.js';
 export type { Conflict, ConflictKind, ProposedFact } from './conflicts.js';
 export type { Candidate, CandidateOptions, EarlierFact, ItemRow } from './candidates.js';

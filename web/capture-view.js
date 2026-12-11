@@ -77,6 +77,15 @@ export function factLines(summary) {
   return [`This note adds ${facts.length} facts:`, ...facts.map((f) => `${f.title !== '' ? f.title : f.id}${f.summary === '' ? '' : `: ${f.summary}`}`)];
 }
 
+/**
+ * The date the model read for each fact that has one (R-028 D12), so a person checks it before approving: `Date: Water bill, 1 Feb
+ * 2027 (due)`. Empty when no fact is dated. The month links behind it are never shown.
+ */
+export function dateLines(summary) {
+  const facts = Array.isArray(summary.facts) ? summary.facts : [];
+  return facts.filter((f) => typeof f.date === 'string' && f.date !== '').map((f) => `Date: ${f.title !== '' ? f.title : f.id}, ${f.date}`);
+}
+
 /** The notes a proposal would remove, one line each, in the person's words (R-014). Empty when it replaces nothing. */
 export function replaceLines(summary) {
   const removed = Array.isArray(summary.removed) ? summary.removed : [];

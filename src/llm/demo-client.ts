@@ -3,7 +3,8 @@ import { runWithDeadline } from './deadline.js';
 import { llmError, type LlmError } from './errors.js';
 import type { ModelClient, ModelRequest, ModelResponse } from './model-client.js';
 import { checkRequest } from './request-check.js';
-import { datesInWindow } from './demo-dates.js';
+import { datesInWindow, explicitDateIn } from './demo-dates.js';
+import { parseFactDate } from './fact-dates.js';
 
 // A model that costs nothing and sends nothing anywhere. It reads the real prompt the categoriser builds
 // (the note's id, the note, the existing categories) and answers with a simple, deterministic rule: link
@@ -50,7 +51,7 @@ interface CategoryLine {
 }
 
 /** What the categoriser put in the prompt. */
-function readRequest(request: ModelRequest): { itemId: string | undefined; maxFacts: number; note: string | undefined; categories: CategoryLine[] } {
+function readRequest(request: ModelRequest): { itemId: string | undefined; maxFacts: number; note: string | undefined; categories: CategoryLine[]; today: string | undefined } {
   const itemId = request.meta?.capability === 'categorise' ? request.meta.itemId : undefined;
   const maxFacts = request.meta?.capability === 'categorise' ? (request.meta.maxFacts ?? 1) : 1;
   const content = request.messages[0]?.content ?? '';
@@ -66,7 +67,9 @@ function readRequest(request: ModelRequest): { itemId: string | undefined; maxFa
       // not an entry: a header, or a note about categories left out
     }
   }
-  return { itemId, maxFacts, note: note === undefined ? undefined : unescapeBlock(note), categories };
+  // R-028 D5: today's date, when the categoriser stated it
+  const today = /<today>\n(\d{4}-\d{2}-\d{2}),/.exec(content)?.[1];
+  return { itemId, maxFacts, note: note === undefined ? undefined : unescapeBlock(note), categories, today };
 }
 
 /** The existing notes the categoriser showed, as `[number, text]` (the text is `title: summary`). */
@@ -147,9 +150,17 @@ function demoStatusReply(request: ModelRequest): JsonObject | undefined {
 }
 
 /** The reply the demo model gives for a prompt, as the JSON object the capability expects; `undefined` if the prompt is not one it understands. */
+/** A fact's `when` and `due` for the demo model (R-028 D13): none without today or an explicit date. */
+function dateOf(text: string, today: string | undefined): { when?: string; due?: true } {
+  if (today === undefined) return {};
+  const when = explicitDateIn(text, today);
+  if (when === undefined || parseFactDate(when) === undefined) return {};
+  return { when, ...(/\b(pay|due|renew\w*|deadline)\b/iu.test(text) ? { due: true as const } : {}) };
+}
+
 export function demoReply(request: ModelRequest): JsonObject | undefined {
   if (request.meta?.capability === 'status') return demoStatusReply(request);
-  const { itemId, maxFacts, note, categories } = readRequest(request);
+  const { itemId, maxFacts, note, categories, today } = readRequest(request);
   if (itemId === undefined || note === undefined) return undefined;
   const noteWords = wordsOf(note);
   const scored = categories
@@ -178,6 +189,9 @@ export function demoReply(request: ModelRequest): JsonObject | undefined {
         ...(key === undefined || key === '' ? {} : { key }),
         // R-027 D8: the stand-in marks a fact confirmed when the note says so, as the controls ask the real model to
         ...(/\b(confirmed|final)\b/iu.test(fact.text) ? { confirmed: true } : {}),
+        // R-028 D13: the stand-in dates a fact by the first explicit date it names (only when told today), and marks it due for a
+        // few words, as the controls ask the real model to
+        ...dateOf(fact.text, today),
       },
     };
   });

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { circleNotice, countText, expiresText, formatTime, MODE_LOADING, MODE_UNKNOWN, MODE_WORDS, modeNotice, noteLines, opText, outcomeText, PERSONAL_NOTICE, previewNotice, problemLines, readOnlyLine, REJECTED_WORDS, replaceLines, factLines, scopeLine, scopeNotice, withWait, writtenText } from './capture-view.js';
+import { circleNotice, countText, expiresText, formatTime, MODE_LOADING, MODE_UNKNOWN, MODE_WORDS, modeNotice, noteLines, opText, outcomeText, PERSONAL_NOTICE, previewNotice, problemLines, readOnlyLine, REJECTED_WORDS, replaceLines, factLines, dateLines, scopeLine, scopeNotice, withWait, writtenText } from './capture-view.js';
 
 const SUMMARY = (extra = {}) => ({ newItems: [], updatedItems: [], newCategories: [], updatedCategories: [], reusedCategories: [], newLinks: [], problems: [], notes: [], ...extra });
 
@@ -146,6 +146,15 @@ describe('replacing and removing (R-014)', () => {
     expect(writtenText({ applied: 3, summary: SUMMARY({ removed: [...removed, ...removed] }), tidied: [{ id: 'c' }, { id: 'd' }] })).toBe('Written: 3 operations (kept 2 old notes as earlier versions, removed 2 empty categories).');
     expect(writtenText({ applied: 1, summary: SUMMARY(), tidied: [{ id: 'c' }] })).toBe('Written: 1 operation (removed 1 empty category).');
     expect(writtenText({ applied: 1, summary: SUMMARY() })).toBe('Written: 1 operation.');
+  });
+});
+
+describe('dates (R-028 D12)', () => {
+  it('dateLines gives the date the model read for each dated fact, and nothing when none is dated', () => {
+    expect(dateLines(SUMMARY())).toEqual([]);
+    expect(dateLines(SUMMARY({ facts: [{ id: 'a', title: 'Water bill', summary: 'S', date: '1 Feb 2027 (due)' }, { id: 'b', title: 'Bread', summary: 'S' }, { id: 'c', title: '', summary: '', date: 'June 2027' }] }))).toEqual([
+      'Date: Water bill, 1 Feb 2027 (due)', 'Date: c, June 2027',
+    ]);
   });
 });
 

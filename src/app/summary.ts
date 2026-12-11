@@ -1,4 +1,5 @@
 import { err, ok, type Mutation, type Result } from '../graph_store/index.js';
+import { factDateText, isMonthCategoryId } from '../llm/index.js';
 import { appError, type AppError } from './errors.js';
 
 /** Which of a mutation's nodes are already in the graph. The controller finds out with `query()`. */
@@ -19,6 +20,8 @@ export interface AddedFact {
   readonly id: string;
   readonly title: string;
   readonly summary: string;
+  /** The fact's date in words (R-028 D12), when it has one: "6 Jun 2027", "June 2027", "1 Feb 2027 (due)". */
+  readonly date?: string;
 }
 
 export interface Link {
@@ -99,12 +102,18 @@ export function summarise(mutation: Mutation, existing: ExistingNodes, offered?:
           else if (!removed.some((r) => r.id === match.id)) removed.push({ id: match.id, title: match.title, summary: match.summary });
           continue;
         }
+        // a month category (R-028 D11, D12) is the system's index: it exists for the links below but is not listed
+        if (op.partition === 'category' && isMonthCategoryId(op.id)) {
+          categoriesNow.add(op.id);
+          continue;
+        }
         const [known, now, created, updated] =
           op.partition === 'item' ? [items, itemsNow, newItems, updatedItems] : [categories, categoriesNow, newCategories, updatedCategories];
         add(known.has(op.id) ? updated : created, op.id);
         if (op.partition === 'item' && !known.has(op.id) && !facts.some((f) => f.id === op.id)) {
           const data = isObject(op.data) ? op.data : {};
-          facts.push({ id: op.id, title: typeof data.title === 'string' ? data.title : '', summary: typeof data.summary === 'string' ? data.summary : '' });
+          const date = factDateText(data);
+          facts.push({ id: op.id, title: typeof data.title === 'string' ? data.title : '', summary: typeof data.summary === 'string' ? data.summary : '', ...(date === undefined ? {} : { date }) });
         }
         now.add(op.id);
       } else if (op.op === 'link') {
@@ -116,6 +125,7 @@ export function summarise(mutation: Mutation, existing: ExistingNodes, offered?:
         if (!categoriesNow.has(category)) {
           problems.push(`ops[${index}]: the link to ${quote(category)} would fail because that category does not exist and is not created before this link`);
         }
+        if (isMonthCategoryId(category)) continue; // the system's month index (R-028 D12): checked above, never listed
         if (categories.has(category)) add(reusedCategories, category);
         const key = JSON.stringify([item, category]);
         if (linked.has(key)) {
@@ -157,6 +167,9 @@ export function describeSummary(summary: ProposalSummary): string {
     `Links: ${summary.newLinks.length === 0 ? 'none' : summary.newLinks.map((l) => `${quote(l.item)} → ${quote(l.category)}`).join(', ')}`,
   ];
   if (summary.facts.length > 1) lines.push(`This note adds ${summary.facts.length} facts:`, ...summary.facts.map((f) => `  - ${oneLine(f.title) || quote(f.id)}${f.summary === '' ? '' : `: ${oneLine(f.summary)}`}`));
+  // R-028 D12: the date the model read for each fact, so a person checks it before approving
+  const dated = summary.facts.filter((f) => f.date !== undefined);
+  if (dated.length > 0) lines.push('Dates:', ...dated.map((f) => `  - ${oneLine(f.title) || quote(f.id)}: ${f.date as string}`));
   if (summary.updatedItems.length > 0) lines.push(`Existing items that would change: ${list(summary.updatedItems)}`);
   if (summary.updatedCategories.length > 0) lines.push(`Existing categories that would change: ${list(summary.updatedCategories)}`);
   if (summary.removed.length > 0) {

@@ -151,7 +151,8 @@ export function createChatSession({ notes, ledger, facts, onSignedOut, timeZone 
       say('cacci', 'error', `Not recorded: ${words(done.error)}`);
       return Object.freeze({ ok: false, kind: done.error.kind, message: done.error.message });
     }
-    const facts = proposal.summary.facts.map((f) => (f.summary === '' ? f.title : f.title === '' ? f.summary : `${f.title}: ${f.summary}`));
+    // R-028 D12: a dated fact says the date the model read, after a middle dot
+    const facts = proposal.summary.facts.map((f) => `${f.summary === '' ? f.title : f.title === '' ? f.summary : `${f.title}: ${f.summary}`}${typeof f.date === 'string' && f.date !== '' ? ` · ${f.date}` : ''}`);
     const replaced = proposal.summary.removed.map((r) => `Replaced: ${r.summary === '' ? r.title : r.title === '' ? r.summary : `${r.title}: ${r.summary}`}`);
     // R-027 D15: the chat has no preview, so a conflict keeps the brain's value; the thread says so and how to use the note's
     const said = (f) => (f.summary !== '' ? f.summary : f.title).replace(/[.]+$/u, '');

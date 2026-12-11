@@ -1,4 +1,4 @@
-import { isCurrentFact, type ConflictChoice, type ControllerError, type Controller, type PendingProposal, type ProposalSummary } from '../app/index.js';
+import { isCurrentFact, isMonthOp, type ConflictChoice, type ControllerError, type Controller, type PendingProposal, type ProposalSummary } from '../app/index.js';
 import { err, ok, type JsonValue, type Result, type StorageAdapter } from '../graph_store/index.js';
 import { createRegistrationThrottle as createWindowLimiter, type Authenticated, type UserController } from '../users/index.js';
 import { parseScope, PERSONAL, type Provenance, type ResolvedScope, type ScopeResolver, type ScopesError, type Scope } from '../scopes/index.js';
@@ -333,7 +333,8 @@ export function viewOf(proposal: PendingProposal, mode: 'demo' | 'anthropic', sc
     mode,
     text: proposal.text,
     summary: proposal.summary,
-    operations: proposal.mutation.ops as unknown as readonly JsonValue[],
+    // the month links (R-028 D12) are the system's index: the person sees the date in the summary instead
+    operations: proposal.mutation.ops.filter((op) => !isMonthOp(op)) as unknown as readonly JsonValue[],
     ...(proposal.rationale === undefined ? {} : { rationale: proposal.rationale }),
     ...(scope === undefined || scope.kind === 'personal' ? {} : { scope }),
     ...(proposal.conflicts === undefined || proposal.conflicts.length === 0

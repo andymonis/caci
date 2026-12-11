@@ -130,3 +130,22 @@ describe('the demo model marks confirmed facts (R-027 D8)', () => {
     expect(items.some((i) => i.data.confirmed === undefined)).toBe(true);
   });
 });
+
+describe('the demo model dates facts (R-028 D13)', () => {
+  const dated = async (text: string, today?: string) => {
+    const r = await llm.categorise({ ...base, text, ...(today === undefined ? {} : { today }) });
+    if (!r.ok) throw new Error(`categorise failed: ${JSON.stringify(r.error)}`);
+    return itemsOf(r.value) as Array<{ id: string; when?: string; due?: boolean }>;
+  };
+  it('with today stated, a fact gets the first explicit date it names; a bill, a renewal or a deadline is due', async () => {
+    expect((await dated('Water bill of £86 is due by 1 February.', '2027-01-04'))[0]).toMatchObject({ when: '2027-02-01', due: true });
+    expect((await dated('Dentist for Sam booked for Tuesday 12 January at 3:30pm.', '2027-01-05'))[0]).toMatchObject({ when: '2027-01-12' });
+    expect((await dated('Dentist for Sam booked for Tuesday 12 January at 3:30pm.', '2027-01-05'))[0]?.due).toBeUndefined();
+    expect((await dated('Car insurance has to be renewed by 20 March.', '2027-01-08'))[0]).toMatchObject({ when: '2027-03-20', due: true });
+  });
+  it('weekday names and "tomorrow" alone are not dated, nor is anything without today', async () => {
+    expect((await dated('Bins go out on Thursday.', '2027-01-04'))[0]?.when).toBeUndefined();
+    expect((await dated('Call the plumber tomorrow.', '2027-01-04'))[0]?.when).toBeUndefined();
+    expect((await dated('Water bill of £86 is due by 1 February.'))[0]?.when).toBeUndefined();
+  });
+});

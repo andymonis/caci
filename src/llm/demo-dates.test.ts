@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { addDaysTo, datesIn, datesInWindow } from './demo-dates.js';
+import { addDaysTo, datesIn, datesInWindow, explicitDateIn } from './demo-dates.js';
 
 const TODAY = '2026-10-22'; // a Thursday
 
@@ -68,5 +68,14 @@ describe('the demo model\'s date finder', () => {
     const hostile = '\u0000 ' + '9'.repeat(5000) + ' 99/99/9999 ' + 'jan '.repeat(2000);
     expect(() => datesIn(hostile, TODAY)).not.toThrow();
     expect(datesIn('1 Feb 2027', TODAY)).toEqual(datesIn('1 Feb 2027', TODAY));
+  });
+});
+
+describe('explicitDateIn (R-028 D13)', () => {
+  it('takes the first explicit date and ignores weekday names and relative words', () => {
+    expect(explicitDateIn('Dentist on Tuesday 12 January', '2027-01-05')).toBe('2027-01-12');
+    expect(explicitDateIn('Pay by 2027-02-01 or 3 March', '2027-01-05')).toBe('2027-02-01');
+    expect(explicitDateIn('See you tomorrow, or on Friday', '2027-01-05')).toBeUndefined();
+    expect(explicitDateIn('Nothing dated here', '2027-01-05')).toBeUndefined();
   });
 });

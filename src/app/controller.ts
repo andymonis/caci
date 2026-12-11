@@ -1,5 +1,5 @@
 import { err, ok, parseMutation, query, write, type GraphError, type GraphOptions, type JsonValue, type Mutation, type Result, type StorageAdapter, type WriteOutput } from '../graph_store/index.js';
-import { isDay, isTimeZone, localDay, type CategoriseOptions, type Llm, type LlmError } from '../llm/index.js';
+import { isDay, isMonthCategoryId, isTimeZone, localDay, type CategoriseOptions, type Llm, type LlmError } from '../llm/index.js';
 import { readCandidatesAndHistory, wordsOf, type Candidate, type CandidateOptions, type EarlierFact } from './candidates.js';
 import { describeConflicts, findConflicts, keepCurrent, proposedFacts } from './conflicts.js';
 import { appError, type AppError } from './errors.js';
@@ -8,6 +8,7 @@ import { normaliseInput, type Normalisers } from './normalise.js';
 import { createPendingStore, type PendingProposal } from './pending.js';
 import { readCategories, readExisting } from './read-graph.js';
 import { describeSummary, summarise } from './summary.js';
+import { withMonthLinks } from './month-links.js';
 
 /** Errors keep the type of the component that produced them; `source` says which. */
 export type ControllerError =
@@ -71,10 +72,10 @@ export interface TidiedCategory {
   readonly name?: string;
 }
 
-/** Today in the zone (R-028 D5), only when it is a day the categoriser accepts (a clock far in the past or future sends none). */
+/** Today in the zone (R-028 D5), from the year 2000 on (a test clock in 1970 sends none, so its prompts are as before). */
 function todayOf(ms: number, timeZone = 'UTC'): { today?: string } {
   const day = localDay(ms, timeZone);
-  return isDay(day) ? { today: day } : {};
+  return isDay(day) && day >= '2000-01-01' ? { today: day } : {};
 }
 
 export interface Controller {
@@ -208,7 +209,9 @@ export function createController(init: ControllerInit): Controller {
       // The notes this one might replace: found here, by the controller, from this graph only (R-014).
       // the categories whose names or ids share words with the note, best first (R-027 D19)
       const noteWords = wordsOf(forModel);
-      const matched = read.value.categories
+      // the month categories (R-028 D11) are the system's date index: never offered to the model, never matched
+      const subjects = read.value.categories.filter((c) => !isMonthCategoryId(c.id));
+      const matched = subjects
         .map((entry) => ({ id: entry.id, entry, score: [...wordsOf(`${typeof entry.data?.['name'] === 'string' ? entry.data['name'] : ''} ${entry.id.replace(/[-_]/g, ' ')}`)].filter((w) => noteWords.has(w)).length }))
         .filter((c) => c.score > 0)
         .sort((a, b) => b.score - a.score || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
@@ -229,7 +232,7 @@ export function createController(init: ControllerInit): Controller {
       const matchedIds = new Set(matched.map((c) => c.id));
       const ordered = [
         ...matched.map((c, rank) => ({ ...c.entry, rank, ...(counts.has(c.id) ? { linkCount: counts.get(c.id) as number } : {}) })),
-        ...read.value.categories.filter((c) => !matchedIds.has(c.id)),
+        ...subjects.filter((c) => !matchedIds.has(c.id)),
       ];
       const shownCategories = ordered.slice(0, settings.maxCategories);
       const categoriesCapped = read.value.capped || ordered.length > settings.maxCategories;
@@ -263,6 +266,16 @@ export function createController(init: ControllerInit): Controller {
         const checked = parseMutation({ ...mutation, ops: [...mutation.ops, ...supersede] }, graphOptions);
         if (!checked.ok) return graph(checked.error);
         mutation = checked.value;
+      }
+      // R-028 D7: each dated fact is linked to its months by this code, in the same write; the conflict versions below keep or
+      // drop those links with their fact
+      if (mutation.ops.some((op) => op.op === 'upsertNode' && op.partition === 'item')) {
+        const dated = withMonthLinks(mutation);
+        if (dated !== mutation) {
+          const checked = parseMutation(dated, graphOptions);
+          if (!checked.ok) return graph(checked.error);
+          mutation = checked.value;
+        }
       }
       const existing = await readExisting(adapter, graphId, touched(mutation), graphOptions);
       if (!existing.ok) return graph(existing.error);

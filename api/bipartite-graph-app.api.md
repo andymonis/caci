@@ -6,6 +6,7 @@
 
 // @public
 export interface AddedFact {
+    readonly date?: string;
     // (undocumented)
     readonly id: string;
     // (undocumented)
@@ -215,6 +216,9 @@ export type InputNormaliser<T extends Input> = (input: T) => Promise<Result<stri
 export const isCurrentFact: (data: JsonObject | undefined) => boolean;
 
 // @public
+export function isMonthOp(op: unknown): boolean;
+
+// @public
 export type ItemIdGenerator = () => string;
 
 // @public (undocumented)
@@ -409,6 +413,9 @@ export interface TidiedCategory {
     // (undocumented)
     readonly name?: string;
 }
+
+// @public
+export function withMonthLinks(mutation: Mutation): Mutation;
 
 // @public
 export function wordsOf(text: string): Set<string>;

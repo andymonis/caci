@@ -14,7 +14,7 @@ describe('parseFactDate (R-028 D2)', () => {
     expect(parseFactDate('2027-02-29')).toBeUndefined();
     expect(parseFactDate('2027-04-31')).toBeUndefined();
   });
-  it.each(['2027-13', '2027-00', '2027-06-00', '2027-06-32', '1999-06', '2100-01', '27-06-06', '2027-6-6', '2027/06/06', 'June 2027', '2027-06-06T10:00', '', ' 2027-06'])('refuses %j', (text) => {
+  it.each(['2027-13', '2027-00', '2027-06-00', '2027-06-32', '1899-12', '2200-01', '27-06-06', '2027-6-6', '2027/06/06', 'June 2027', '2027-06-06T10:00', '', ' 2027-06'])('refuses %j', (text) => {
     expect(parseFactDate(text)).toBeUndefined();
   });
   it('refuses what is not text', () => {

@@ -22,19 +22,19 @@ const two = (n: number): string => String(n).padStart(2, '0');
 const daysIn = (year: number, month: number): number => new Date(Date.UTC(year, month, 0)).getUTCDate();
 const dayNumber = (day: string): number => Date.UTC(Number(day.slice(0, 4)), Number(day.slice(5, 7)) - 1, Number(day.slice(8, 10))) / 86_400_000;
 
-/** A day or a month as the range of days it covers, or `undefined` when it is not a real one (years 2000 to 2099 only). */
+/** A day or a month as the range of days it covers, or `undefined` when it is not a real one (years 1900 to 2199 only). */
 export function parseFactDate(text: unknown): DateRange | undefined {
   if (typeof text !== 'string') return undefined;
   const day = DAY.exec(text);
   if (day !== null) {
     const [y, m, d] = [Number(day[1]), Number(day[2]), Number(day[3])];
-    if (y < 2000 || y > 2099 || m < 1 || m > 12 || d < 1 || d > daysIn(y, m)) return undefined;
+    if (y < 1900 || y > 2199 || m < 1 || m > 12 || d < 1 || d > daysIn(y, m)) return undefined;
     return { start: text, end: text };
   }
   const month = MONTH.exec(text);
   if (month !== null) {
     const [y, m] = [Number(month[1]), Number(month[2])];
-    if (y < 2000 || y > 2099 || m < 1 || m > 12) return undefined;
+    if (y < 1900 || y > 2199 || m < 1 || m > 12) return undefined;
     return { start: `${text}-01`, end: `${text}-${two(daysIn(y, m))}` };
   }
   return undefined;
