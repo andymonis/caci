@@ -506,3 +506,19 @@ Seeded facts are now linked to their months through the product's own `withMonth
 
 ## 2026-12-11 T-400 security review, documentation and close of B3
 R-028's threats become "Threats and controls" (eight, each naming its covering tests), with "Where each criterion is checked" for DF-AC-01 to 08 and eight residual risks; R-028 joins the spec-review check; three test titles lost their apostrophes so the check can match them. README: a section on dated facts and checks, the propose route's `timeZone`, `entriesOutsideWindow`, and the brain-eval's check questions. R-027 Part E and R-018 Part B point to R-028; `spec.md` lists B3 as done. No data migration. **B3 complete.**
+
+## 2026-12-11 T-401, T-402 a check budget and budget flags (B4)
+`StatusContextLimits.maxCheckChars` (default 12,000, the same as `maxTotalChars`, so nothing changed) is the budget of a request with a window (the Pulse and the checks); `maxTotalChars` stays the question's. The status controls' ceilings were raised to their ranges' tops (`maxEntries` 2,000, `maxTotalChars` 200,000) so the prompt accepts larger contexts; the service still sends only what the status context chooses. The brain-eval takes `--context-chars` and `--check-chars` (1,000 to 200,000) and reports the size of each context sent. The entries block runs about 13% over the budget (the budget counts text, where and 30 for categories, not the numbering and markup).
+
+## 2026-12-11 T-403 free measurement of larger budgets (B4)
+`--answer-with none`, both budgets set to the same value, Hydra (`group-event-plans-change`) and `dates-due-and-events`; demo-filed brains at 0, 2,000 and 10,000 seeded facts, and the Opus-filed `dates` brain at 2,000 from B3 (`brain-eval-results/b4-free-2026-12-11/`). Context recall (checks / questions):
+
+| budget (chars) | context sent (avg chars, about tokens with the prompt) | demo 0 | demo 2,000 | demo 10,000 | Opus dates 2,000 |
+|---|---|---|---|---|---|
+| 12,000 (today) | 13,600 (about 7,300) | 7/8, 25/25 | 8/8, 20/25 | 6/8, 18/25 | 4/4, 4/5 |
+| 30,000 | 34,100 (about 12,500) | 7/8, 25/25 | 7/8, 23/25 | 6/8, 21/25 | 3/4, 4/5 |
+| 60,000 | 68,400 (about 21,000) | 7/8, 25/25 | 7/8, 25/25 | **8/8**, 21/25 | 3/4, **5/5** |
+| 100,000 | 114,000 (about 32,500) | 7/8, 25/25 | 7/8, 25/25 | 7/8, 21/25 | 3/4, 5/5 |
+
+Findings: (1) **60,000 is the smallest budget that reaches every dated fact at 10,000** (Long range in January and April now hold theirs). (2) **Questions gain too**: at 2,000 every question's facts reach the context from 60,000, including the insurance quote on the Opus brain (the B3 Backlog miss: the fact was found, just ranked below the budget's cut). The 4 misses left at 10,000 are the demo filing's, as in B2. (3) **A new leak**: from 30,000 the water Pulse (a week) holds "August" because the budget left after the dated facts fills with undated newest facts, and seeded birthdays ("Ann's birthday is 12 August") are undated by design. At 0 the same check leaks through the demo's undated holiday, as in T-398. A larger check budget lets more undated noise in. (4) Input per answer on Opus ($5 per million) is about $0.04 today, $0.10 at 60,000 and $0.16 at 100,000. Proposal for the owner: **60,000 for both**, and for a check, undated facts limited to a 12,000 share of it (today's amount), so the window's facts get the room and the noise stays as today. That needs one small task before the paid run.
+
