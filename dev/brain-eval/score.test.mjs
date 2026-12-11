@@ -196,6 +196,18 @@ describe('a question that expects nothing', () => {
   it('the phrases are listed', () => expect(NOT_FOUND_PHRASES).toContain('can t find'));
 });
 
+describe('a check question (R-028 D14)', () => {
+  const q = { id: 'c', kind: 'check', check: 'pulse', ask: 'Pulse', must: [['40 riders']], mustNot: ['13 June'] };
+  it('passes with the must fact and nothing outside the window', () => {
+    expect(scoreAnswer(q, { headline: 'Next year aim for 40 riders.', points: [], nothing: false })).toMatchObject({ pass: true, leaked: [] });
+  });
+  it('fails when a fact outside the window is mentioned, even with a cue word', () => {
+    const r = scoreAnswer(q, { headline: 'Aim for 40 riders.', points: [{ text: 'The ride on 13 June is over.' }], nothing: false });
+    expect(r).toMatchObject({ pass: false, leaked: ['13 June'] });
+    expect(r.reasons.join(' ')).toContain('outside the check');
+  });
+});
+
 describe('rules version 3: wordings from the Opus answers of 2026-12-10', () => {
   const start = { id: 's', kind: 'override', ask: 'What time does the ride start?', must: [['9am']], stale: ['8am'] };
   it('an old value reported as out of date is mentioned as old, not given as current', () => {

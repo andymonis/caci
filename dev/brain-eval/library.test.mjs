@@ -60,7 +60,7 @@ describe('the library', () => {
     for (const s of scenarios) {
       expect(listing).toContain(`## ${s.id}: ${s.title}`);
       for (const n of s.notes) expect(listing).toContain(`- ${n.id} · ${n.at} · ${n.text}`);
-      for (const q of s.questions) expect(listing).toContain(`**${q.id}** (${q.kind}, asked after ${q.after}`);
+      for (const q of s.questions) expect(listing).toContain(`**${q.id}** (${q.kind}${q.check === undefined ? '' : ` ${q.check}`}, asked after ${q.after}`);
     }
     expect(listing).toContain('stale: "2 x Tablet A"');
     expect(listing).toContain('the right answer is that nothing relevant is known');
@@ -83,7 +83,8 @@ async function through(arm, mode) {
 const byQuestion = (answers) => Object.fromEntries(answers.map((a) => [`${a.scenario}/${a.question}`, a]));
 
 describe.each(['brain', 'replay'])('%s arm: scoring tells good from bad', (arm) => {
-  const questions = scenarios.flatMap((s) => s.questions.map((q) => ({ s, q })));
+  // a check question (R-028 D14) tests the brain's dated index; the replay arm does not ask it
+  const questions = scenarios.flatMap((s) => s.questions.filter((q) => arm === 'brain' || q.kind !== 'check').map((q) => ({ s, q })));
   const results = {};
   const get = async (mode) => (results[mode] ??= byQuestion(await through(arm, mode)));
 
@@ -127,7 +128,7 @@ describe.each(['brain', 'replay'])('%s arm: scoring tells good from bad', (arm) 
 
   it('a model that always says nothing passes only the distractors', async () => {
     const r = await get('nothing');
-    for (const { s, q } of questions) expect(r[`${s.id}/${q.id}`].pass, `${s.id}/${q.id}`).toBe(q.kind === 'distractor');
+    for (const { s, q } of questions) expect(r[`${s.id}/${q.id}`].pass, `${s.id}/${q.id}`).toBe(q.kind === 'distractor' || q.expectNothing === true);
     expect(questions.filter(({ q }) => q.kind === 'distractor').length).toBeGreaterThanOrEqual(8);
   }, 120000);
 });

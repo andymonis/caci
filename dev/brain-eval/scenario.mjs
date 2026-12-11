@@ -4,14 +4,16 @@ import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { containsPhrase, tokens } from './text.mjs';
 
-export const KINDS = Object.freeze(['recall', 'override', 'retract', 'multi', 'distractor']);
+export const KINDS = Object.freeze(['recall', 'override', 'retract', 'multi', 'distractor', 'check']);
+/** The checks a `check` question may ask (R-018 D11, R-028 D14): asked as the real check, with no text, at the question's `at`. */
+export const CHECKS = Object.freeze(['pulse', 'coming-up', 'long-range']);
 export const MAX_NOTE_CHARS = 8000;
 export const MAX_ASK_CHARS = 500;
 const ID = /^[a-z0-9][a-z0-9-]{0,63}$/;
 const ISO = /^\d{4}-\d{2}-\d{2}(?:T\d{2}:\d{2}(?::\d{2})?Z?)?$/;
 export const SCENARIO_FIELDS = ['id', 'title', 'description', 'notes', 'questions'];
 export const NOTE_FIELDS = ['id', 'at', 'text'];
-export const QUESTION_FIELDS = ['id', 'kind', 'after', 'ask', 'at', 'must', 'stale', 'expectNothing', 'why'];
+export const QUESTION_FIELDS = ['id', 'kind', 'after', 'ask', 'at', 'must', 'stale', 'expectNothing', 'why', 'check', 'mustNot'];
 
 const isObject = (v) => typeof v === 'object' && v !== null && !Array.isArray(v);
 
@@ -76,12 +78,21 @@ export function validateScenario(s) {
     else if ([...q.ask].length > MAX_ASK_CHARS) p(where, `ask is over ${MAX_ASK_CHARS} characters`);
     if (q.why !== undefined && typeof q.why !== 'string') p(where, 'why must be text');
     if (q.expectNothing !== undefined && typeof q.expectNothing !== 'boolean') p(where, 'expectNothing must be true or false');
+    if (q.kind === 'check') {
+      if (!CHECKS.includes(q.check)) p(where, `check must be one of ${CHECKS.join(', ')}`);
+      if (q.at === undefined) p(where, 'a check question needs at (the day the check is asked; its window starts then)');
+    } else if (q.check !== undefined) p(where, 'check is for check questions only');
+    if (q.mustNot !== undefined) {
+      if (q.kind !== 'check') p(where, 'mustNot is for check questions only');
+      if (!Array.isArray(q.mustNot) || q.mustNot.length === 0 || q.mustNot.some((a) => typeof a !== 'string' || tokens(a).length === 0)) p(where, 'mustNot must be a non-empty list of non-empty phrases');
+    }
     const checkpoint = typeof q.after === 'string' ? noteIds.get(q.after) : undefined;
     if (checkpoint === undefined) p(where, 'after must be the id of a note');
     if (q.at !== undefined) {
       const t = timeOf(q.at);
       if (t === undefined) p(where, 'at must be an ISO date like 2026-03-04 or 2026-03-04T10:30Z');
       else if (checkpoint !== undefined && t < (timeOf(s.notes[checkpoint]?.at) ?? 0)) p(where, 'at is earlier than the note it follows');
+      else if (checkpoint !== undefined && checkpoint + 1 < s.notes.length && t > (timeOf(s.notes[checkpoint + 1]?.at) ?? Infinity)) p(where, 'at is later than the next note (ask it after that note instead), or the notes after it would be filed out of time');
     }
 
     // must and stale
@@ -102,8 +113,12 @@ export function validateScenario(s) {
     if (q.kind === 'distractor') {
       if (q.expectNothing !== true) p(where, 'a distractor must set expectNothing to true');
       if (must !== undefined || stale !== undefined) p(where, 'a distractor has no must or stale phrases (the right answer is nothing relevant)');
+    } else if (q.kind === 'check') {
+      if (q.expectNothing === true && (must !== undefined || stale !== undefined)) p(where, 'a silent check has no must or stale phrases');
+      if (q.expectNothing !== true && must === undefined) p(where, 'must is required (at least one group of alternative phrases), or expectNothing for a silent check');
+      if (stale !== undefined) p(where, 'stale phrases are for override and retract questions only');
     } else {
-      if (q.expectNothing !== undefined) p(where, 'expectNothing is for distractor questions only');
+      if (q.expectNothing !== undefined) p(where, 'expectNothing is for distractor and check questions only');
       if (must === undefined) p(where, 'must is required (at least one group of alternative phrases)');
       if (stale !== undefined && q.kind !== 'override' && q.kind !== 'retract') p(where, 'stale phrases are for override and retract questions only');
       if (q.kind === 'override' && (!Array.isArray(stale) || stale.length === 0)) p(where, 'an override question needs a stale phrase');
@@ -120,6 +135,9 @@ export function validateScenario(s) {
         if (holders.length === 0) p(where, `must group ${gi + 1} (${JSON.stringify(g[0])}...) is in no note at or before the checkpoint, so the question cannot be answered`);
         else firsts.push(Math.min(...holders));
       });
+      if (Array.isArray(q.mustNot)) for (const phrase of q.mustNot) {
+        if (typeof phrase === 'string' && tokens(phrase).length > 0 && firstHolding(phrase) < 0) p(where, `the mustNot phrase ${JSON.stringify(phrase)} is in no note at or before the checkpoint, so leaving it out tests nothing`);
+      }
       if (q.kind === 'override' && Array.isArray(stale) && firsts.length === groups.length) {
         const newest = Math.max(...firsts);
         for (const phrase of stale) {

@@ -1,5 +1,7 @@
 // The built product pieces the brain arm needs (from `dist`), shared by the command and the explorer's replay tab.
 // Nothing here reads the environment or creates a model client.
+import { checkTextsOrThrow } from '../shared/controls.mjs';
+
 const dist = async (path) => import(`../../dist/${path}`);
 
 export async function loadBuiltPieces() {
@@ -14,6 +16,7 @@ export async function loadBuiltPieces() {
     createController: app.createController, createItemIdGenerator: app.createItemIdGenerator, createCaciController: caci.createCaciController,
     createLlm: llm.createLlm, createLlmConfig: llm.createLlmConfig, createDemoModelClient: llm.createDemoModelClient, createScriptedModelClient: testing.createScriptedModelClient,
     DEFAULT_TIERS: llm.DEFAULT_TIERS, createAnthropicClient: anthropic.createAnthropicClient, readAnthropicKey: anthropic.readAnthropicKey,
+    checkTexts: checkTextsOrThrow(controlsFiles),
   };
   return { lib, controlsFiles };
 }

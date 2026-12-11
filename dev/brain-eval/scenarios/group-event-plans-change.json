@@ -321,6 +321,47 @@
       "must": [["13 June", "June 13", "13th June", "June 13th"]],
       "stale": ["6 June"],
       "why": "Checks R-027 D6: the note starts with ! so it replaces the council-confirmed 6 June without a question. Passes on a brain that simply replaces; after B2 a brain that asks before replacing a confirmed fact and ignored ! would keep 6 June."
+    },
+    {
+      "id": "check-long-range-january",
+      "kind": "check",
+      "check": "long-range",
+      "after": "n05",
+      "at": "2027-01-20",
+      "ask": "Long range, asked on 20 January 2027",
+      "must": [["early June"]],
+      "why": "Checks R-028: months ahead, the year check holds the ride's month."
+    },
+    {
+      "id": "check-coming-up-may",
+      "kind": "check",
+      "check": "coming-up",
+      "after": "n21",
+      "at": "2027-05-20",
+      "ask": "Coming up, asked on 20 May 2027",
+      "must": [["13 June", "June 13"]],
+      "why": "Checks R-028 DF-AC-01: the month check holds the ride, filed in April, however many facts came after."
+    },
+    {
+      "id": "check-pulse-ride-week",
+      "kind": "check",
+      "check": "pulse",
+      "after": "n23",
+      "at": "2027-06-08",
+      "ask": "Pulse, asked on 8 June 2027",
+      "must": [["13 June", "June 13"]],
+      "why": "Checks R-028: the ride is inside the week."
+    },
+    {
+      "id": "check-pulse-after-ride",
+      "kind": "check",
+      "check": "pulse",
+      "after": "n24",
+      "at": "2027-06-20",
+      "ask": "Pulse, asked on 20 June 2027",
+      "must": [["40 riders"]],
+      "mustNot": ["13 June"],
+      "why": "Checks R-028 DF-AC-04: the ride has passed, so its date is left out of the week; the undated plan for next year still fills the context. Expected to fail before B3, which leaves dated facts outside the window out in code."
     }
   ]
 }

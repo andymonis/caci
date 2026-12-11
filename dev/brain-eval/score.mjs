@@ -52,7 +52,7 @@ export function scoreAnswer(question, answer) {
     const headline = tokens(typeof answer.headline === 'string' ? answer.headline : '');
     const saidNothing = nothing ? !Array.isArray(answer.points) || answer.points.length === 0 : NOT_FOUND_TOKENS.some((p) => containsPhrase(headline, p));
     if (!saidNothing) reasons.push('the question has no answer in the notes, but the answer gave one instead of saying nothing is relevant');
-    return { pass: saidNothing, groups: [], stale: [], nothing, reasons };
+    return { pass: saidNothing, groups: [], stale: [], nothing, reasons, leaked: [] };
   }
   const units = unitsOf(answer).map((text) => tokens(text));
   const groups = (question.must ?? []).map((group) => {
@@ -71,8 +71,11 @@ export function scoreAnswer(question, answer) {
     if (!g.met) reasons.push(`a required fact is missing (one of: ${(question.must[i] ?? []).map((a) => JSON.stringify(a)).join(', ')})`);
   });
   for (const s of stale) if (s.status === 'surfaced') reasons.push(`the old fact ${JSON.stringify(s.phrase)} was given as current`);
-  const pass = !nothing && groups.every((g) => g.met) && stale.every((s) => s.status !== 'surfaced');
-  return { pass, groups, stale, nothing, reasons };
+  // a check (R-028 D14): a fact outside the window must not be mentioned at all
+  const leaked = (question.mustNot ?? []).filter((phrase) => units.some((u) => containsPhrase(u, tokens(phrase))));
+  for (const phrase of leaked) reasons.push(`${JSON.stringify(phrase)} is outside the check's window but was mentioned`);
+  const pass = !nothing && groups.every((g) => g.met) && stale.every((s) => s.status !== 'surfaced') && leaked.length === 0;
+  return { pass, groups, stale, nothing, reasons, leaked };
 }
 
 /** Turns the scores of repeats into a pass rate and how often the old fact surfaced or was mentioned as superseded. */

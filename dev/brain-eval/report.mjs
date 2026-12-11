@@ -19,7 +19,7 @@ const answeredOnly = (records) => records.filter((r) => r.noAnswer !== true);
  */
 export function retrievalCounts(records) {
   const counted = records.filter((r) => r.arm === 'brain' && r.diagnostic !== null && r.diagnostic !== undefined && Array.isArray(r.diagnostic.inContext));
-  const retrieved = counted.filter((r) => r.diagnostic.inContext.every(Boolean)).length;
+  const retrieved = counted.filter((r) => r.diagnostic.inContext.every(Boolean) && !(r.diagnostic.leaked?.length > 0)).length;
   return { n: counted.length, retrieved, rate: counted.length === 0 ? null : retrieved / counted.length };
 }
 const recall = (c) => (c.rate === null ? '-' : `${pct(c.rate)} (${c.retrieved}/${c.n})`);
@@ -191,6 +191,15 @@ function retrievalSection(all, out) {
       const misses = mine.filter((r) => r.diagnostic.inContext.some((x) => !x));
       const notInBrain = misses.filter((r) => r.diagnostic.inBrain.some((x) => !x)).length;
       out.push(`    ${qk}: ${misses.length} of ${mine.length}${notInBrain > 0 ? ` (${notInBrain} because the fact was not in the brain)` : ''}`);
+    }
+  }
+  // checks (R-028 D14): a fact outside the window that reached the context is a miss too
+  const leaks = unique(brain.filter((r) => r.diagnostic?.leaked?.length > 0).map((r) => `${r.scenario}/${r.question}`));
+  if (leaks.length > 0) {
+    out.push(`  Checks whose context held a fact outside their window (${leaks.length}):`);
+    for (const qk of leaks) {
+      const mine = brain.filter((r) => `${r.scenario}/${r.question}` === qk);
+      out.push(`    ${qk}: ${unique(mine.flatMap((r) => r.diagnostic?.leaked ?? [])).map((x) => JSON.stringify(x)).join(', ')} in ${mine.filter((r) => r.diagnostic?.leaked?.length > 0).length} of ${mine.length}`);
     }
   }
 }

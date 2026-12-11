@@ -106,7 +106,8 @@ export async function runBrainArm({ lib, controls, scenario, fileWith, answerWit
     adapter, llm: fileLlm, now, ...(replace && controls.categorise.settings.maxReplaces > 0 ? {} : { candidates: false }), ids: lib.createItemIdGenerator({ now, prefix: 'note' }), proposalIds: lib.createItemIdGenerator({ now, prefix: 'prop' }), maxPending: HUGE,
   });
   const limits = { maxPendingPerUser: HUGE, proposalsPerHour: HUGE, statusPerHour: HUGE, status: { maxPerScope: HUGE, maxReadPerScope: HUGE } };
-  const base = { users, capture, graphAdapter: adapter, clock: now, limits };
+  // the check texts (R-018 D10) so check questions (R-028 D14) are asked as the real checks
+  const base = { users, capture, graphAdapter: adapter, clock: now, limits, ...(lib.checkTexts === undefined ? {} : { checkTexts: lib.checkTexts }) };
   const filerCaci = lib.createCaciController(base);
   const answerers = answerWith.map((m) => {
     const rec = recordingClient(m.none === true ? refusingClient() : makeClient({ role: 'answer', label: m.label, choice: m.choice }));
@@ -177,20 +178,23 @@ export async function runBrainArm({ lib, controls, scenario, fileWith, answerWit
         if (stopped()) return false;
         clock.value = askedAt(scenario, question);
         const before = a.rec.log.length;
-        const r = await a.caci.status(token, { text: question.ask, timeZone: 'UTC' });
+        const r = await a.caci.status(token, question.kind === 'check' ? { check: question.check, timeZone: 'UTC' } : { text: question.ask, timeZone: 'UTC' });
         const requests = a.rec.log.slice(before).filter((e) => e.capability === 'status');
         const usage = sum(requests.map((e) => e.usage).filter((u) => u !== null));
         const none = a.model.none === true;
         const view = r.ok ? r.value : null;
         const score = none ? null : scoreAnswer(question, view === null ? null : { headline: view.headline, points: view.points, nothing: view.nothing });
         let diagnostic = null;
-        if (question.expectNothing !== true) {
+        if (question.expectNothing !== true || question.mustNot !== undefined) {
           const sent = requests[0] === undefined ? [] : [tokens(entriesOf(requests[0].content))];
-          const inBrain = groupsIn(question.must, items);
-          const inContext = groupsIn(question.must, sent);
+          const must = question.must ?? [];
+          const inBrain = groupsIn(must, items);
+          const inContext = groupsIn(must, sent);
           const inAnswer = none ? [] : score.groups.map((g) => g.met);
-          const inRemoved = groupsIn(question.must, removedTexts);
-          diagnostic = { inBrain, inContext, inAnswer, inRemoved, lostAt: lostAt(inBrain, inContext, inAnswer, inRemoved) };
+          const inRemoved = groupsIn(must, removedTexts);
+          // a check (R-028 D14): facts outside its window that reached the context anyway
+          const leaked = (question.mustNot ?? []).filter((phrase) => sent.some((t) => containsPhrase(t, tokens(phrase))));
+          diagnostic = { inBrain, inContext, inAnswer, inRemoved, lostAt: lostAt(inBrain, inContext, inAnswer, inRemoved), ...(question.mustNot === undefined ? {} : { leaked }) };
         }
         const record = {
           arm: 'brain', scenario: scenario.id, question: question.id, kind: question.kind, model: a.model.label, run,

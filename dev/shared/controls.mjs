@@ -9,5 +9,13 @@ export function loadControlsOrThrow(loader, dir) {
   return result.value;
 }
 
+/** The three check texts (R-018 D10) from the shipped controls folder, or throws an error that lists every problem. */
+export function checkTextsOrThrow(loader, dir) {
+  const folder = dir ?? loader.defaultControlsDir();
+  const result = loader.loadCheckTexts(folder);
+  if (!result.ok) throw new Error(`the check texts in ${folder} are not valid:\n${result.error.map((p) => `  - ${p}`).join('\n')}`);
+  return result.value;
+}
+
 /** `createLlm` with the controls filled in, so the tools can keep calling it with just a client. */
 export const withControls = (createLlm, controls) => (init) => createLlm({ controls, ...init });

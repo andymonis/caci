@@ -129,11 +129,29 @@ describe('must and stale', () => {
     ['stale on a recall question', change((s) => (s.questions[1].stale = ['Tablet A'])), 'stale phrases are for override and retract'],
     ['an override with no stale phrase', change((s) => delete s.questions[0].stale), 'an override question needs a stale phrase'],
     ['a multi with one group', change((s) => (s.questions.push({ id: 'm', kind: 'multi', after: 'n3', ask: 'x', must: [['Tablet B']] }))), 'a multi question needs at least two must groups'],
-    ['expectNothing on a recall question', change((s) => (s.questions[1].expectNothing = true)), 'expectNothing is for distractor questions only'],
+    ['expectNothing on a recall question', change((s) => (s.questions[1].expectNothing = true)), 'expectNothing is for distractor and check questions only'],
     ['a distractor that does not expect nothing', change((s) => delete s.questions[2].expectNothing), 'a distractor must set expectNothing to true'],
     ['a distractor with a must', change((s) => (s.questions[2].must = [['dentist']])), 'a distractor has no must or stale'],
     ['a distractor with a stale phrase', change((s) => (s.questions[2].stale = ['dentist'])), 'a distractor has no must or stale'],
+    ['a check with an unknown check', change((s) => s.questions.push({ id: 'c', kind: 'check', check: 'daily', after: 'n3', at: '2026-03-03', ask: 'x', must: [['Tablet B']] })), 'check must be one of pulse, coming-up, long-range'],
+    ['a check with no day', change((s) => s.questions.push({ id: 'c', kind: 'check', check: 'pulse', after: 'n3', ask: 'x', must: [['Tablet B']] })), 'a check question needs at'],
+    ['a check with neither must nor expectNothing', change((s) => s.questions.push({ id: 'c', kind: 'check', check: 'pulse', after: 'n3', at: '2026-03-03', ask: 'x', mustNot: ['Tablet A'] })), 'or expectNothing for a silent check'],
+    ['a silent check with a must', change((s) => s.questions.push({ id: 'c', kind: 'check', check: 'pulse', after: 'n3', at: '2026-03-03', ask: 'x', expectNothing: true, must: [['Tablet B']] })), 'a silent check has no must or stale'],
+    ['check on a recall question', change((s) => (s.questions[1].check = 'pulse')), 'check is for check questions only'],
+    ['mustNot on a recall question', change((s) => (s.questions[1].mustNot = ['Tablet A'])), 'mustNot is for check questions only'],
+    ['an empty mustNot', change((s) => s.questions.push({ id: 'c', kind: 'check', check: 'pulse', after: 'n3', at: '2026-03-03', ask: 'x', must: [['Tablet B']], mustNot: [] })), 'mustNot must be a non-empty list'],
+    ['a mustNot phrase in no note', change((s) => s.questions.push({ id: 'c', kind: 'check', check: 'pulse', after: 'n3', at: '2026-03-03', ask: 'x', must: [['Tablet B']], mustNot: ['Tablet Z'] })), 'leaving it out tests nothing'],
+    ['a question asked after the next note', change((s) => (s.questions[1].at = '2026-04-01')), 'at is later than the next note'],
   ])('%s', (_n, s, text) => expect(problems(s).join('\n')).toContain(text));
+});
+
+describe('check questions (R-028 D14)', () => {
+  it('a check with must and mustNot, or a silent check, is sound', () => {
+    const s = sound();
+    s.questions.push({ id: 'c1', kind: 'check', check: 'coming-up', after: 'n3', at: '2026-03-03', ask: 'Coming up', must: [['Tablet B']], mustNot: ['Tablet A'] });
+    s.questions.push({ id: 'c2', kind: 'check', check: 'pulse', after: 'n3', at: '2026-03-03', ask: 'Pulse', expectNothing: true });
+    expect(validateScenario(s)).toEqual([]);
+  });
 });
 
 describe('answerable, and the override is real', () => {

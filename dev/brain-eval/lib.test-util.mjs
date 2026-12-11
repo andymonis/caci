@@ -7,12 +7,13 @@ import * as llm from '../../src/llm/index.ts';
 import * as testing from '../../src/llm/testing/index.ts';
 import * as controlsFiles from '../../src/service/controls-files.ts';
 import { createLoginThrottle, createMemorySessionStore, createMemoryUserStore, createPasswordHasher, createRegistrationThrottle, createUserController } from '../../src/users/index.ts';
-import { loadControlsOrThrow } from '../shared/controls.mjs';
+import { checkTextsOrThrow, loadControlsOrThrow } from '../shared/controls.mjs';
 
 export const controls = loadControlsOrThrow(controlsFiles);
 export const lib = {
   createMemoryAdapter, createUserController, createMemoryUserStore, createMemorySessionStore, createPasswordHasher, createLoginThrottle,
   createRegistrationThrottle, createController, createItemIdGenerator, createCaciController, createLlm: llm.createLlm, createLlmConfig: llm.createLlmConfig,
   createDemoModelClient: llm.createDemoModelClient, createScriptedModelClient: testing.createScriptedModelClient, query, write,
+  checkTexts: checkTextsOrThrow(controlsFiles),
 };
 export const demoClient = () => llm.createDemoModelClient();

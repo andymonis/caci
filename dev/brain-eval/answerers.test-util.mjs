@@ -23,7 +23,10 @@ const one = (n, text) => ({ headline: 'From your notes.', points: [{ text: flat(
 
 /** The scenario question being asked: the same wording at a different checkpoint is told apart by how many notes were shown. */
 function findQuestion(scenarios, ask, shown, now) {
-  const candidates = scenarios.flatMap((s) => s.questions.map((q) => ({ s, q, count: s.notes.findIndex((n) => n.id === q.after) + 1, at: askedAt(s, q) }))).filter((x) => x.q.ask === ask);
+  const all = scenarios.flatMap((s) => s.questions.map((q) => ({ s, q, count: s.notes.findIndex((n) => n.id === q.after) + 1, at: askedAt(s, q) })));
+  // a check (R-028 D14) is asked with the check's own text, not the question's: it is told apart by when it is asked
+  const byAsk = all.filter((x) => x.q.ask === ask);
+  const candidates = byAsk.length > 0 ? byAsk : all.filter((x) => x.q.kind === 'check' && x.at === now);
   // the request says when it is asked; a brain that replaced notes shows fewer than the checkpoint holds, so the count alone is not enough
   return (candidates.find((x) => x.at === now) ?? candidates.find((x) => x.count === shown) ?? candidates[0])?.q;
 }

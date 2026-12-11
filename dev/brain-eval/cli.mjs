@@ -12,6 +12,8 @@ import { NO_ANSWER } from './brain-arm.mjs';
 import { checkSaved, SAVED_KIND, SAVED_VERSION } from './saved-brain.mjs';
 
 export const hashOf = (scenario) => createHash('sha256').update(JSON.stringify(scenario)).digest('hex').slice(0, 16);
+/** What a saved brain depends on (R-027 D22): the scenario's id and notes, so adding or changing a question keeps its saved brains usable. */
+export const notesHashOf = (scenario) => hashOf({ id: scenario.id, notes: scenario.notes });
 
 /**
  * @param io.argv  arguments after the command
@@ -136,7 +138,7 @@ export async function main(io) {
       stderr(`Could not read ${args.fromBrain}: ${error.message}\n`);
       return 2;
     }
-    const fits = checkSaved(saved, { scenarios, pads: args.pad, seedSizes: args.seedFacts, seed: args.seed, describe: (s) => ({ id: s.id, hash: hashOf(s) }) });
+    const fits = checkSaved(saved, { scenarios, pads: args.pad, seedSizes: args.seedFacts, seed: args.seed, describe: (s) => ({ id: s.id, hash: notesHashOf(s) }) });
     if (!fits.ok) {
       stderr(`${fits.message}\n`);
       return 2;
@@ -211,7 +213,7 @@ export async function main(io) {
     const byId = new Map(scenarios.map((s) => [s.id, s]));
     const file = {
       kind: SAVED_KIND, version: SAVED_VERSION, savedAt: new Date(startedAt).toISOString(), mode, seed: args.seed, replace: !args.noReplace, controls: args.controls ?? null, fileWith: fileWith.label, fileModel: resolved[fileWith.label], aborted,
-      entries: brains.map((b) => ({ ...b, hash: hashOf(byId.get(b.scenario)) })),
+      entries: brains.map((b) => ({ ...b, hash: notesHashOf(byId.get(b.scenario)) })),
     };
     const cut = Math.max(args.saveBrain.lastIndexOf('/'), args.saveBrain.lastIndexOf('\\'));
     try {

@@ -37,10 +37,12 @@ const pick = (random, list) => list[Math.floor(random() * list.length)];
 const int = (random, lo, hi) => lo + Math.floor(random() * (hi - lo + 1));
 const slug = (text) => tokens(text).join('-');
 const cat = (name) => ({ id: slug(name), name });
-const fact = (subject, topic, summary, categories, kind) => ({ title: `${subject}: ${topic}`, summary, key: `${subject.toLowerCase()} / ${topic}`, categories, kind });
+/** `date`, when given, is `{ year?, month (1 to 12), day, due? }`: the fact's own date (R-028 D14), a missing year resolved from the fact's time. */
+const fact = (subject, topic, summary, categories, kind, date) => ({ title: `${subject}: ${topic}`, summary, key: `${subject.toLowerCase()} / ${topic}`, categories, kind, ...(date === undefined ? {} : { date }) });
+const BILLS = ['water', 'phone', 'council tax', 'car insurance', 'gas', 'TV licence'];
 
 const CONFUSABLE = [
-  (r) => { const e = pick(r, EVENTS); return fact(e, 'date', `The ${e} is on ${pick(r, WEEKDAYS)} ${int(r, 1, 28)} ${pick(r, MONTHS)} ${int(r, 2026, 2028)}.`, [cat(e), cat('Events')], 'confusable'); },
+  (r) => { const e = pick(r, EVENTS); const day = int(r, 1, 28); const month = int(r, 1, 12); const year = int(r, 2026, 2028); return fact(e, 'date', `The ${e} is on ${pick(r, WEEKDAYS)} ${day} ${MONTHS[month - 1]} ${year}.`, [cat(e), cat('Events')], 'confusable', { year, month, day }); },
   (r) => { const e = pick(r, EVENTS); return fact(e, 'start time', `The ${e} starts at ${pick(r, TIMES)}.`, [cat(e), cat('Events')], 'confusable'); },
   (r) => { const e = pick(r, EVENTS); return fact(e, 'start place', `The ${e} starts from ${pick(r, PLACES)}.`, [cat(e), cat('Events')], 'confusable'); },
   (r) => { const e = pick(r, EVENTS); return fact(e, 'route', `The ${e} route is about ${int(r, 5, 120)} km.`, [cat(e), cat('Events')], 'confusable'); },
@@ -52,7 +54,8 @@ const CONFUSABLE = [
   (r) => { const p = pick(r, PEOPLE); return fact(p, 'address', `${p} lives at ${int(r, 1, 99)} ${pick(r, STREETS)}.`, [cat(p), cat('Contacts')], 'confusable'); },
   (r) => { const p = pick(r, PEOPLE); return fact(p, 'birthday', `${p}'s birthday is ${int(r, 1, 28)} ${pick(r, MONTHS)}.`, [cat(p), cat('Birthdays')], 'confusable'); },
   (r) => { const p = pick(r, PEOPLE); return fact(p, 'medicine', `${p} takes ${int(r, 1, 3)} x ${pick(r, DRUGS)} each ${pick(r, ['morning', 'evening', 'day'])}.`, [cat(p), cat('Medication')], 'confusable'); },
-  (r) => { const p = pick(r, PEOPLE); return fact(p, 'appointment', `${p} has an appointment at ${pick(r, HOSPITALS)}, ${pick(r, WARDS)} ward, on ${int(r, 1, 28)} ${pick(r, MONTHS)} at ${pick(r, TIMES)}.`, [cat(p), cat('Appointments')], 'confusable'); },
+  (r) => { const p = pick(r, PEOPLE); const day = int(r, 1, 28); const month = int(r, 1, 12); return fact(p, 'appointment', `${p} has an appointment at ${pick(r, HOSPITALS)}, ${pick(r, WARDS)} ward, on ${day} ${MONTHS[month - 1]} at ${pick(r, TIMES)}.`, [cat(p), cat('Appointments')], 'confusable', { month, day }); },
+  (r) => { const p = pick(r, PEOPLE); const b = pick(r, BILLS); const day = int(r, 1, 28); const month = int(r, 1, 12); return fact(p, `${b} bill`, `${p} must pay the ${b} bill, £${int(r, 10, 400)}, by ${day} ${MONTHS[month - 1]}.`, [cat(p), cat('Bills'), cat('Money')], 'confusable', { month, day, due: true }); },
   (r) => { const p = pick(r, PEOPLE); return fact(p, 'activity', `${p} goes to ${pick(r, ACTIVITIES)} on ${pick(r, WEEKDAYS)}s.`, [cat(p), cat('Activities')], 'confusable'); },
 ];
 
@@ -97,9 +100,24 @@ export function seedFacts(scenario, count, seed = 1) {
     used.add(made.summary);
     // de-duplicate the categories (two picks can name the same one) while keeping their order
     const categories = made.categories.filter((c, k) => made.categories.findIndex((d) => d.id === c.id) === k);
-    out.push({ ...made, categories, at: from + Math.floor(random() * span) });
+    const at = from + Math.floor(random() * span);
+    const { date, ...rest } = made;
+    out.push({ ...rest, categories, at, ...(date === undefined ? {} : whenOf(date, at)) });
   }
   return out.sort((a, b) => a.at - b.at || (a.summary < b.summary ? -1 : a.summary > b.summary ? 1 : 0));
+}
+
+const two = (n) => String(n).padStart(2, '0');
+
+/** A seeded fact's `when` (`YYYY-MM-DD`) and `due` (R-028 D2, D3): a date with no year is the next such day on or after the fact's time. */
+function whenOf(date, at) {
+  let year = date.year;
+  if (year === undefined) {
+    const made = new Date(at);
+    year = made.getUTCFullYear();
+    if (Date.UTC(year, date.month - 1, date.day) < Date.UTC(year, made.getUTCMonth(), made.getUTCDate())) year++;
+  }
+  return { when: `${year}-${two(date.month)}-${two(date.day)}`, ...(date.due === true ? { due: true } : {}) };
 }
 
 /**
@@ -130,7 +148,7 @@ export async function writeSeedFacts(lib, adapter, graphId, facts) {
     for (const f of batch) {
       clock = Math.max(clock, f.at);
       const id = ids();
-      ops.push({ op: 'upsertNode', partition: 'item', id, data: { title: f.title, summary: f.summary, key: f.key } });
+      ops.push({ op: 'upsertNode', partition: 'item', id, data: { title: f.title, summary: f.summary, key: f.key, ...(f.when === undefined ? {} : { when: f.when }), ...(f.due === true ? { due: true } : {}) } });
       for (const c of f.categories) ops.push({ op: 'link', item: id, category: c.id });
     }
     const w = await lib.write(adapter, { version: 1, kind: 'mutation', graphId, ops });

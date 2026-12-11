@@ -71,6 +71,22 @@ describe('seedFacts', () => {
     }
   }, 60_000);
 
+  it('dates the event, appointment and bill facts (R-028 D14): a real day, a bill due, a day with no year on or after the fact\'s time', () => {
+    const facts = seedFacts(small, 2000, 1);
+    const dated = facts.filter((f) => f.when !== undefined);
+    expect(dated.length).toBeGreaterThan(100);
+    for (const f of dated) {
+      expect(f.when).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+      const [y, m, d] = f.when.split('-').map(Number);
+      expect(new Date(Date.UTC(y, m - 1, d)).getUTCDate()).toBe(d);
+      if (f.key.endsWith(' bill')) expect(f.due).toBe(true);
+      else expect(f.due).toBeUndefined();
+      if (f.key.endsWith(' / appointment') || f.key.endsWith(' bill')) expect(Date.UTC(y, m - 1, d)).toBeGreaterThanOrEqual(Date.UTC(new Date(f.at).getUTCFullYear(), new Date(f.at).getUTCMonth(), new Date(f.at).getUTCDate()));
+    }
+    expect(dated.some((f) => f.due === true)).toBe(true);
+    expect(facts.filter((f) => f.kind === 'everyday').every((f) => f.when === undefined)).toBe(true);
+  });
+
   it('reaches 10,000 for the Hydra scenario', () => {
     const facts = seedFacts(hydra, 10_000, 1);
     expect(facts).toHaveLength(10_000);
@@ -103,7 +119,9 @@ describe('writeSeedFacts', () => {
     expect(items).toHaveLength(250);
     // ids sort in creation order, as the product's do, so the item order is the facts' time order
     expect(items.map((n) => n.data.summary)).toEqual(facts.map((f) => f.summary));
-    expect(items.every((n) => Object.keys(n.data).sort().join() === 'key,summary,title' && n.id.startsWith('note-'))).toBe(true);
+    // a dated fact also carries its date (R-028 D14), and a bill is due
+    expect(items.every((n, k) => Object.keys(n.data).sort().join() === ['key', 'summary', 'title', ...(facts[k].when === undefined ? [] : ['when']), ...(facts[k].due === true ? ['due'] : [])].sort().join() && n.id.startsWith('note-'))).toBe(true);
+    expect(items.every((n, k) => n.data.when === facts[k].when)).toBe(true);
     expect(out.edges).toHaveLength(facts.reduce((n, f) => n + f.categories.length, 0));
     const categories = new Map(out.nodes.filter((n) => n.partition === 'category').map((n) => [n.id, n.data]));
     // a category the graph already held keeps its data; a new one gets its name

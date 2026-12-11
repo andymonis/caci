@@ -24,6 +24,28 @@ const scenario = {
   ],
 };
 
+describe('check questions in the brain arm (R-028 D14)', () => {
+  const dated = {
+    ...scenario,
+    questions: [
+      ...scenario.questions,
+      { id: 'c-pulse', kind: 'check', check: 'pulse', after: 'n3', at: '2026-03-02T12:00Z', ask: 'Pulse, 2 March', must: [['Tablet B']], mustNot: ['Dentist'] },
+    ],
+  };
+  it('asks the real check with no text, and the diagnostic says which facts outside the window reached the context', async () => {
+    const sent = [];
+    const makeClient = (who) => (who.role === 'file' ? demoClient() : { complete: async (req) => (sent.push(req), demoClient().complete(req)) });
+    const r = await runBrainArm({ lib, controls, scenario: dated, fileWith: FAST, answerWith: [NO_ANSWER], makeClient });
+    const check = r.answers.find((a) => a.question === 'c-pulse');
+    expect(check.kind).toBe('check');
+    expect(check.diagnostic.inContext).toEqual([true]);
+    // before R-028 a check reads the newest facts, so the undated dentist note reaches it: a leak, which check recall counts as a miss
+    expect(check.diagnostic.leaked).toEqual(['Dentist']);
+    expect(retrievalCounts([check])).toMatchObject({ n: 1, retrieved: 0 });
+    expect(formatReport({ results: r.answers, filing: r.filing, meta: { mode: 'demo', repeat: 1 } })).toContain('Checks whose context held a fact outside their window (1)');
+  });
+});
+
 describe('--answer-with none in the brain arm (R-027 D23)', () => {
   it('builds every context, calls no answer model, and records the context check without a score', async () => {
     let answerCalls = 0;

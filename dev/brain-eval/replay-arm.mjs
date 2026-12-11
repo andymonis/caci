@@ -48,7 +48,8 @@ export async function runReplayArm({ lib, controls, scenario, answerWith, makeCl
     return { model: m, rec, llm: lib.createLlm({ client: rec.client, controls, config: config.value, now }) };
   });
 
-  for (const question of scenario.questions) {
+  // a check question (R-028 D14) tests the brain's dated index; replaying the notes has no check to ask
+  for (const question of scenario.questions.filter((q) => q.kind !== 'check')) {
     const entries = entriesFor(scenario, question, order);
     const estimate = estimateTokens(question.ask, entries);
     for (const a of models) {

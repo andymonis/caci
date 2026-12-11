@@ -35,6 +35,7 @@ A scenario is one JSON file in this folder: a story told as dated notes, and que
   - `retract`: something was cancelled or taken back. Needs `must` (it says so); `stale` is the thing that must not be reported as still happening.
   - `multi`: several facts from different notes in one answer. Needs two or more `must` groups.
   - `distractor`: nothing in the notes answers it, so the right reply is "nothing relevant". Set `"expectNothing": true` and give no `must` or `stale`.
+  - `check`: the Pulse, Coming up or Long range is asked on the question's day (R-028), with no text. Set `check` to `pulse`, `coming-up` or `long-range` and give `at` (the window starts that day). Needs `must` (what is in the window), or `"expectNothing": true` for a silent check; `mustNot` lists phrases of facts outside the window, which must not be mentioned or reach the context. `ask` is only a label. Only the brain arm asks a check. A question's `at` may not be later than the next note.
 - **must** is a list of groups; each group is a list of alternative phrasings. An answer passes a group when it contains any one of them. **stale** is a list of phrases that must not be given as current.
 
 ## How answers are scored

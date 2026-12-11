@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import * as anthropic from '../../src/llm/anthropic/index.ts';
 import { DEFAULT_TIERS } from '../../src/llm/index.ts';
 import { runBrainArm } from './brain-arm.mjs';
-import { hashOf, main } from './cli.mjs';
+import { main, notesHashOf as hashOf } from './cli.mjs';
 import { controls, demoClient, lib } from './lib.test-util.mjs';
 import { runEval } from './runner.mjs';
 import { applyDelta, checkSaved, emptyDelta, graphDelta, SAVED_KIND, SAVED_VERSION } from './saved-brain.mjs';
@@ -131,6 +131,11 @@ describe('checkSaved', () => {
     expect(r.message).toContain('meds (filler 0, seeded 0) has changed since its brain was saved');
     expect(r.message).toContain('meds (filler 0, seeded 500) is incomplete in the file');
     expect(r.message).toContain('meds (filler 0, seeded 2000) is not in the file');
+  });
+  it('a changed question keeps the saved brain usable; a changed note does not (R-028 D14)', () => {
+    const asked = { ...scenario, questions: [...scenario.questions, { id: 'extra', kind: 'recall', after: scenario.notes[0].id, ask: 'x', must: [['y']] }] };
+    expect(hashOf(asked)).toBe(hashOf(scenario));
+    expect(hashOf({ ...scenario, notes: [{ ...scenario.notes[0], text: 'changed' }, ...scenario.notes.slice(1)] })).not.toBe(hashOf(scenario));
   });
   it('a different seed does not matter with no filler and no seeded facts', () => {
     expect(check(file([entry()], { seed: 3 }))).toEqual({ ok: true });
