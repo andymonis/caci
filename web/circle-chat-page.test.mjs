@@ -73,7 +73,7 @@ describe('a circle screen\'s chat', () => {
   it('Send records against this circle (kind and id only), says so by name, lists the facts, clears the box and keeps the focus there', async () => {
     const { page, svc } = await start();
     await send(page, 'Bins go out on Thursday');
-    expect(svc.bodies('POST /api/capture/propose')).toEqual([{ text: 'Bins go out on Thursday', scope: { kind: 'circle', circleId: C1 } }]);
+    expect(svc.bodies('POST /api/capture/propose')).toEqual([{ text: 'Bins go out on Thursday', scope: { kind: 'circle', circleId: C1 }, timeZone: expect.any(String) }]);
     expect(svc.keys().filter((k) => k.includes('/approve'))).toHaveLength(1);
     expect(thread(page).map((m) => [m.cls, m.text])).toEqual([['msg me', 'Bins go out on Thursday'], ['msg cacci', 'Recorded against the circle "Parent care"']]);
     expect(thread(page)[1].lines).toEqual(['Bins: Thursday']);

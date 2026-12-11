@@ -1,5 +1,5 @@
 import { err, ok, parseMutation, query, write, type GraphError, type GraphOptions, type JsonValue, type Mutation, type Result, type StorageAdapter, type WriteOutput } from '../graph_store/index.js';
-import type { CategoriseOptions, Llm, LlmError } from '../llm/index.js';
+import { isDay, isTimeZone, localDay, type CategoriseOptions, type Llm, type LlmError } from '../llm/index.js';
 import { readCandidatesAndHistory, wordsOf, type Candidate, type CandidateOptions, type EarlierFact } from './candidates.js';
 import { describeConflicts, findConflicts, keepCurrent, proposedFacts } from './conflicts.js';
 import { appError, type AppError } from './errors.js';
@@ -51,6 +51,8 @@ export interface ProposeOptions {
    * names, on any node, is removed first, so the model cannot set, replace or forge them.
    */
   readonly stamp?: { readonly contributedBy: string };
+  /** The person's time zone (an IANA name the caller has checked), for today's date in the prompt (R-028 D5). Default UTC. */
+  readonly timeZone?: string;
 }
 
 /** What a successful approval returns. */
@@ -67,6 +69,12 @@ export interface Approved {
 export interface TidiedCategory {
   readonly id: string;
   readonly name?: string;
+}
+
+/** Today in the zone (R-028 D5), only when it is a day the categoriser accepts (a clock far in the past or future sends none). */
+function todayOf(ms: number, timeZone = 'UTC'): { today?: string } {
+  const day = localDay(ms, timeZone);
+  return isDay(day) ? { today: day } : {};
 }
 
 export interface Controller {
@@ -183,6 +191,7 @@ export function createController(init: ControllerInit): Controller {
   async function propose(graphId: string, input: unknown, options?: ProposeOptions): Promise<Result<PendingProposal, ControllerError>> {
     try {
       // Refuse before any paid work if there is no room to hold the answer.
+      if (options?.timeZone !== undefined && !isTimeZone(options.timeZone)) return app(appError('INVALID_INPUT', 'timeZone must be a time zone name such as "Europe/London" or "UTC"'));
       if (!store.hasRoom()) return app(appError('TOO_MANY_PENDING', 'too many proposals are waiting; approve, reject or let some expire first'));
       // The graph is read first: it is cheap, and a note should not be transcribed or sent to a model for a graph that is not there.
       const read = await readCategories(adapter, graphId, CATEGORY_READ, graphOptions);
@@ -228,7 +237,7 @@ export function createController(init: ControllerInit): Controller {
       const id = proposalIds();
       const itemId = itemIds();
       const proposed = await llm.categorise(
-        { text: forModel, graphId, itemId, requestId: id, categories: shownCategories, existing: candidates.map((c) => ({ title: c.title, summary: c.summary, ...(c.key === undefined ? {} : { key: c.key }) })) },
+        { text: forModel, graphId, itemId, requestId: id, categories: shownCategories, existing: candidates.map((c) => ({ title: c.title, summary: c.summary, ...(c.key === undefined ? {} : { key: c.key }) })), ...todayOf(now(), options?.timeZone) },
         options?.categorise,
       );
       if (!proposed.ok) return err({ source: 'llm', error: proposed.error });

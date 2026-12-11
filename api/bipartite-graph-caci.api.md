@@ -65,6 +65,7 @@ export interface CaciController {
     propose(token: unknown, input: {
         readonly text: unknown;
         readonly scope?: unknown;
+        readonly timeZone?: unknown;
     }): Promise<Result<ProposalView, CaciError>>;
     reject(token: unknown, proposalId: unknown): Promise<Result<{
         readonly id: string;

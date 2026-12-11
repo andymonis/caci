@@ -5,7 +5,7 @@ export type { CategoriseEvent, CategoriseInput, CategoriseOptions, CategoryEntry
 export { horizonWindow, HORIZONS, isHorizon, isTimeZone } from './capabilities/status/index.js';
 export type { Horizon, HorizonWindow, StatusAnswer, StatusEntry, StatusInput, StatusOptions } from './capabilities/status/index.js';
 export { createLlm } from './create-llm.js';
-export { factDateProblems, factDateText, factRange, isDue, isMonthCategoryId, MAX_RANGE_DAYS, monthCategoryId, monthName, MONTH_CATEGORY_PREFIX, monthsOf, overlaps, parseFactDate } from './fact-dates.js';
+export { factDateProblems, factDateText, factRange, isDay, isDue, isMonthCategoryId, localDay, MAX_RANGE_DAYS, monthCategoryId, monthName, MONTH_CATEGORY_PREFIX, monthsOf, overlaps, parseFactDate, weekdayOf } from './fact-dates.js';
 export type { DateRange } from './fact-dates.js';
 export type { TraceEvent } from './trace.js';
 export type { Llm, LlmInit } from './create-llm.js';

@@ -68,7 +68,7 @@ describe('sending an update', () => {
     const { s, calls } = await make();
     expect(await s.send('  Mum phone 0770  ')).toEqual({ ok: true });
     expect(calls.map((c) => c[0])).toEqual(['mode', 'propose', 'approve']);
-    expect(calls[1]).toEqual(['propose', 'Mum phone 0770', undefined]);
+    expect(calls[1]).toEqual(['propose', 'Mum phone 0770', undefined, 'Europe/London']);
     expect(texts(s)).toEqual(['me:text:Mum phone 0770', `cacci:recorded:${RECORDED_PERSONAL}`]);
     expect(s.getState().messages[1].lines).toEqual(['Mum: phone: 0770']);
     expect(s.getState()).toMatchObject({ busy: false, canSend: true, canAsk: true });
@@ -102,7 +102,7 @@ describe('on a circle\'s screen', () => {
     const { s, calls } = await inCircle();
     expect(await s.send('Bins on Thursday')).toEqual({ ok: true });
     expect(calls.map((c) => c[0])).toEqual(['mode', 'propose', 'approve']);
-    expect(calls.find((c) => c[0] === 'propose')).toEqual(['propose', 'Bins on Thursday', { kind: 'circle', circleId: C1 }]);
+    expect(calls.find((c) => c[0] === 'propose')).toEqual(['propose', 'Bins on Thursday', { kind: 'circle', circleId: C1 }, 'Europe/London']);
     expect(texts(s)).toEqual(['me:text:Bins on Thursday', `cacci:recorded:${recordedCircle('Parent care')}`]);
     expect(recordedCircle('Parent care')).toBe('Recorded against the circle "Parent care"');
     expect(recordedCircle('')).toBe('Recorded against the circle "this circle"');

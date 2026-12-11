@@ -126,7 +126,8 @@ export function createChatSession({ notes, ledger, facts, onSignedOut, timeZone 
   };
 
   async function file(text, scope, mine, label) {
-    const made = await notes.propose(text, scope.kind === 'personal' ? undefined : { kind: 'circle', circleId: scope.circleId });
+    // R-028 D5: the browser's zone goes with the note, so the model knows the note's own date
+    const made = await notes.propose(text, scope.kind === 'personal' ? undefined : { kind: 'circle', circleId: scope.circleId }, timeZone());
     if (mine !== epoch) return DROPPED;
     if (!made.ok) {
       signedOut(made.error);

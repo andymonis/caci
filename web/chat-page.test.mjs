@@ -86,7 +86,7 @@ describe('the chat on Home', () => {
     page.el('chat-thread').scrollHeight = 500;
     await send(page, 'Mum now takes 2 tablets');
     expect(svc.keys().filter((k) => k.startsWith('POST'))).toEqual(['POST /api/capture/propose', 'POST /api/capture/proposals/prop-aaa-1/approve']);
-    expect(svc.calls.find((c) => c.key === 'POST /api/capture/propose').body).toEqual({ text: 'Mum now takes 2 tablets' });
+    expect(svc.calls.find((c) => c.key === 'POST /api/capture/propose').body).toEqual({ text: 'Mum now takes 2 tablets', timeZone: expect.any(String) });
     const t = thread(page);
     expect(t.map((m) => [m.cls, m.text])).toEqual([['msg me', 'Mum now takes 2 tablets'], ['msg cacci', 'Recorded against your brain']]);
     expect(t[1].lines).toEqual(['Dose: 2 tablets']);

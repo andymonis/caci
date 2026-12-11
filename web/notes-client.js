@@ -355,13 +355,15 @@ export function createNotesClient({ fetchFn }) {
     /** Which model files notes: `{ mode: 'demo' | 'anthropic' }`. */
     mode: () => call({ method: 'GET', path: () => '/api/capture/mode', parse: modeOf }),
     /** Asks the model how to file a note. The note is checked first: 1 to 8,000 characters after trimming. Nothing is written. */
-    propose(text, scope) {
+    propose(text, scope, timeZone) {
       const note = typeof text === 'string' ? text.trim() : '';
       if (note === '') return Promise.resolve(fail({ kind: 'invalid', field: 'text', message: 'Write a note first.' }));
       if ([...note].length > NOTE_MAX) return Promise.resolve(fail({ kind: 'invalid', field: 'text', message: `A note is at most 8,000 characters.` }));
       const target = proposeScope(scope);
       if (target === null) return Promise.resolve(badScope());
-      return call({ method: 'POST', path: () => '/api/capture/propose', body: { text: note, ...(target === undefined ? {} : { scope: target }) }, parse: proposalOf, fields: ['text', 'scope'] });
+      // R-028 D5: the person's zone, so the note's own date goes to the model; left out when not a plausible zone name
+      const zone = typeof timeZone === 'string' && timeZone !== '' && timeZone.length <= TIME_ZONE_MAX ? timeZone : undefined;
+      return call({ method: 'POST', path: () => '/api/capture/propose', body: { text: note, ...(target === undefined ? {} : { scope: target }), ...(zone === undefined ? {} : { timeZone: zone }) }, parse: proposalOf, fields: ['text', 'scope', 'timeZone'] });
     },
     /**
      * Asks CaCi for a status update (R-011): free text of 1 to 500 characters after trimming, and optionally the

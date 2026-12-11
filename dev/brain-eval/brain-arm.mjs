@@ -255,7 +255,8 @@ export async function runBrainArm({ lib, controls, scenario, fileWith, answerWit
       seededSoFar = due;
     }
     const before = filer.log.length;
-    const proposed = await filerCaci.propose(token, { text: note.text });
+    // R-028 D5: the note's own date (its `at`, in UTC) goes to the model as today
+    const proposed = await filerCaci.propose(token, { text: note.text, timeZone: 'UTC' });
     let error = null;
     const replaced = proposed.ok && Array.isArray(proposed.value.summary?.removed) ? proposed.value.summary.removed.map((r) => ({ id: r.id, title: r.title, summary: r.summary })) : [];
     let tidied = 0;

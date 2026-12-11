@@ -184,6 +184,18 @@ describe('propose', () => {
     expect(a.modelCalls).toBe(0);
   });
 
+  it('takes the person\'s time zone (R-028 D5): a real zone is accepted, anything else is a 422 naming timeZone and the model is not asked', async () => {
+    const a = await start();
+    const token = await signIn(a, 'ann');
+    for (const timeZone of ['Mars/Olympus', 5, '']) {
+      const r = await call(a.port, 'POST', '/api/capture/propose', { token, body: { text: 'a note', timeZone } });
+      expect(r.status, String(timeZone)).toBe(422);
+      expect(r.json.error.field).toBe('timeZone');
+    }
+    expect(a.modelCalls).toBe(0);
+    expect((await call(a.port, 'POST', '/api/capture/propose', { token, body: { text: 'a note', timeZone: 'Europe/London' } })).status).toBe(201);
+  });
+
   it('is 401 without a session, and clears a stale cookie', async () => {
     const a = await start();
     const none = await propose(a, undefined);

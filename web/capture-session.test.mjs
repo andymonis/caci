@@ -60,7 +60,7 @@ describe('proposing', () => {
     const { s, calls } = await known({ propose: okv(proposal({ rationale: 'because' })) });
     const r = await s.propose('a note');
     expect(r).toMatchObject({ ok: true, proposal: { id: P } });
-    expect(calls.find((c) => c.name === 'propose').args).toEqual(['a note']);
+    expect(calls.find((c) => c.name === 'propose').args).toEqual(['a note', undefined, 'Europe/London']);
     expect(s.getState()).toMatchObject({ phase: 'preview', proposal: { id: P, rationale: 'because' }, canPropose: false, outcome: null });
     expect(names(calls)).not.toContain('approve');
   });
@@ -322,14 +322,14 @@ describe('capturing into a scope', () => {
     const circle = { kind: 'circle', circleId: 'c0123456789abcdef', circleName: 'Parent' };
     const { s, calls } = await known({ propose: okv(proposal({ scope: circle })) });
     expect(await s.propose('a note', CIRCLE)).toMatchObject({ ok: true });
-    expect(calls.find((c) => c.name === 'propose')?.args).toEqual(['a note', CIRCLE]);
+    expect(calls.find((c) => c.name === 'propose')?.args).toEqual(['a note', CIRCLE, 'Europe/London']);
     expect(s.getState().proposal.scope).toEqual(circle);
   });
 
-  it('with no scope the client is called as before', async () => {
+  it('with no scope the client gets no scope, and the browser zone (R-028 D5)', async () => {
     const { s, calls } = await known({ propose: okv(proposal()) });
     await s.propose('a note');
-    expect(calls.find((c) => c.name === 'propose')?.args).toEqual(['a note']);
+    expect(calls.find((c) => c.name === 'propose')?.args).toEqual(['a note', undefined, 'Europe/London']);
   });
 
   it('approving tells the listener where the note was written, so that place is reloaded', async () => {

@@ -2,6 +2,7 @@ import { err, ok, type Result } from '../../../graph_store/index.js';
 import type { Controls } from '../../controls/controls.js';
 import { resolveModel, type LlmConfig, type ModelTier } from '../../config.js';
 import { llmError, type LlmError } from '../../errors.js';
+import { isDay } from '../../fact-dates.js';
 import type { ModelClient, ModelMessage, ModelOutput, ModelResponse } from '../../model-client.js';
 import { makeEmitter, type Emit, type TraceEvent } from '../../trace.js';
 import { addUsage, isValidUsage, NO_USAGE, type TokenUsage } from '../../usage.js';
@@ -25,6 +26,8 @@ export interface CategoriseInput {
    * name some in the proposal's `replaces`. Leave out or empty to offer none (and so allow none).
    */
   readonly existing?: readonly ExistingNote[];
+  /** Today in the person's time zone, `YYYY-MM-DD` (R-028 D5): stated to the model so it can resolve "next Sunday". Leave out for none. */
+  readonly today?: string;
 }
 
 export interface CategoriseOptions {
@@ -80,7 +83,7 @@ export interface CategoriseDeps {
 // The deep tier thinks before it answers, and thinking counts against the output limit and takes time (2026-12-10).
 export const DEFAULT_CATEGORISE_OPTIONS = Object.freeze({ timeoutMs: 60_000, maxOutputTokens: 8000 });
 
-const INPUT_FIELDS: readonly string[] = Object.freeze(['text', 'graphId', 'itemId', 'requestId', 'categories', 'existing']);
+const INPUT_FIELDS: readonly string[] = Object.freeze(['text', 'graphId', 'itemId', 'requestId', 'categories', 'existing', 'today']);
 const OPTION_FIELDS: readonly string[] = Object.freeze(['model', 'tier', 'signal', 'timeoutMs', 'maxOutputTokens', 'maxOps', 'maxTextChars', 'maxContextChars', 'context', 'trace']);
 const NUMBER_OPTIONS: readonly string[] = Object.freeze(['timeoutMs', 'maxOutputTokens', 'maxOps', 'maxTextChars', 'maxContextChars']);
 /** The most of a rejected reply, or of the reasons, that is sent back for the repair attempt. */
@@ -113,6 +116,7 @@ function checkInput(input: unknown, guard: GuardSettings): LlmError | undefined 
   if (!Array.isArray(categories)) return config('categorise input.categories: must be a list (it may be empty)');
   const { existing } = input;
   if (existing !== undefined && !Array.isArray(existing)) return config('categorise input.existing: must be a list of { title, summary } (it may be empty)');
+  if (input.today !== undefined && !isDay(input.today)) return config('categorise input.today: must be a real day like "2027-06-06"');
   // A made-up good reply for these ids: if the guard would refuse the ids, say so now rather than after the model has answered.
   const probe = guardReply(
     { kind: 'json', value: { ops: [{ op: 'upsertNode', partition: 'item', id: itemId }, { op: 'link', item: itemId, category: 'probe' }] } },
@@ -180,7 +184,7 @@ async function run(
   if (!context.ok) return context;
   const prompt = buildPrompt(
     deps.controls.categorise,
-    { text: input.text, context: context.value.text, itemId: input.itemId, ...(limits.maxReplaces > 0 && input.existing !== undefined ? { existing: input.existing } : {}) },
+    { text: input.text, context: context.value.text, itemId: input.itemId, ...(limits.maxReplaces > 0 && input.existing !== undefined ? { existing: input.existing } : {}), ...(input.today === undefined ? {} : { today: input.today }) },
     {
       maxOps: settings.maxOps,
       ...(options?.maxTextChars === undefined ? {} : { maxTextChars: options.maxTextChars }),

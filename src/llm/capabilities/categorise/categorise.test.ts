@@ -320,6 +320,7 @@ describe('categorise: what is refused before any model call', () => {
     ['input that is not an object', 'a note', 'must be an object'],
     ['null input', null, 'must be an object'],
     ['an unknown input field', { ...INPUT, mode: 'replace' }, 'unknown field "mode"'],
+    ['a today that is not a real day (R-028 D5)', { ...INPUT, today: '2027-13-01' }, 'categorise input.today: must be a real day'],
     ['a graph id with capitals', { ...INPUT, graphId: 'My Notes' }, 'graphId'],
     ['an empty graph id', { ...INPUT, graphId: '' }, 'graphId'],
     ['a graph id that is not text', { ...INPUT, graphId: 5 }, 'must be text'],

@@ -5,6 +5,7 @@ import { renderTemplate } from '../../controls/template.js';
 import { llmError, type LlmError } from '../../errors.js';
 import type { ModelMessage } from '../../model-client.js';
 import { escapeForBlock } from '../../text-blocks.js';
+import { isDay, weekdayOf } from '../../fact-dates.js';
 import type { PromptParts } from '../../trace.js';
 import { CATEGORISE_OPS, type AllowedOp } from './context.js';
 
@@ -21,6 +22,8 @@ export interface PromptInput {
    * `<existing>` block and may name some of those numbers in `replaces`; it never sees their ids. Leave out or empty for none.
    */
   readonly existing?: readonly ExistingNote[];
+  /** Today in the person's time zone, `YYYY-MM-DD` (R-028 D5), so the model can work out "next Sunday". Leave out for none. */
+  readonly today?: string;
 }
 
 /** One already-filed note, as the categoriser is shown it. */
@@ -118,8 +121,9 @@ export function existingLines(existing: readonly ExistingNote[]): string {
  * The two blocks of the user message: the category context (part 2) and the note (part 1), each escaped, in its own block. When there
  * are existing notes, their block follows the categories inside the same part, so the template and the three parts do not change.
  */
-export function userBlocks(context: string, text: string, existing: readonly ExistingNote[] = []): { readonly contextBlock: string; readonly requestBlock: string } {
-  const categories = `<categories>\n${escapeForBlock(context)}\n</categories>`;
+export function userBlocks(context: string, text: string, existing: readonly ExistingNote[] = [], today?: string): { readonly contextBlock: string; readonly requestBlock: string } {
+  // R-028 D5: today's date, written by the controller (never by a person), before the categories; absent, the message is as before
+  const categories = `${today === undefined ? '' : `<today>\n${today}, a ${weekdayOf(today)}\n</today>\n`}<categories>\n${escapeForBlock(context)}\n</categories>`;
   const contextBlock = existing.length === 0 ? categories : `${categories}\n<existing>\n${escapeForBlock(existingLines(existing))}\n</existing>`;
   return { contextBlock, requestBlock: `<note>\n${escapeForBlock(text)}\n</note>` };
 }
@@ -179,7 +183,8 @@ export function buildOutputSchema(settings: CategoriseSettings, allowedOps: read
 
 function check(input: unknown, options: unknown): LlmError | undefined {
   if (!isObject(input)) return llmError('CONFIG', 'prompt input: must be an object like { text, context, itemId }');
-  const { text, context, itemId, existing, ...extra } = input;
+  const { text, context, itemId, existing, today, ...extra } = input;
+  if (today !== undefined && !isDay(today)) return llmError('CONFIG', 'prompt input.today: must be a real day like "2027-06-06"');
   const unknownField = Object.keys(extra)[0];
   if (unknownField !== undefined) return llmError('CONFIG', `prompt input: unknown field "${unknownField}"`);
   if (typeof itemId !== 'string' || !SAFE_ID.test(itemId)) {
@@ -225,7 +230,7 @@ export function buildPrompt(controls: CategoriseControls, input: PromptInput, op
     const schema = buildOutputSchema(controls.settings, CATEGORISE_OPS, settings.maxOps, existing.length);
     if (!schema.ok) return schema;
     const system = buildSystemPrompt(controls, input.itemId, CATEGORISE_OPS, settings.maxOps);
-    const blocks = userBlocks(input.context, input.text, existing);
+    const blocks = userBlocks(input.context, input.text, existing, input.today);
     return ok({
       system,
       messages: [{ role: 'user', content: renderTemplate(controls.frame, blocks) }],

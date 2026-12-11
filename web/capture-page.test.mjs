@@ -120,7 +120,7 @@ describe('proposing', () => {
   it('sends the trimmed note and shows the preview as text: the service\'s text, the operations, the reason, the mode and the expiry; nothing is written', async () => {
     const { page, svc } = await start({ 'POST /api/capture/propose': proposed() });
     await propose(page, '  Dr Patel booked my blood test  ');
-    expect(svc.calls.find((c) => c.key === 'POST /api/capture/propose').body).toEqual({ text: 'Dr Patel booked my blood test' });
+    expect(svc.calls.find((c) => c.key === 'POST /api/capture/propose').body).toEqual({ text: 'Dr Patel booked my blood test', timeZone: expect.any(String) });
     expect(page.el('capture-preview').hidden).toBe(false);
     expect(page.el('capture-form-section').hidden).toBe(true);
     expect(page.focused().id).toBe('capture-preview-heading');
@@ -447,10 +447,10 @@ describe('choosing where a note goes', () => {
     expect(solo.page.el('capture-scope-readonly').textContent).toBe('');
   });
 
-  it('a note for the own notes sends nothing but the text', async () => {
+  it('a note for the own notes sends only the text and the browser zone (R-028 D5)', async () => {
     const { page, svc } = await start({ ...LIST, 'POST /api/capture/propose': proposed({ scope: { kind: 'personal' } }) });
     await propose(page);
-    expect(posts(svc)[0].body).toEqual({ text: 'Dr Patel booked my blood test' });
+    expect(posts(svc)[0].body).toEqual({ text: 'Dr Patel booked my blood test', timeZone: expect.any(String) });
     expect(page.el('capture-preview-scope').textContent).toBe('Goes to your own notes.');
     expect(page.el('capture-preview-scope-notice').textContent).toBe('This note will be added to your own notes. Only you can read it.');
   });
@@ -462,7 +462,7 @@ describe('choosing where a note goes', () => {
     expect(page.el('capture-scope-notice').textContent).toBe(said);
     expect(page.el('capture-scope').value).toBe(`circle:${C1}`);
     await propose(page);
-    expect(posts(svc)[0].body).toEqual({ text: 'Dr Patel booked my blood test', scope: { kind: 'circle', circleId: C1 } });
+    expect(posts(svc)[0].body).toEqual({ text: 'Dr Patel booked my blood test', scope: { kind: 'circle', circleId: C1 }, timeZone: expect.any(String) });
     expect(page.el('capture-preview-scope').textContent).toBe(`Goes to the circle "${HOSTILE}".`);
     expect(page.el('capture-preview-scope-notice').textContent).toBe(said);
     expect(page.el('capture-scope').disabled).toBe(true);
@@ -517,7 +517,7 @@ describe('choosing where a note goes', () => {
     expect(page.el('capture-scope-error').hidden).toBe(false);
     expect(page.el('capture-scope-error').textContent).toContain('Notes go to your own notes.');
     await propose(page);
-    expect(posts(svc)[0].body).toEqual({ text: 'Dr Patel booked my blood test' });
+    expect(posts(svc)[0].body).toEqual({ text: 'Dr Patel booked my blood test', timeZone: expect.any(String) });
   });
 
   it('leaving the screen forgets the choice', async () => {

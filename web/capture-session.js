@@ -9,12 +9,13 @@
 // - The mode comes from the service; until it is known nothing can be proposed (`canPropose` is false).
 
 import { failed } from './circles-session.js';
+import { browserTimeZone } from './status-session.js';
 
 const BUSY = Object.freeze({ ok: false, kind: 'busy', message: 'Please wait: the last request is still being sent.' });
 /** What an answer that arrives after `reset()` becomes: nothing happens and nobody is told. */
 const DROPPED = Object.freeze({ ok: false, kind: 'dropped', message: '' });
 
-export function createCaptureSession({ client, onSignedOut, onWritten }) {
+export function createCaptureSession({ client, onSignedOut, onWritten, timeZone = browserTimeZone }) {
   if (!client || typeof client.propose !== 'function') throw new TypeError('createCaptureSession needs a notes client');
   let epoch = 0;
   let busy = false;
@@ -107,7 +108,8 @@ export function createCaptureSession({ client, onSignedOut, onWritten }) {
       if (mode.status !== 'known') return Promise.resolve({ ok: false, kind: 'mode-unknown', message: 'Could not tell which model files your notes.' });
       if (proposal !== null) return Promise.resolve({ ok: false, kind: 'pending', message: 'Approve or reject the current proposal first.' });
       return exclusive(async (mine) => {
-        const r = scope === undefined ? await client.propose(text) : await client.propose(text, scope);
+        // R-028 D5: the browser's zone goes with the note, so the model knows the note's own date
+        const r = await client.propose(text, scope, timeZone());
         if (mine !== epoch) return DROPPED;
         if (!r.ok) return r.error.field === undefined ? failed(r.error) : { ...failed(r.error), errors: { [r.error.field]: r.error.message } };
         proposal = r.value;

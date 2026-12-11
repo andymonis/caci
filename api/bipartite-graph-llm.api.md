@@ -48,6 +48,7 @@ export interface CategoriseInput {
     // (undocumented)
     readonly requestId?: string;
     readonly text: string;
+    readonly today?: string;
 }
 
 // @public (undocumented)
@@ -222,6 +223,9 @@ export interface HorizonWindow {
 export function horizonWindow(now: number, timeZone: string, horizon: Horizon): Result<HorizonWindow, LlmError>;
 
 // @public
+export const isDay: (text: unknown) => text is string;
+
+// @public
 export const isDue: (data: Readonly<Record<string, unknown>> | undefined) => boolean;
 
 // @public (undocumented)
@@ -291,6 +295,9 @@ export interface LlmInit {
     readonly controls: Controls;
     readonly now?: () => number;
 }
+
+// @public
+export function localDay(ms: number, timeZone: string): string;
 
 // @public
 export const MAX_RANGE_DAYS = 365;
@@ -613,6 +620,9 @@ export type TraceEvent =
     readonly elapsedMs: number;
     readonly error?: LlmError;
 };
+
+// @public
+export const weekdayOf: (day: string) => string;
 
 // Warnings were encountered during analysis:
 //

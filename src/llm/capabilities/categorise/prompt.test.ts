@@ -498,3 +498,18 @@ describe('facts in the prompt and the schema (R-015)', () => {
     }
   });
 });
+
+describe("today's date (R-028 D5)", () => {
+  it('goes first in the context part, with its weekday, and is absent when not given', () => {
+    const p = prompt({ today: '2027-06-06' });
+    expect(userMessage(p)).toContain('<today>\n2027-06-06, a Sunday\n</today>\n<categories>');
+    expect(p.parts.context.startsWith('<today>\n2027-06-06, a Sunday\n</today>\n')).toBe(true);
+    expect(userMessage(prompt())).not.toContain('<today>');
+  });
+  it('must be a real day', () => {
+    for (const today of ['2027-06', '2027-02-30', 'today', 5]) {
+      const r = buildPrompt(input({ today } as never));
+      expect(!r.ok && r.error.message, String(today)).toContain('prompt input.today: must be a real day');
+    }
+  });
+});

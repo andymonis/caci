@@ -239,7 +239,7 @@ export interface CaciController {
    * from the session: there is no way to name another). Holds the answer as a pending proposal owned by
    * them. Writes nothing.
    */
-  propose(token: unknown, input: { readonly text: unknown; readonly scope?: unknown }): Promise<Result<ProposalView, CaciError>>;
+  propose(token: unknown, input: { readonly text: unknown; readonly scope?: unknown; readonly timeZone?: unknown }): Promise<Result<ProposalView, CaciError>>;
   /**
    * A pending proposal, for its owner only. Anyone else (another account, an admin, a made-up id) gets exactly
    * the answer a missing proposal gets. Its owner is told when it has expired.
@@ -1060,8 +1060,10 @@ export function createCaciController(init: CaciControllerInit): CaciController {
       const userId = me.value.user.id;
 
       for (const key of Object.keys(input ?? {})) {
-        if (key !== 'text' && key !== 'scope') return err(caciError('INVALID_INPUT', `${key} is not accepted here`, { field: key }));
+        if (key !== 'text' && key !== 'scope' && key !== 'timeZone') return err(caciError('INVALID_INPUT', `${key} is not accepted here`, { field: key }));
       }
+      // R-028 D5: the person's zone gives the note's own date to the model; default UTC
+      if (input?.timeZone !== undefined && !isTimeZone(input.timeZone)) return err(caciError('INVALID_INPUT', 'timeZone must be a time zone name such as "Europe/London" or "UTC"', { field: 'timeZone' }));
       const text = input?.text;
       if (typeof text !== 'string') return err(caciError('INVALID_INPUT', 'text must be text', { field: 'text' }));
       if (text.trim() === '') return err(caciError('INVALID_INPUT', 'text must not be empty', { field: 'text' }));
@@ -1096,7 +1098,7 @@ export function createCaciController(init: CaciControllerInit): CaciController {
       reserved.set(reservation, userId);
       const usageScope: UsageScope = circle === undefined ? { kind: 'personal' } : { kind: 'circle', circleId: (circle.provenance as { circleId: string }).circleId };
       const call = init.usage?.begin({ userId, capability: 'categorise', scope: usageScope });
-      const proposeOptions = { ...(circle === undefined ? {} : { stamp: { contributedBy: userId } }), ...(call === undefined ? {} : { categorise: { trace: call.trace } }) };
+      const proposeOptions = { ...(circle === undefined ? {} : { stamp: { contributedBy: userId } }), ...(call === undefined ? {} : { categorise: { trace: call.trace } }), ...(typeof input.timeZone === 'string' ? { timeZone: input.timeZone } : {}) };
       try {
         let made;
         try {

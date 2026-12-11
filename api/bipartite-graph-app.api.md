@@ -342,6 +342,7 @@ export interface ProposeOptions {
     readonly stamp?: {
         readonly contributedBy: string;
     };
+    readonly timeZone?: string;
 }
 
 // @public

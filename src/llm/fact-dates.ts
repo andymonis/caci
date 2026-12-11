@@ -118,3 +118,17 @@ export function factDateText(data: Readonly<Record<string, unknown>> | undefined
   else text = `${shortDay(range.start)} to ${shortDay(range.end)}`;
   return data?.['due'] === true ? `${text} (due)` : text;
 }
+
+/** Whether text is one real day, `YYYY-MM-DD` (not a month). */
+export const isDay = (text: unknown): text is string => typeof text === 'string' && DAY.test(text) && parseFactDate(text) !== undefined;
+
+/** The calendar day (`YYYY-MM-DD`) of a moment in a time zone (an IANA name the caller has checked). R-028 D5. */
+export function localDay(ms: number, timeZone: string): string {
+  const parts = new Intl.DateTimeFormat('en-GB', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(new Date(ms));
+  const get = (type: string): string => parts.find((p) => p.type === type)?.value ?? '';
+  return `${get('year')}-${get('month')}-${get('day')}`;
+}
+
+const WEEKDAYS = Object.freeze(['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'] as const);
+/** The weekday of a day, `YYYY-MM-DD`: "Monday". */
+export const weekdayOf = (day: string): string => WEEKDAYS[new Date(`${day}T12:00:00Z`).getUTCDay()] ?? '';
