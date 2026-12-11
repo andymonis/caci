@@ -9,12 +9,12 @@ import type { ResolutionScope, ResolutionStore } from '../resolutions/index.js';
 import { readResolutionsPage, readResolveInput } from './resolve.js';
 import type { Verbs } from './verbs.js';
 import { DEFAULT_SEARCH_RESULTS, MAX_SEARCH_RESULTS, searchFacts, type FactHit } from './search.js';
-import { createStatusContext, type ResolvedLookup, type StatusContextLimits } from './status-context.js';
+import { createStatusContext, type CheckWindow, type ResolvedLookup, type StatusContextLimits } from './status-context.js';
 import type { UsageRecorder } from './usage-recorder.js';
 import type { UsageScope } from '../usage/index.js';
 import { capText, newLedgerId, SUMMARY_MAX, TITLE_MAX, type LedgerEntry, type LedgerScope, type LedgerStore } from '../ledger/index.js';
 import type { Horizon, Llm } from '../llm/index.js';
-import { isMonthCategoryId, isTimeZone } from '../llm/index.js';
+import { horizonWindow, isMonthCategoryId, isTimeZone } from '../llm/index.js';
 
 /** The longest note accepted: the categoriser's own limit, so a refusal here is clear and costs no model call. */
 export const MAX_NOTE_CHARS = 8000;
@@ -192,6 +192,8 @@ export interface StatusView {
   readonly entriesLeftOut: number;
   /** Facts left out because the asker has resolved them (R-025 D11); not part of `entriesLeftOut`. */
   readonly entriesResolved: number;
+  /** For a check (R-028 D8): dated facts left out because their date is outside the window. Absent for a typed request. */
+  readonly entriesOutsideWindow?: number;
 }
 
 /** What approving a proposal reports: which proposal, how many operations were written, and what they were. */
@@ -750,8 +752,15 @@ export function createCaciController(init: CaciControllerInit): CaciController {
         const all = only === undefined ? await readableScopes(token) : ok([only] as readonly ResolvedScope[]);
         if (!all.ok) return all;
         const lookup: ResolvedLookup | undefined = init.resolutions === undefined ? undefined : async (r, ids) => new Set((await (init.resolutions as ResolutionStore).listFor(userId, r.scope.kind === 'personal' ? { kind: 'personal' } : { kind: 'circle', circleId: r.scope.circleId }, ids)).map((x) => x.factId));
-        // a request in the person's own words is answered from the facts found for it (R-027 D18); a check keeps the newest (D20)
-        const context = await statusContext.read(all.value, clock(), lookup, check === undefined && pulse !== true ? text : undefined);
+        // a request in the person's own words is answered from the facts found for it (R-027 D18); a check reads the facts of its
+        // window through the months, then the newest undated ones (R-028 D8, D9)
+        let window: CheckWindow | undefined;
+        if (horizon !== undefined) {
+          const w = horizonWindow(clock(), timeZone, horizon);
+          if (!w.ok) return err({ source: 'llm' as const, error: w.error });
+          window = { fromDay: w.value.fromDay, toDay: w.value.toDay };
+        }
+        const context = await statusContext.read(all.value, clock(), lookup, check === undefined && pulse !== true ? text : undefined, window);
         if (!context.ok) return context;
         reportResolutions(context.value.resolutionsUnavailable);
         statusHourly.record(userId, clock()); // the model is about to be asked
@@ -796,6 +805,7 @@ export function createCaciController(init: CaciControllerInit): CaciController {
             entriesUsed: context.value.entries.length,
             entriesLeftOut: context.value.entriesLeftOut,
             entriesResolved: context.value.entriesResolved,
+            ...(window === undefined ? {} : { entriesOutsideWindow: context.value.entriesOutsideWindow }),
           }),
         );
       } finally {

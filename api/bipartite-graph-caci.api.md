@@ -275,6 +275,8 @@ export const DEFAULT_STATUS_CONTEXT_LIMITS: Readonly<{
     maxPerScope: 200;
     maxReadPerScope: 2000;
     maxConcurrentReads: 4;
+    dueLookbackDays: 90;
+    maxPerMonth: 500;
 }>;
 
 // @public
@@ -559,8 +561,10 @@ export interface SourceView {
 
 // @public (undocumented)
 export interface StatusContextLimits {
+    readonly dueLookbackDays?: number;
     readonly maxConcurrentReads?: number;
     readonly maxEntryChars?: number;
+    readonly maxPerMonth?: number;
     readonly maxPerScope?: number;
     readonly maxReadPerScope?: number;
     readonly maxTotalChars?: number;
@@ -570,6 +574,7 @@ export interface StatusContextLimits {
 export interface StatusView {
     // (undocumented)
     readonly entriesLeftOut: number;
+    readonly entriesOutsideWindow?: number;
     readonly entriesResolved: number;
     readonly entriesUsed: number;
     // (undocumented)

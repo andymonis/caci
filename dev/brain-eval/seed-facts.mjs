@@ -151,7 +151,9 @@ export async function writeSeedFacts(lib, adapter, graphId, facts) {
       ops.push({ op: 'upsertNode', partition: 'item', id, data: { title: f.title, summary: f.summary, key: f.key, ...(f.when === undefined ? {} : { when: f.when }), ...(f.due === true ? { due: true } : {}) } });
       for (const c of f.categories) ops.push({ op: 'link', item: id, category: c.id });
     }
-    const w = await lib.write(adapter, { version: 1, kind: 'mutation', graphId, ops });
+    // a dated fact is linked to its months by the product's own code (R-028 D7), when the caller gives it
+    const mutation = { version: 1, kind: 'mutation', graphId, ops };
+    const w = await lib.write(adapter, lib.withMonthLinks === undefined ? mutation : lib.withMonthLinks(mutation));
     if (!w.ok) throw new Error(`could not write the seeded facts: ${w.error.message}`);
   }
 }

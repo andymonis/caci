@@ -2,6 +2,8 @@
 // default) on a real SQLite file in a temporary folder (deleted afterwards), then the answer context for typed questions is
 // timed. Local development only, never published; built on the dist (`npm run build` first).
 //
+// A check (R-028 D15) is timed the same way: Coming up over the scenario's month, through the month categories.
+//
 //   node dev/bench/retrieval.mjs [--facts 10000] [--samples 30]
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -30,7 +32,7 @@ try {
   const adapter = createSqliteAdapter({ path: join(dir, 'graphs.db') });
   const created = await graph.createGraph(adapter, 'g');
   if (!created.ok) throw new Error(created.error.message);
-  const lib = { query: graph.query, write: graph.write, createItemIdGenerator: app.createItemIdGenerator };
+  const lib = { query: graph.query, write: graph.write, createItemIdGenerator: app.createItemIdGenerator, withMonthLinks: app.withMonthLinks };
   // the scenario's notes as facts filed under the ride, between the seeded ones
   const own = scenario.notes.map((n, i) => ({ at: Date.parse(n.at.length === 10 ? `${n.at}T09:00:00Z` : `${n.at}Z`.replace('ZZ', 'Z')), title: `Hydra Ride: note ${i + 1}`, summary: n.text, key: `hydra ride / note ${i + 1}`, categories: [{ id: 'hydra-ride', name: 'Hydra Ride' }] }));
   const all = [...seedFacts(scenario, facts, 1), ...own].sort((a, b) => a.at - b.at);
@@ -51,6 +53,17 @@ try {
   const p50 = percentile(times, 50);
   const p95 = percentile(times, 95);
   process.stdout.write(`retrieval on SQLite: ${all.length} facts (built in ${(built / 1000).toFixed(1)} s); ${samples} questions: p50 ${p50.toFixed(1)} ms, p95 ${p95.toFixed(1)} ms, max ${times.at(-1).toFixed(1)} ms; target under ${TARGET_MS} ms at p95: ${p95 < TARGET_MS ? 'ok' : 'OVER TARGET'}\n`);
+  // a check (R-028 D15): Coming up from 20 May 2027, through the window's months and the lookback, then the newest undated facts
+  const checks = [];
+  for (let i = 0; i < samples; i++) {
+    const t = performance.now();
+    const r = await context.read([scope], Date.UTC(2027, 4, 20, 12), undefined, undefined, { fromDay: '2027-05-20', toDay: '2027-06-19' });
+    checks.push(performance.now() - t);
+    if (!r.ok) throw new Error(JSON.stringify(r.error));
+  }
+  checks.sort((a, b) => a - b);
+  const c95 = percentile(checks, 95);
+  process.stdout.write(`a check on SQLite (Coming up, ${all.filter((f) => f.when !== undefined).length} dated facts): p50 ${percentile(checks, 50).toFixed(1)} ms, p95 ${c95.toFixed(1)} ms, max ${checks.at(-1).toFixed(1)} ms; target under ${TARGET_MS} ms at p95: ${c95 < TARGET_MS ? 'ok' : 'OVER TARGET'}\n`);
   await adapter.close();
 } finally {
   rmSync(dir, { recursive: true, force: true });
