@@ -122,11 +122,14 @@ describe('writeSeedFacts', () => {
     // a dated fact also carries its date (R-028 D14), and a bill is due
     expect(items.every((n, k) => Object.keys(n.data).sort().join() === ['key', 'summary', 'title', ...(facts[k].when === undefined ? [] : ['when']), ...(facts[k].due === true ? ['due'] : [])].sort().join() && n.id.startsWith('note-'))).toBe(true);
     expect(items.every((n, k) => n.data.when === facts[k].when)).toBe(true);
-    expect(out.edges).toHaveLength(facts.reduce((n, f) => n + f.categories.length, 0));
+    // each fact's own categories, and a dated fact's month (R-028 D7, through the product's withMonthLinks)
+    expect(out.edges).toHaveLength(facts.reduce((n, f) => n + f.categories.length + (f.when === undefined ? 0 : 1), 0));
+    for (const [k, f] of facts.entries()) if (f.when !== undefined) expect(out.edges).toContainEqual(expect.objectContaining({ item: items[k].id, category: `when-${f.when.slice(0, 7)}` }));
     const categories = new Map(out.nodes.filter((n) => n.partition === 'category').map((n) => [n.id, n.data]));
     // a category the graph already held keeps its data; a new one gets its name
     expect(categories.get('events')).toEqual({ name: 'Our events', note: 'kept' });
     expect(categories.get('shopping')).toEqual({ name: 'Shopping' });
+    expect([...categories.keys()].filter((id) => id.startsWith('when-')).every((id) => /^when-\d{4}-\d{2}$/.test(id))).toBe(true);
   });
 });
 

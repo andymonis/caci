@@ -1,5 +1,5 @@
 // The real pieces the brain-eval arms need, built from the sources, for the tests.
-import { createController, createItemIdGenerator } from '../../src/app/index.ts';
+import { createController, createItemIdGenerator, withMonthLinks } from '../../src/app/index.ts';
 import { createCaciController } from '../../src/caci/index.ts';
 import { createMemoryAdapter } from '../../src/graph_store/adapters/memory/index.ts';
 import { query, write } from '../../src/graph_store/index.ts';
@@ -15,5 +15,6 @@ export const lib = {
   createRegistrationThrottle, createController, createItemIdGenerator, createCaciController, createLlm: llm.createLlm, createLlmConfig: llm.createLlmConfig,
   createDemoModelClient: llm.createDemoModelClient, createScriptedModelClient: testing.createScriptedModelClient, query, write,
   checkTexts: checkTextsOrThrow(controlsFiles),
+  withMonthLinks,
 };
 export const demoClient = () => llm.createDemoModelClient();

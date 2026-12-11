@@ -17,6 +17,7 @@ export async function loadBuiltPieces() {
     createLlm: llm.createLlm, createLlmConfig: llm.createLlmConfig, createDemoModelClient: llm.createDemoModelClient, createScriptedModelClient: testing.createScriptedModelClient,
     DEFAULT_TIERS: llm.DEFAULT_TIERS, createAnthropicClient: anthropic.createAnthropicClient, readAnthropicKey: anthropic.readAnthropicKey,
     checkTexts: checkTextsOrThrow(controlsFiles),
+    withMonthLinks: app.withMonthLinks,
   };
   return { lib, controlsFiles };
 }
