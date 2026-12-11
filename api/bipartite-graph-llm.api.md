@@ -78,6 +78,9 @@ export interface CategoriseSettings {
         readonly summary: string;
         readonly key: string;
         readonly confirmed: string;
+        readonly when: string;
+        readonly until: string;
+        readonly due: string;
         readonly name: string;
     };
     // (undocumented)
@@ -158,6 +161,14 @@ export function createLlm(init: LlmInit): Llm;
 // @public
 export function createLlmConfig(input?: LlmConfigInput): Result<LlmConfig, LlmError>;
 
+// @public
+export interface DateRange {
+    // (undocumented)
+    readonly end: string;
+    // (undocumented)
+    readonly start: string;
+}
+
 // @public (undocumented)
 export interface DeadlineOptions {
     readonly signal?: AbortSignal | undefined;
@@ -180,6 +191,15 @@ export interface ExistingNote {
     readonly title: string;
 }
 
+// @public
+export function factDateProblems(where: string, data: Readonly<Record<string, unknown>>): string[];
+
+// @public
+export function factDateText(data: Readonly<Record<string, unknown>> | undefined): string | undefined;
+
+// @public
+export function factRange(data: Readonly<Record<string, unknown>> | undefined): DateRange | undefined;
+
 // @public (undocumented)
 export type Horizon = (typeof HORIZONS)[number];
 
@@ -201,8 +221,14 @@ export interface HorizonWindow {
 // @public
 export function horizonWindow(now: number, timeZone: string, horizon: Horizon): Result<HorizonWindow, LlmError>;
 
+// @public
+export const isDue: (data: Readonly<Record<string, unknown>> | undefined) => boolean;
+
 // @public (undocumented)
 export const isHorizon: (value: unknown) => value is Horizon;
+
+// @public
+export const isMonthCategoryId: (id: string) => boolean;
 
 // @public
 export function isTimeZone(name: unknown): name is string;
@@ -265,6 +291,9 @@ export interface LlmInit {
     readonly controls: Controls;
     readonly now?: () => number;
 }
+
+// @public
+export const MAX_RANGE_DAYS = 365;
 
 // @public (undocumented)
 export const MAX_TEMPLATE_CHARS = 16000;
@@ -331,11 +360,29 @@ export interface ModelResponse {
 // @public (undocumented)
 export type ModelTier = (typeof MODEL_TIERS)[number];
 
+// @public
+export const MONTH_CATEGORY_PREFIX = "when-";
+
+// @public
+export const monthCategoryId: (month: string) => string;
+
+// @public
+export const monthName: (month: string) => string;
+
+// @public
+export function monthsOf(range: DateRange): string[];
+
 // @public (undocumented)
 export const NO_USAGE: TokenUsage;
 
 // @public
+export const overlaps: (a: DateRange, b: DateRange) => boolean;
+
+// @public
 export function parseControls(files: unknown): Result<Controls, readonly string[]>;
+
+// @public
+export function parseFactDate(text: unknown): DateRange | undefined;
 
 // @public
 export function parseTemplate(file: string, source: unknown, rules: TemplateRules): {
@@ -569,7 +616,7 @@ export type TraceEvent =
 
 // Warnings were encountered during analysis:
 //
-// dist/llm/controls/settings.d.ts:59:5 - (ae-forgotten-export) The symbol "Range" needs to be exported by the entry point index.d.ts
+// dist/llm/controls/settings.d.ts:62:5 - (ae-forgotten-export) The symbol "Range" needs to be exported by the entry point index.d.ts
 // dist/llm/model-client.d.ts:52:5 - (ae-forgotten-export) The symbol "JsonValue" needs to be exported by the entry point index.d.ts
 // dist/llm/trace.d.ts:26:5 - (ae-forgotten-export) The symbol "PromptParts" needs to be exported by the entry point index.d.ts
 

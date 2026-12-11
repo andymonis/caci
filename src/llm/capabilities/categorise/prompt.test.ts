@@ -459,11 +459,22 @@ describe('facts in the prompt and the schema (R-015)', () => {
   };
   it('with more than one fact allowed, an item may carry a key (asked for, optional); with one, it does not', () => {
     const many = itemData(buildOutputSchema({ ...SETTINGS, maxFacts: 8 }, CATEGORISE_OPS, 40));
-    expect(Object.keys(many.properties)).toEqual(['title', 'summary', 'key', 'confirmed']);
+    expect(Object.keys(many.properties)).toEqual(['title', 'summary', 'key', 'confirmed', 'when', 'until', 'due']);
     expect(many.required).toEqual(['title', 'summary']);
     expect(many.properties.key).toMatchObject({ type: 'string', minLength: 1, maxLength: SETTINGS.keyMaxChars, description: SETTINGS.descriptions.key });
     const one = itemData(buildOutputSchema({ ...SETTINGS, maxFacts: 1 }, CATEGORISE_OPS, 40));
-    expect(Object.keys(one.properties)).toEqual(['title', 'summary', 'confirmed']);
+    expect(Object.keys(one.properties)).toEqual(['title', 'summary', 'confirmed', 'when', 'until', 'due']);
+  });
+  it('an item may carry its date: when and until as day or month text, due true only, all optional, described by the controls (R-028 D2, D3)', () => {
+    const data = itemData(buildOutputSchema(SETTINGS, CATEGORISE_OPS, 40));
+    expect(data.properties.when).toEqual({ type: 'string', pattern: '^\\d{4}-\\d{2}(-\\d{2})?$', description: SETTINGS.descriptions.when });
+    expect(data.properties.until).toEqual({ type: 'string', pattern: '^\\d{4}-\\d{2}(-\\d{2})?$', description: SETTINGS.descriptions.until });
+    expect(data.properties.due).toEqual({ type: 'boolean', enum: [true], description: SETTINGS.descriptions.due });
+    for (const f of ['when', 'until', 'due']) expect(data.required).not.toContain(f);
+    const pattern = new RegExp((data.properties.when as { pattern: string }).pattern);
+    expect(pattern.test('2027-06')).toBe(true);
+    expect(pattern.test('2027-06-06')).toBe(true);
+    expect(pattern.test('June')).toBe(false);
   });
   it('an item may say it is confirmed, true only and optional, with the description from the controls (R-027 D8)', () => {
     const data = itemData(buildOutputSchema(SETTINGS, CATEGORISE_OPS, 40));

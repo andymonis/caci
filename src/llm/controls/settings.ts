@@ -16,7 +16,7 @@ export interface CategoriseSettings {
   readonly titleMaxChars: number;
   readonly summaryMaxChars: number;
   readonly categoryNameMaxChars: number;
-  readonly descriptions: { readonly title: string; readonly summary: string; readonly key: string; readonly confirmed: string; readonly name: string };
+  readonly descriptions: { readonly title: string; readonly summary: string; readonly key: string; readonly confirmed: string; readonly when: string; readonly until: string; readonly due: string; readonly name: string };
 }
 
 export interface StatusSettings {
@@ -83,8 +83,13 @@ const STATUS_RANGES: Readonly<Record<Exclude<keyof StatusSettings, 'descriptions
 export const SETTING_RANGES = Object.freeze({ categorise: CATEGORISE_RANGES, status: STATUS_RANGES });
 
 const CATEGORISE_DESCRIPTIONS = ['title', 'summary', 'key', 'name'] as const;
-/** Descriptions a folder may leave out, with the text used then (R-027 D8 added `confirmed`; older candidate folders still load). */
-const CATEGORISE_OPTIONAL_DESCRIPTIONS: Readonly<Record<string, string>> = Object.freeze({ confirmed: 'Only true, and only when the note says this value is confirmed, final or fixed. Leave it out otherwise.' });
+/** Descriptions a folder may leave out, with the text used then (R-027 D8 added `confirmed`, R-028 D2 and D3 the dates; older candidate folders still load). */
+const CATEGORISE_OPTIONAL_DESCRIPTIONS: Readonly<Record<string, string>> = Object.freeze({
+  confirmed: 'Only true, and only when the note says this value is confirmed, final or fixed. Leave it out otherwise.',
+  when: 'The date the fact is on or due by: a day "2027-06-06", or a month "2027-06" when the note names only the month. Leave it out when there is no date.',
+  until: 'Only for something that runs over several days: its last day or month, in the same form as when.',
+  due: 'Only true, and only for something to do or pay by its date (a bill, a form, a renewal). Leave it out for an event.',
+});
 const STATUS_DESCRIPTIONS = ['headline', 'pointText', 'refs', 'nothing'] as const;
 export const MAX_DESCRIPTION_CHARS = 300;
 export const MAX_HORIZON_RULES_CHARS = 1000;

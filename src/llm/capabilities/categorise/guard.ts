@@ -2,6 +2,7 @@ import { err, ok, parseMutation, type JsonValue, type Mutation, type Result } fr
 import { type LlmError } from '../../errors.js';
 import type { ModelOutput } from '../../model-client.js';
 import { rejectionError } from '../../text-blocks.js';
+import { factDateProblems, MONTH_CATEGORY_PREFIX } from '../../fact-dates.js';
 import { CATEGORISE_OPS, type AllowedOp } from './context.js';
 import type { CategoriseSettings } from '../../controls/settings.js';
 
@@ -67,6 +68,9 @@ function historyProblems(where: string, partition: unknown, data: unknown): stri
     if (partition !== 'item') problems.push(`${where}: data.confirmed is only for facts (items), not categories`);
     else if (data.confirmed !== true) problems.push(`${where}: data.confirmed may only be true; leave it out when the note does not say the value is confirmed`);
   }
+  // R-028 D6: a fact's date, checked as dates; on a category it means nothing
+  if (partition === 'item') problems.push(...factDateProblems(where, data));
+  else for (const f of ['when', 'until', 'due']) if (f in data) problems.push(`${where}: data.${f} is only for facts (items), not categories`);
   return problems;
 }
 
@@ -152,9 +156,11 @@ function checkShape(value: unknown, context: GuardContext, options: Required<Gua
           if (typeof data.key !== 'string' || data.key.trim() === '' || [...data.key].length > options.keyMaxChars || /\p{Cc}/u.test(data.key)) problems.push(`${where}: data.key must be 1 to ${options.keyMaxChars} characters of plain text`);
         }
       } else if (op.partition !== 'category') problems.push(`${where}: partition must be "item" or "category"`);
+      else if (typeof op.id === 'string' && op.id.startsWith(MONTH_CATEGORY_PREFIX)) problems.push(`${where}: category ids starting "${MONTH_CATEGORY_PREFIX}" are the system's (dates are filed by the system from data.when); use another id`);
     } else {
       links++;
       if (typeof op.item === 'string') linked.add(op.item);
+      if (typeof op.category === 'string' && op.category.startsWith(MONTH_CATEGORY_PREFIX)) problems.push(`${where}: categories starting "${MONTH_CATEGORY_PREFIX}" are linked by the system from data.when; link the fact to its subject instead`);
       if (!facts.includes(op.item as string)) {
         problems.push(options.maxFacts === 1 || facts.length <= 1 ? `${where}: a link's item must be exactly ${JSON.stringify(context.itemId)}` : `${where}: a link's item must be the id of one of this reply's facts`);
       }

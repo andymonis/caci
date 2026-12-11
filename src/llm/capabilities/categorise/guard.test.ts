@@ -431,3 +431,27 @@ describe('history fields (R-027 D8, RB-04)', () => {
     expect(message(json(withData({ state: 'superseded' }, CATEGORY)))).toContain('data.state is set by the system');
   });
 });
+
+describe('dates on facts (R-028 D6)', () => {
+  const withData = (data: Record<string, unknown>, op: { op: string; partition: string; id: string; data: Record<string, unknown> } = ITEM) => ({ ...GOOD, ops: [{ ...op, data: { ...op.data, ...data } }, ...GOOD.ops.filter((o) => o !== op)] });
+  it('a fact may carry when, until and due, and they pass through to the mutation', () => {
+    const r = guard(json(withData({ when: '2027-06-06', until: '2027-06-08', due: true })));
+    expect(r.ok && r.value.mutation.ops[0]).toEqual({ ...ITEM, data: { ...ITEM.data, when: '2027-06-06', until: '2027-06-08', due: true }, mode: 'merge' });
+    expect(guard(json(withData({ when: '2027-06' }))).ok).toBe(true);
+  });
+  it('an impossible or out-of-order date, a due without a date, or a due that is not true is refused by name', () => {
+    expect(message(json(withData({ when: '2027-02-30' })))).toContain('ops[0]: data.when must be a real day');
+    expect(message(json(withData({ when: '2027-06-08', until: '2027-06-01' })))).toContain('data.until must not be before data.when');
+    expect(message(json(withData({ due: true })))).toContain('data.due needs data.when');
+    expect(message(json(withData({ when: '2027-06-08', due: 'yes' })))).toContain('data.due may only be true');
+  });
+  it('a category may not carry a date', () => {
+    for (const f of ['when', 'until', 'due']) expect(message(json(withData({ [f]: '2027-06' }, CATEGORY)))).toContain(`data.${f} is only for facts (items), not categories`);
+  });
+  it('the model may not create a when- category nor link to one: the system files dates', () => {
+    const made = { ...GOOD, ops: [...GOOD.ops, { op: 'upsertNode', partition: 'category', id: 'when-2027-06', data: { name: 'June 2027' } }] };
+    expect(message(json(made))).toContain('category ids starting "when-" are the system\'s');
+    const linked = { ...GOOD, ops: [...GOOD.ops, { op: 'link', item: ITEM.id, category: 'when-2027-06' }] };
+    expect(message(json(linked))).toContain('categories starting "when-" are linked by the system from data.when');
+  });
+});

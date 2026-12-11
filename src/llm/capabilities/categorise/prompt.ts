@@ -73,6 +73,10 @@ function dataShapes(settings: CategoriseSettings): Record<'item' | 'category', {
         ...(settings.maxFacts > 1 ? { key: { type: 'string', minLength: 1, maxLength: settings.keyMaxChars, description: settings.descriptions.key } } : {}),
         // R-027 D8: the one history-related field the model may set; the guard refuses any value but true
         confirmed: { type: 'boolean', enum: [true], description: settings.descriptions.confirmed },
+        // R-028 D2, D3: the fact's own date, checked by the guard as a real day or month
+        when: { type: 'string', pattern: '^\\d{4}-\\d{2}(-\\d{2})?$', description: settings.descriptions.when },
+        until: { type: 'string', pattern: '^\\d{4}-\\d{2}(-\\d{2})?$', description: settings.descriptions.until },
+        due: { type: 'boolean', enum: [true], description: settings.descriptions.due },
       },
       // the key is asked for in the instructions but optional in the reply: an item without one still works (it is matched by words)
       required: ['title', 'summary'],

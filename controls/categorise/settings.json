@@ -17,6 +17,9 @@
     "summary": "One line stating the fact, with its subject and its value.",
     "key": "A short lower-case label of what the fact is about; reuse the key of an existing fact that this one updates.",
     "confirmed": "Only true, and only when the note says this value is confirmed, final or fixed. Leave it out otherwise.",
+    "when": "The date the fact is on or due by: a day \"2027-06-06\", or a month \"2027-06\" when the note names only the month. Leave it out when there is no date.",
+    "until": "Only for something that runs over several days: its last day or month, in the same form as when.",
+    "due": "Only true, and only for something to do or pay by its date (a bill, a form, a renewal). Leave it out for an event.",
     "name": "A short readable name for the category."
   }
 }
