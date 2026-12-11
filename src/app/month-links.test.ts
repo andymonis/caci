@@ -81,7 +81,7 @@ describe('propose and approve with a dated fact (R-028 D7, D12)', () => {
     expect(g.nodes.find((n) => n.id === 'old-bill')?.data).toMatchObject({ state: 'superseded', supersededBy: 'note-1' });
   });
 
-  it('when a conflict keeps the current fact, the dropped fact\'s month link goes with it; choosing the new one writes it', async () => {
+  it('when a conflict keeps the current fact, the month link of the dropped fact goes with it; choosing the new one writes it', async () => {
     const existing: Op[] = [
       { op: 'upsertNode', partition: 'category', id: 'hydra-ride', mode: 'merge', data: { name: 'Hydra Ride' } },
       { op: 'upsertNode', partition: 'item', id: 'date-6', mode: 'merge', data: { title: 'Hydra Ride: date', summary: 'The Hydra Ride is on Sunday 6 June 2027.', key: 'hydra ride / date', confirmed: true, when: '2027-06-06' } },

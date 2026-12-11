@@ -13,7 +13,7 @@ async function userMessageAt(timeZone?: string): Promise<string> {
 }
 
 describe("today's date in the filing prompt (R-028 D5)", () => {
-  it('is the day in the person\'s zone, with its weekday, before the categories', async () => {
+  it('is the day in the zone of the person, with its weekday, before the categories', async () => {
     expect(await userMessageAt('Europe/London')).toContain('<today>\n2026-12-31, a Thursday\n</today>\n<categories>');
     expect(await userMessageAt('Pacific/Auckland')).toContain('<today>\n2027-01-01, a Friday\n</today>');
     expect(await userMessageAt('America/Los_Angeles')).toContain('<today>\n2026-12-31, a Thursday\n</today>');

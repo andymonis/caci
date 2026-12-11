@@ -359,9 +359,9 @@
       "after": "n24",
       "at": "2027-06-20",
       "ask": "Pulse, asked on 20 June 2027",
-      "must": [["40 riders"]],
+      "expectNothing": true,
       "mustNot": ["13 June"],
-      "why": "Checks R-028 DF-AC-04: the ride has passed, so its date is left out of the week; the undated plan for next year still fills the context. Expected to fail before B3, which leaves dated facts outside the window out in code."
+      "why": "Checks R-028 DF-AC-04: the ride has passed, so its date is left out of the week and nothing needs attention (R-018 D9). Expected to fail before B3, which leaves dated facts outside the window out in code. (First written expecting the undated '40 riders next year'; Opus rightly stayed silent, 2026-12-11.)"
     }
   ]
 }

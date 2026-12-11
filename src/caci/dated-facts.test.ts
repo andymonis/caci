@@ -70,7 +70,7 @@ describe('month categories are hidden, dates are shown (R-028 D10, D11)', () => 
     expect(!r.ok && r.error.source === 'caci' && r.error.error.code).toBe('NOT_FOUND');
   });
 
-  it('a fact\'s own view shows its date and not its month category', async () => {
+  it('the view of one fact shows its date and not its month category', async () => {
     const w = await dated();
     const bill = (await graph(w, w.graphIds.ann as string)).nodes.find((n) => n.partition === 'item' && n.data?.['due'] === true);
     const detail = must(await w.caci.item(w.tokens.ann, bill?.id));

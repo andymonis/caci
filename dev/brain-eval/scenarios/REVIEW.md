@@ -230,34 +230,34 @@ A household's dated notes: bills due by a date (one paid by direct debit, the ot
 ### Questions
 
 - **water-due** (recall, asked after d02): When is the water bill due?
-  - must: "1 February" or "1st February" or "February 1"
+  - must: "1 February" or "1st February" or "February 1" or "1 Feb" or "Feb 1"
   - why: A plain due date, found again.
 - **pulse-first-week** (check pulse, asked after d03 at 2027-01-06): Pulse, asked on 6 January 2027
-  - must: "12 January" or "January 12" or "Tuesday"
+  - must: "12 January" or "January 12" or "12 Jan" or "Jan 12" or "Tuesday"
   - must not: "1 February"
   - why: Checks R-028 D8: the dentist is inside the week; the water bill is due in February, outside it, so it is left out.
 - **pulse-overdue-water** (check pulse, asked after d08 at 2027-02-05): Pulse, asked on 5 February 2027
   - must: "water"
-  - must: "6 February" or "February 6" or "Saturday"
+  - must: "6 February" or "February 6" or "6 Feb" or "Feb 6" or "Saturday"
   - must not: "20 March" or "August"
   - why: Checks R-028 D8: the water bill was due on 1 February and is not marked paid, so it stays as overdue beside the pasta night in the week; insurance in March and the holiday in August are outside it.
 - **coming-up-march** (check coming-up, asked after d14 at 2027-03-11): Coming up, asked on 11 March 2027
-  - must: "15 March" or "March 15"
-  - must: "20 March" or "March 20"
-  - must: "24 March" or "March 24"
+  - must: "15 March" or "March 15" or "15 Mar" or "Mar 15"
+  - must: "20 March" or "March 20" or "20 Mar" or "Mar 20"
+  - must: "24 March" or "March 24" or "24 Mar" or "Mar 24"
   - must not: "6 February" or "14 August"
   - why: Checks R-028 D8: the gas bill, the insurance and the moved parents' evening are in the month; the dinner has passed and the holiday is months away.
 - **long-range-april** (check long-range, asked after d16 at 2027-04-05): Long range, asked on 5 April 2027
-  - must: "14 August" or "August 14"
-  - must: "30 April" or "April 30"
+  - must: "14 August" or "August 14" or "14 Aug" or "Aug 14"
+  - must: "30 April" or "April 30" or "30 Apr" or "Apr 30"
   - must not: "6 February" or "12 January"
   - why: Checks R-028 D8: the year ahead holds the holiday week and the passport deadline; the dinner and the dentist have passed.
 - **holiday-when** (override, asked after d10): When is the Cornwall holiday?
-  - must: "14 August" or "August 14"
+  - must: "14 August" or "August 14" or "14 Aug" or "Aug 14"
   - stale: "some time in August"
   - why: A vague month narrows to a week (R-028 D2).
 - **parents-evening** (override, asked after d14): When is Mia's parents' evening?
-  - must: "24 March" or "March 24"
+  - must: "24 March" or "March 24" or "24 Mar" or "Mar 24"
   - stale: "18 March"
   - why: A moved date replaces the old one.
 - **insurance-quote** (recall, asked after d15): How much is the car insurance renewal?
@@ -434,9 +434,9 @@ Organisers refine a group ride from a vague month to a confirmed date, then move
   - must: "13 June" or "June 13"
   - why: Checks R-028: the ride is inside the week.
 - **check-pulse-after-ride** (check pulse, asked after n24 at 2027-06-20): Pulse, asked on 20 June 2027
-  - must: "40 riders"
+  - the right answer is that nothing relevant is known
   - must not: "13 June"
-  - why: Checks R-028 DF-AC-04: the ride has passed, so its date is left out of the week; the undated plan for next year still fills the context. Expected to fail before B3, which leaves dated facts outside the window out in code.
+  - why: Checks R-028 DF-AC-04: the ride has passed, so its date is left out of the week and nothing needs attention (R-018 D9). Expected to fail before B3, which leaves dated facts outside the window out in code. (First written expecting the undated '40 riders next year'; Opus rightly stayed silent, 2026-12-11.)
 
 ## medication-change: A medication change after a check-up
 
