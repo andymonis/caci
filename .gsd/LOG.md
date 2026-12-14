@@ -525,3 +525,16 @@ Findings: (1) **60,000 is the smallest budget that reaches every dated fact at 1
 
 ## 2026-12-14 T-403a a check's undated facts get a share (B4, owner's choice)
 `maxCheckUndatedChars` (default 12,000) caps the facts with no date in a check, after the window's own, which are not counted against it. Free re-run at 60,000 for both (`brain-eval-results/b4-free-2026-12-11/share/`): checks 7/8, 8/8, 8/8 at 0, 2,000, 10,000 (demo filing), questions 25/25, 25/25, 21/25; the Opus `dates` brain at 2,000: checks 4/4, questions 5/5. The August leak is gone at 2,000 and up; the miss left at 0 is the demo's undated holiday (T-398).
+
+## 2026-12-14 T-404 the B4 paid run (Opus 5.5 answering, one repeat, $2.59 of $3)
+Priced from `usage-prices.json` ($4 and $20 per million). `dates-due-and-events`, answers on Opus (`brain-eval-results/b4-paid-2026-12-14/`, run by the owner with `b4-paid-run.sh`):
+
+| brain, budget | answers (checks, questions) | context recall (checks, questions) | input tokens per answer | cost per answer | seconds per answer |
+|---|---|---|---|---|---|
+| Opus-filed, 2,000 facts, 12,000 (B3's run) | 9/10 (4/4, 5/6) | 4/4, 4/6 | 7,331 | about $0.04 | n/a |
+| Opus-filed, 2,000 facts, 60,000 | 9/10 (4/4, 5/6) | 4/4, 5/6 | 22,466 | $0.099 | about 5 |
+| demo-filed, 10,000 facts, 12,000 | 7/10 (3/4, 4/6) | 3/4, 3/6 | 7,573 | $0.045 | about 8 |
+| demo-filed, 10,000 facts, 60,000 | **10/10** (4/4, 6/6) | 4/4, 5/6 | 25,773 | $0.115 | about 7 |
+
+Findings: (1) **At 10,000 facts the larger budget turns 7/10 into 10/10**: Long range in April, the bills due and the moved parents' evening were all cut at 12,000 and answered at 60,000. (2) **No sign that the larger context answers worse**: nothing that passed at 12,000 failed at 60,000, and no answer gave an outside-window fact. (3) **The insurance quote at 2,000 moved from the context to the answer**: at 60,000 the fact "renewal quote £412" was sent, but Opus answered that the notes list only relatives' car insurance bills (seeded confusable facts) and no renewal of the person's own. A distractor among many look-alikes, now an answer miss, not a retrieval one (Backlog item updated). (4) Cost per answer rises about 2.5 times (about $0.04 to $0.10 to $0.12); time per answer did not rise (output, not input, dominates). The 12,000 arm at 2,000 is B3's run on the same brain, so it was not repeated. Not measured: Hydra on Opus at 10,000 (budget). B4 model spend $2.59.
+
