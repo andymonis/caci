@@ -1,9 +1,9 @@
 # State
 
 **Milestone:** B3 dated facts complete (R-028, T-391 to T-400, 2026-12-11; every criterion met, $2.45 of $3). Before it B2 the reliable brain (R-027). E1 (sign-up sheets) is paused. Earlier: R1, X1 and every milestone before them.
-**Current task:** B4 a larger answer context (T-401 to T-405, planned 2026-12-11) approved with $3 for models (owner, 2026-12-11); T-401 to T-403 done; waits for the owner to choose the budgets (T-403's proposal in LOG: 60,000 for both, a check's undated facts capped at 12,000) before the paid run T-404. Other choices: the insurance-quote retrieval miss at 2,000 (Backlog), E1, or the hand checks below.
+**Current task:** B4 a larger answer context (T-401 to T-405, planned 2026-12-11) approved with $3 for models (owner, 2026-12-11); T-401 to T-403a done (owner chose 60,000 for both, a check's undated facts capped at 12,000, 2026-12-14); **T-404 waits for the owner's key**: `sh brain-eval-results/b4-paid-run.sh` (git-ignored; 30 Opus answers, about $2.60) with ANTHROPIC_API_KEY set. Other choices: the insurance-quote retrieval miss at 2,000 (Backlog), E1, or the hand checks below.
 **Next (needs the owner):** the owner's Chrome hand check of R1 (below). G1 relevant category context (R-021, T-299 to T-304) waits for the owner to confirm R-021's decisions. H1 Parts B and C (T-282 to T-292) are not being pursued since the 2026-11-06 direction change (CaCi is the brain, not a reminder engine); R-020 is withdrawn; R-019 (a better long-term view for an agent surface) is linked in `spec.md` but not planned.
-**Last updated:** 2026-12-11 (B3 closed; B4 planned)
+**Last updated:** 2026-12-14 (B4 to T-403a)
 
 ## Position
 CaCi (package `bipartite-graph`; TypeScript, Node 22.13+, SQLite via `node:sqlite`) is a bipartite graph store plus the layers above it: LLM capabilities (`categorise`, `status`, controlled by text files in `controls/`), the capture and CaCi controllers, users, circles, scopes, sharing, ledger, usage metering, an agent (MCP, read-only) surface, an HTTP API, the service (wiring, CLI commands) and two plain-JS web apps (`/` everyday app, `/admin` back office). It runs on the owner's Raspberry Pi for the owner and family. `npm run gate` (tsc, eslint, vitest, API Extractor on every entry point) is green: 333 files, about 10,005 tests at R1's close.
