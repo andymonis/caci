@@ -120,7 +120,7 @@ This specification makes a check read the facts **in its window**, chosen in cod
 2. **Facts filed before B3 have no date** (D4) and still drop out of checks in a very large brain.
 3. **A due with no date** ("pay Gav back") is undated and found only by the newest fill.
 4. **The window is a hard line** (R-018 risk 3).
-5. **A check's budget at scale**: when a window holds more dated facts than fit the context, the latest-dated are cut (T-398 at 10,000 seeded facts; Backlog).
+5. **A check's budget at scale**: when a window holds more dated facts than fit the context, the latest-dated are cut (T-398 at 10,000 seeded facts). *Reduced by B4 (2026-12-14):* a check now has 60,000 characters (`maxCheckChars`), of which at most 12,000 go to undated facts (`maxCheckUndatedChars`); every check reached its facts at 10,000 seeded facts on Opus (8/8 free, 4/4 and 4/4 paid). A window with more than about 60,000 characters of dated facts would still be cut.
 6. **The demo model dates only explicit days**, so free runs leave vague months undated (T-398's one leak at size 0).
 7. **Hydra was not filed on Opus at 2,000 seeded facts** in B3 (budget); its check recall there is the demo-filed one.
 8. **One run per measurement** (the owner's accepted trade-off for cost).

@@ -148,7 +148,7 @@ The Hydra Ride (`docs/stories/2026-12-08-hydra-ride.md`) is the test case throug
 
 ### Residual risks (not covered, with the reason)
 
-1. **Lexical retrieval misses a question that shares no word with the category names** ("when do we set off?" against "start time"). The fallback to the newest facts softens it; embeddings stay a later option, measured first.
+1. **Lexical retrieval misses a question that shares no word with the category names** ("when do we set off?" against "start time"). The fallback to the newest facts softens it; embeddings stay a later option, measured first. *B4 (2026-12-14):* the answer budget rose from 12,000 to 60,000 characters (`DEFAULT_STATUS_CONTEXT_LIMITS`), which recovered facts the old budget cut; four Hydra questions on the demo-filed brain at 10,000 seeded facts still miss at context at every budget, so this risk stands (Backlog).
 2. **D14 (b) compares values in code** and misses paraphrases ("first thing" against "8am"), and only sees a current fact among the candidates shown.
 3. **A note that reports an old value is filed as its own fact** (T-389: "Gav's old notes say 8am"), so no conflict is raised; Opus then answers correctly and mentions the old value as out of date, but a weaker answering model might not.
 4. **Checks (Pulse, Coming up, Long range) still read the newest facts** until Part E gives facts dates.

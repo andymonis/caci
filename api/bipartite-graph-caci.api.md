@@ -270,8 +270,8 @@ export const DEFAULT_SEARCH_RESULTS = 20;
 
 // @public (undocumented)
 export const DEFAULT_STATUS_CONTEXT_LIMITS: Readonly<{
-    maxTotalChars: 12000;
-    maxCheckChars: 12000;
+    maxTotalChars: 60000;
+    maxCheckChars: 60000;
     maxCheckUndatedChars: 12000;
     maxEntryChars: 600;
     maxPerScope: 200;

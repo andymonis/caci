@@ -113,7 +113,7 @@ describe('--answer-with none in the brain arm (R-027 D23)', () => {
   it('with a big seeded brain, a fact left out of the context is a retrieval miss, said as lost at context', async () => {
     // an early fact in a brain of 3,000 seeded facts: newest-first leaves it out when the last question is asked
     const s = { ...scenario, questions: [{ id: 'q-late', kind: 'recall', after: 'n3', ask: 'What did the dentist say?', must: [['Friday']] }] };
-    const r = await runBrainArm({ lib, controls, scenario: s, fileWith: FAST, answerWith: [NO_ANSWER], makeClient: () => demoClient(), seedFacts: seedFacts(s, 3000, 1) });
+    const r = await runBrainArm({ lib, controls, scenario: s, fileWith: FAST, answerWith: [NO_ANSWER], makeClient: () => demoClient(), seedFacts: seedFacts(s, 3000, 1), statusLimits: { maxTotalChars: 12_000 } }); // B3's budget, so the context overflows
     expect(r.answers[0].diagnostic).toMatchObject({ inBrain: [true], inContext: [false], lostAt: 'context' });
     expect(retrievalCounts(r.answers)).toEqual({ n: 1, retrieved: 0, rate: 0 });
   });

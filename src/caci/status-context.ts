@@ -12,9 +12,9 @@ import type { CaciError } from './errors.js';
 // Nothing is written and nothing is kept.
 
 export interface StatusContextLimits {
-  /** Characters (entry text plus where it came from) over all entries of a question. Default 12,000. */
+  /** Characters (entry text plus where it came from) over all entries of a question. Default 60,000 (B4; it was 12,000 from the Haiku days). */
   readonly maxTotalChars?: number;
-  /** The same for a check, the Pulse included (B4): its window already chooses the facts, so it may send more. Default 12,000. */
+  /** The same for a check, the Pulse included (B4): its window already chooses the facts, so it may send more. Default 60,000 (B4). */
   readonly maxCheckChars?: number;
   /** Of a check's budget, at most this much for facts with no date (B4): they come after the window's own and are mostly noise to it. Default 12,000. */
   readonly maxCheckUndatedChars?: number;
@@ -32,7 +32,7 @@ export interface StatusContextLimits {
   readonly maxPerMonth?: number;
 }
 
-export const DEFAULT_STATUS_CONTEXT_LIMITS = Object.freeze({ maxTotalChars: 12_000, maxCheckChars: 12_000, maxCheckUndatedChars: 12_000, maxEntryChars: 600, maxPerScope: 200, maxReadPerScope: 2000, maxConcurrentReads: 4, dueLookbackDays: 90, maxPerMonth: 500 });
+export const DEFAULT_STATUS_CONTEXT_LIMITS = Object.freeze({ maxTotalChars: 60_000, maxCheckChars: 60_000, maxCheckUndatedChars: 12_000, maxEntryChars: 600, maxPerScope: 200, maxReadPerScope: 2000, maxConcurrentReads: 4, dueLookbackDays: 90, maxPerMonth: 500 });
 
 export interface StatusContext {
   /** The numbered entries (position + 1 is the number): for a question, the facts found for it first (R-027 D18), then the newest. */

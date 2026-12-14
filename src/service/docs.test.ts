@@ -406,6 +406,8 @@ describe('the status update section of the README', () => {
     expect(defaults.ok ? defaults.value.statusPerHour : 0).toBe(20);
     expect(statusSection).toContain(`(default ${defaults.ok ? defaults.value.statusPerHour : 0}, counted`);
     expect(statusSection).toContain(`up to ${DEFAULT_STATUS_CONTEXT_LIMITS.maxPerScope} per scope and ${DEFAULT_STATUS_CONTEXT_LIMITS.maxTotalChars.toLocaleString('en-US')} characters in all`);
+    expect(statusSection).toContain(`has the same ${DEFAULT_STATUS_CONTEXT_LIMITS.maxCheckChars.toLocaleString('en-US')} characters for the facts its window chooses, of which at most ${DEFAULT_STATUS_CONTEXT_LIMITS.maxCheckUndatedChars.toLocaleString('en-US')} go to facts with no date`);
+    expect(DEFAULT_STATUS_CONTEXT_LIMITS.maxCheckChars).toBe(DEFAULT_STATUS_CONTEXT_LIMITS.maxTotalChars);
     expect(readme).toMatch(/\| `CACI_STATUS_PER_HOUR` \|[^|]*\| `20` \|/);
     expect(statusSection).toContain(`default ${defaults.ok ? defaults.value.maxBrainScopes : 0} brains including their own`);
   });
