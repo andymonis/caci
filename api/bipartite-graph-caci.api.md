@@ -272,6 +272,7 @@ export const DEFAULT_SEARCH_RESULTS = 20;
 export const DEFAULT_STATUS_CONTEXT_LIMITS: Readonly<{
     maxTotalChars: 12000;
     maxCheckChars: 12000;
+    maxCheckUndatedChars: 12000;
     maxEntryChars: 600;
     maxPerScope: 200;
     maxReadPerScope: 2000;
@@ -564,6 +565,7 @@ export interface SourceView {
 export interface StatusContextLimits {
     readonly dueLookbackDays?: number;
     readonly maxCheckChars?: number;
+    readonly maxCheckUndatedChars?: number;
     readonly maxConcurrentReads?: number;
     readonly maxEntryChars?: number;
     readonly maxPerMonth?: number;

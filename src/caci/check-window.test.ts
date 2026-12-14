@@ -204,3 +204,32 @@ describe('a check has its own budget (B4)', () => {
     expect(() => createStatusContext(createMemoryAdapter(), { maxCheckChars: 1.5 })).toThrow(/maxCheckChars/);
   });
 });
+
+describe('a check gives the undated facts only a share of its budget (B4)', () => {
+  const DATED: Fact[] = Array.from({ length: 30 }, (_, i) => ({ summary: `Event number ${i} with a little text to take some room`, when: `2027-06-${String(1 + (i % 28)).padStart(2, '0')}` }));
+  const UNDATED: Fact[] = Array.from({ length: 30 }, (_, i) => ({ summary: `Undated fact number ${i} with a little text to take some room` }));
+  const isUndated = (t: string): boolean => t.includes('Undated fact');
+
+  it('every fact of the window is taken, and the undated stop at their share', async () => {
+    const a = await brain([...UNDATED, ...DATED]);
+    const all = await read(a, YEAR, undefined, { maxCheckChars: 100_000, maxCheckUndatedChars: 100_000 });
+    const capped = await read(a, YEAR, undefined, { maxCheckChars: 100_000, maxCheckUndatedChars: 1000 });
+    expect(all.entries.filter((e) => !isUndated(e.text))).toHaveLength(30);
+    expect(all.entries.filter((e) => isUndated(e.text))).toHaveLength(30);
+    expect(capped.entries.filter((e) => !isUndated(e.text))).toHaveLength(30); // the dated are not counted against the share
+    const undated = capped.entries.filter((e) => isUndated(e.text)).length;
+    expect(undated).toBeGreaterThan(0);
+    expect(undated).toBeLessThan(30);
+    expect(capped.entries.slice(0, 30).every((e) => !isUndated(e.text))).toBe(true); // the window's own come first
+    expect(capped.entriesLeftOut).toBe(all.entriesLeftOut + 30 - undated);
+  });
+
+  it('the share does not touch a question', async () => {
+    const a = await brain([...UNDATED, ...DATED]);
+    expect(await read(a, undefined, undefined, { maxTotalChars: 100_000, maxCheckUndatedChars: 1000 })).toEqual(await read(a, undefined, undefined, { maxTotalChars: 100_000 }));
+  });
+
+  it('a share that is not a positive whole number is refused', () => {
+    expect(() => createStatusContext(createMemoryAdapter(), { maxCheckUndatedChars: 0 })).toThrow(/maxCheckUndatedChars/);
+  });
+});
