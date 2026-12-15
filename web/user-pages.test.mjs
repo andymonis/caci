@@ -109,7 +109,7 @@ describe('the page', () => {
 describe('the scripts', () => {
   it('are exactly the modules the entry point reaches, and import only each other by name', () => {
     // the chat reuses the notes client, which brings the back office's shared word and permission modules with it
-    expect(modules).toEqual(['agent-access-page.js', 'agent-access-session.js', 'agent-tokens-client.js', 'api-client.js', 'audience-view.js', 'capture-view.js', 'chat-page.js', 'chat-session.js', 'chat-view.js', 'circle-chat-page.js', 'circles-client.js', 'circles-session.js', 'circles-view.js', 'entries-client.js', 'facts-client.js', 'forms.js', 'join-client.js', 'join-session.js', 'ledger-client.js', 'notes-client.js', 'permissions.js', 'router.js', 'session.js', 'settings-session.js', 'status-session.js', 'status-view.js', 'thread-view.js', 'user-app.js', 'user-circles.js', 'user-hooks.js', 'user-join.js', 'user-mount.js', 'view.js']);
+    expect(modules).toEqual(['agent-access-page.js', 'agent-access-session.js', 'agent-tokens-client.js', 'api-client.js', 'audience-view.js', 'capture-view.js', 'chat-page.js', 'chat-session.js', 'chat-view.js', 'circle-chat-page.js', 'circles-client.js', 'circles-session.js', 'circles-view.js', 'entries-client.js', 'entries-page.js', 'facts-client.js', 'forms.js', 'join-client.js', 'join-session.js', 'ledger-client.js', 'notes-client.js', 'permissions.js', 'router.js', 'session.js', 'settings-session.js', 'status-session.js', 'status-view.js', 'thread-view.js', 'user-app.js', 'user-circles.js', 'user-hooks.js', 'user-join.js', 'user-mount.js', 'view.js']);
     for (const m of modules) for (const x of code(read(m)).matchAll(/(?:from|import)\s*\(?\s*'([^']+)'/g)) expect(x[1], `${m} imports ${x[1]}`).toMatch(/^\.\/[a-z0-9.-]+\.js$/);
   });
   it('never turn text into markup, run strings as code, or use storage, cookies or the console', () => {
@@ -171,8 +171,11 @@ describe('the Home checks', () => {
 describe('the Circle screen', () => {
   const section = html.slice(html.indexOf('<section id="view-circle"'), html.indexOf('<section id="view-settings"'));
   it('has one update box, Send and a Pulse button, and no question field', () => {
-    expect(section.match(/<textarea/g)).toHaveLength(1);
-    expect(section).not.toMatch(/<input/);
+    // the conversation; below it are the preview and the entries of a circle whose members see only their own (R-030), hidden until they are for it
+    const talk = section.slice(0, section.indexOf('<section id="circle-preview"'));
+    expect(talk.match(/<textarea/g)).toHaveLength(1);
+    expect(talk).not.toMatch(/<input/);
+    for (const id of ['circle-preview', 'entries-section']) expect(section).toMatch(new RegExp(`<section id="${id}"[^>]* hidden>`));
     expect(section).toMatch(/<button type="button" id="circle-pulse"[^>]*>Pulse<\/button>/);
     expect(section).toMatch(/<button type="submit" id="circle-update-send">Send<\/button>/);
     expect(section).not.toMatch(/question/i);

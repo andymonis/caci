@@ -358,7 +358,7 @@ It is a plain web page, not an installable app: there is no manifest, no service
 
 ### What it is made of
 
-Plain HTML, CSS and JavaScript with **no build step and no dependency**: the files in `web/` are exactly the files the browser gets. The service sends only these fifty-nine, from a fixed list in `src/service/web-app.ts`, and nothing else in the folder:
+Plain HTML, CSS and JavaScript with **no build step and no dependency**: the files in `web/` are exactly the files the browser gets. The service sends only these sixty, from a fixed list in `src/service/web-app.ts`, and nothing else in the folder:
 
 | File | Does |
 |---|---|
@@ -378,6 +378,7 @@ Plain HTML, CSS and JavaScript with **no build step and no dependency**: the fil
 | `session.js` | what the page is doing: loading, signed out, signed in |
 | `forms.js` | early checks of the forms (the service has the last word) |
 | `audience-view.js` | the choice of who will see each fact of a note, in the previews of both apps (R-030) |
+| `entries-page.js` | "My entry" for a member and the list of entries for an organiser, on a circle's screen in the everyday app |
 | `entries-client.js` | the code that talks to the entry routes: the people taking part in a circle, what is filed about one, and their comments |
 | `api-client.js` | the code that talks to the account routes, and the one way every request is sent |
 | `circles-client.js` | the code that talks to the circle and invitation routes |
@@ -513,7 +514,7 @@ The page at `/` is a very small everyday app (specified in `specs/R-016-user-app
   - *Ask* is a status request as it is elsewhere: it reads your own notes and every circle you can read, and each point says where it came from.
     Three buttons beside the boxes, **Pulse**, **Coming up** and **Long range**, ask for a week, a month or a year of what needs attention across everything you can read (see *The three checks*); a circle screen has the same three for that circle only.
     Each point that came from facts has a **Show the source** button that adds who entered the fact, when, and their exact words to the thread (see *Tracing a fact to its words*); the same on a circle's Pulse.
-- **A Circle screen for each circle you are in.** Each circle's link is **first in the navigation** (`#/circle/<id>`, by the circle's name; any role). There *Send* **records against that circle's brain** ("Recorded against the circle <name>", with the facts and any "Replaced:" line), and everyone in the circle can read it, which the page says. In a circle where members see only their own entries, *Send* does not record at once: it shows **who will see each fact**, which you can change, and records when you approve. An **observer** can read but not add: the update box and Send are disabled, with the reason. There is no question box: the **Pulse** button asks for a status of **that circle only**, with a predefined text that the service holds (`controls/pulse.txt`, see [The pulse text](#the-pulse-text)); the page sends only that it is a pulse and which circle, never words. A circle you are not in, or have left, gives "No such circle, or you are not in it." and takes you Home. The list of circles is read again each time a screen is shown (nothing polls).
+- **A Circle screen for each circle you are in.** Each circle's link is **first in the navigation** (`#/circle/<id>`, by the circle's name; any role). There *Send* **records against that circle's brain** ("Recorded against the circle <name>", with the facts and any "Replaced:" line), and everyone in the circle can read it, which the page says. In a circle where members see only their own entries, *Send* does not record at once: it shows **who will see each fact**, which you can change, and records when you approve. Below, a member has **My entry** (what the organisers have noted about them, and a box for a comment to them), and an owner or manager has **People taking part**: every entry, who it is linked to, and its comments to read. An **observer** can read but not add: the update box and Send are disabled, with the reason. There is no question box: the **Pulse** button asks for a status of **that circle only**, with a predefined text that the service holds (`controls/pulse.txt`, see [The pulse text](#the-pulse-text)); the page sends only that it is a pulse and which circle, never words. A circle you are not in, or have left, gives "No such circle, or you are not in it." and takes you Home. The list of circles is read again each time a screen is shown (nothing polls).
 - **Threads are in memory only**: Home and each circle have their own thread, kept while you are signed in and gone after a reload or signing out.
 - **Settings** (`#/settings`): your display name, your email (or remove it) and your password; changing the password signs your other devices out. A link leads to the back office.
 

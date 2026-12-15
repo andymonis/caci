@@ -9,7 +9,7 @@ import { conflictText, dateLines, replaceLines } from './capture-view.js';
 import { chatModeNotice, CIRCLE_ORGANISERS_ADD, CIRCLE_READ_ONLY, CIRCLE_VISIBLE, CIRCLE_VISIBLE_MEMBER, CIRCLE_VISIBLE_ORGANISER } from './chat-view.js';
 import { createThreadDrawer } from './thread-view.js';
 
-export function mountCircleChat(document, notes, onSignedOut, ledger, facts, entries) {
+export function mountCircleChat(document, notes, onSignedOut, ledger, facts, entries, onRecorded) {
   const $ = (id) => {
     const element = document.getElementById(id);
     if (!element) throw new Error(`the page has no element "${id}"`);
@@ -148,8 +148,10 @@ export function mountCircleChat(document, notes, onSignedOut, ledger, facts, ent
     if (active === undefined) return;
     setPreviewError('');
     const result = await active.approvePending(changedAudiences(shown?.audiences ?? [], chosen));
-    if (result.ok) text.focus();
-    else if (result.kind === 'changed') {
+    if (result.ok) {
+      text.focus();
+      onRecorded?.();
+    } else if (result.kind === 'changed') {
       setPreviewError(PREVIEW_CHANGED);
       preview.heading.focus(); // it is another preview now: it is read from the top
     } else if (active?.getState().pending !== null && result.kind !== 'busy' && result.kind !== 'dropped') {

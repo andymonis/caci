@@ -5,8 +5,9 @@
 // `user-mount.js` calls: `route(name, param)` and `reset()`.
 
 import { mountCircleChat } from './circle-chat-page.js';
+import { mountEntries } from './entries-page.js';
 
-export function mountUserCircles(document, notes, { go, recheck }, ledger, facts, entries) {
+export function mountUserCircles(document, notes, { go, recheck }, ledger, facts, entries, circlesClient) {
   const $ = (id) => {
     const element = document.getElementById(id);
     if (!element) throw new Error(`the page has no element "${id}"`);
@@ -17,7 +18,8 @@ export function mountUserCircles(document, notes, { go, recheck }, ledger, facts
   const notice = $('circle-notice');
   const view = $('view-circle');
   const heading = $('circle-heading');
-  const chat = mountCircleChat(document, notes, recheck, ledger, facts, entries);
+  const taking = mountEntries(document, { entries, circles: circlesClient, onSignedOut: recheck });
+  const chat = mountCircleChat(document, notes, recheck, ledger, facts, entries, taking.refresh);
 
   let epoch = 0; // each screen change takes a number; only the latest one is allowed to draw
   let circles = []; // [{ circleId, circleName, role, canCapture }] as the service last said
@@ -68,6 +70,7 @@ export function mountUserCircles(document, notes, { go, recheck }, ledger, facts
         // a circle the person is not in (or has left): the one set of words, and back to Home
         drawNav(undefined);
         chat.hide();
+        taking.hide();
         current = undefined;
         keepNotice = true;
         setNotice('No such circle, or you are not in it.');
@@ -76,11 +79,14 @@ export function mountUserCircles(document, notes, { go, recheck }, ledger, facts
       }
       drawNav(found?.circleId);
       current = found;
-      if (found === undefined) chat.hide();
-      else {
+      if (found === undefined) {
+        chat.hide();
+        taking.hide();
+      } else {
         heading.textContent = found.circleName;
         document.title = `${found.circleName} – CaCi`;
         chat.show(found);
+        taking.show(found);
         heading.focus();
       }
     },
@@ -88,6 +94,7 @@ export function mountUserCircles(document, notes, { go, recheck }, ledger, facts
     reset() {
       epoch += 1;
       chat.reset();
+      taking.reset();
       circles = [];
       current = undefined;
       navCircles.replaceChildren();
