@@ -119,6 +119,8 @@ export interface ScopeResolver {
 
 // @public (undocumented)
 export interface ScopeResolverInit {
+    // Warning: (ae-forgotten-export) The symbol "EntryStore" needs to be exported by the entry point index.d.ts
+    readonly entries?: Pick<EntryStore, 'handlesOf'>;
     readonly maxScopes?: number;
     readonly store: Pick<CircleStore, 'membershipOf' | 'getCircle' | 'listCirclesOf'>;
     readonly users: Pick<UserController, 'resolve'>;

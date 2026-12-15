@@ -3,7 +3,7 @@ import { createMemoryAdapter } from '../graph_store/adapters/memory/index.js';
 import { createGraph, type StorageAdapter } from '../graph_store/index.js';
 import { createDemoModelClient, createLlm, type ModelClient, type ModelRequest } from '../llm/index.js';
 import { createLoginThrottle, createMemorySessionStore, createMemoryUserStore, createPasswordHasher, createRegistrationThrottle, createUserController, type UserController } from '../users/index.js';
-import { createMemoryCircleStore, type CircleRole, type CircleStore, type CircleVisibility } from '../circles/index.js';
+import { createMemoryCircleStore, createMemoryEntryStore, type EntryStore, type CircleRole, type CircleStore, type CircleVisibility } from '../circles/index.js';
 import { circleGraphId, createScopeResolver } from '../scopes/index.js';
 import type { LedgerStore } from '../ledger/index.js';
 import { createMemoryResolutionStore, type ResolutionStore } from '../resolutions/index.js';
@@ -24,6 +24,8 @@ export interface World {
   graphIds: Record<string, string>;
   /** The circle store behind the scope resolver. */
   circleStore: CircleStore;
+  /** The entries of individual circles (R-030). */
+  entries: EntryStore;
   /** The resolution store behind the verb operations (R-025). */
   resolutions: ResolutionStore;
   /** Makes a circle (and its graph) owned by `owner`, the others joining in the given roles; returns its id. */
@@ -51,7 +53,8 @@ export async function world(extra: { limits?: CaciLimits & BrainLimits & { statu
   const llm = createLlm({ controls: SHIPPED_CONTROLS, client, now: () => now.value });
   const capture = createController({ adapter: extra.captureAdapter?.(graphs) ?? graphs, llm, now: () => now.value + skew.value, ...(extra.capturePending === undefined ? {} : { maxPending: extra.capturePending }), ...(extra.ttlMs === undefined ? {} : { ttlMs: extra.ttlMs }) });
   const circleStore = createMemoryCircleStore();
-  const scopes = createScopeResolver({ users, store: circleStore, ...(extra.maxScopes === undefined ? {} : { maxScopes: extra.maxScopes }) });
+  const entries = createMemoryEntryStore();
+  const scopes = createScopeResolver({ users, store: circleStore, entries, ...(extra.maxScopes === undefined ? {} : { maxScopes: extra.maxScopes }) });
   const resolutions = extra.resolutions ?? createMemoryResolutionStore();
   const caci = createCaciController({ users, ...(extra.noVerbs === true ? {} : { verbs: extra.verbs ?? defaultVerbs(), resolutions }), capture, graphAdapter: extra.browseAdapter?.(graphs) ?? graphs, ...(extra.noScopes === true ? {} : { scopes }), ...(extra.noStatus === true ? {} : { llm }), ...(extra.ledger === undefined ? {} : { ledger: extra.ledger }), ...(typeof extra.directory === 'object' ? { directory: extra.directory } : extra.directory === true ? { directory: { get: async (id: string) => { const u = await userStore.get(id); return u === undefined ? undefined : { username: u.username, displayName: u.displayName }; } } } : {}), ...(extra.onLedgerFailure === undefined ? {} : { onLedgerFailure: extra.onLedgerFailure }), ...(extra.onResolutionFailure === undefined ? {} : { onResolutionFailure: extra.onResolutionFailure }), ...(extra.pulseText === undefined ? {} : { pulseText: extra.pulseText }), ...(extra.checkTexts === undefined ? {} : { checkTexts: extra.checkTexts }), ...(extra.usage === undefined ? {} : { usage: extra.usage }), ...(extra.checkCapability === undefined ? {} : { checkCapability: extra.checkCapability }), clock: () => now.value, ...(extra.limits === undefined ? {} : { limits: extra.limits }), ...(extra.mode === undefined ? {} : { mode: extra.mode }) });
   const tokens: Record<string, string> = {};
@@ -77,7 +80,7 @@ export async function world(extra: { limits?: CaciLimits & BrainLimits & { statu
     }
     return id;
   };
-  return { caci, users, graphs, now, skew, modelCalls, tokens, graphIds, circleStore, resolutions, circle };
+  return { caci, users, graphs, now, skew, modelCalls, tokens, graphIds, circleStore, entries, resolutions, circle };
 }
 export const ownErrorOf = (r: { ok: boolean; error?: unknown }): { code: string; field?: string; retryAfterMs?: number } | undefined => {
   const e = r.error as { source: string; error: { code: string } } | undefined;

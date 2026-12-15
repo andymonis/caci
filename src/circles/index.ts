@@ -19,3 +19,5 @@ export { createCircleController, DEFAULT_CIRCLE_LIMITS, DEFAULT_PAGE_SIZE, MAX_P
 export type { CircleController, CircleControllerInit, CircleControllerLimits, CircleView, CreatedJoinLink, InvitationView, JoinContext, JoinLinkView, JoinPreview, JoinRequestView, JoinResult, MyJoinRequestView, MemberView, MyInvitationView, Page, PageRequest } from './controller.js';
 export { compareEntries, createMemoryEntryStore, DEFAULT_HANDLE_WORD, ENTRY_HANDLE_PATTERN, ENTRY_NAME_MAX, entryNameKey, HANDLE_WORD_PATTERN, isEntryHandle, MAX_ENTRIES_PER_CIRCLE, newEntryHandle, parseEntryName } from './entries.js';
 export type { Entry, EntryStore } from './entries.js';
+export { createEntryController } from './entry-controller.js';
+export type { EntryController, EntryControllerInit, EntryView } from './entry-controller.js';

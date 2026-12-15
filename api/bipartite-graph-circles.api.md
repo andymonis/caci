@@ -286,6 +286,9 @@ export interface CreatedJoinLink {
 }
 
 // @public (undocumented)
+export function createEntryController(init: EntryControllerInit): EntryController;
+
+// @public (undocumented)
 export interface CreateJoinLinkInput {
     // (undocumented)
     readonly approval: boolean;
@@ -342,6 +345,31 @@ export const ENTRY_HANDLE_PATTERN: RegExp;
 export const ENTRY_NAME_MAX = 80;
 
 // @public
+export interface EntryController {
+    create(token: unknown, circleId: unknown, input: unknown): Promise<Result<EntryView, CirclesError>>;
+    link(token: unknown, circleId: unknown, handle: unknown, input: unknown): Promise<Result<EntryView, CirclesError>>;
+    list(token: unknown, circleId: unknown): Promise<Result<{
+        readonly items: readonly EntryView[];
+    }, CirclesError>>;
+    rename(token: unknown, circleId: unknown, handle: unknown, input: unknown): Promise<Result<EntryView, CirclesError>>;
+    unlink(token: unknown, circleId: unknown, handle: unknown): Promise<Result<EntryView, CirclesError>>;
+}
+
+// @public (undocumented)
+export interface EntryControllerInit {
+    // (undocumented)
+    readonly circles: Pick<CircleStore, 'membershipOf' | 'getCircle'>;
+    // (undocumented)
+    readonly clock?: () => number;
+    readonly directory: Pick<UserStore, 'get'>;
+    // (undocumented)
+    readonly entries: EntryStore;
+    // (undocumented)
+    readonly newHandle?: (word: string) => string;
+    readonly users: Pick<UserController, 'resolve'>;
+}
+
+// @public
 export const entryNameKey: (name: string) => string;
 
 // @public
@@ -356,6 +384,21 @@ export interface EntryStore {
     list(circleId: string): Promise<readonly Entry[]>;
     removeForCircle(circleId: string): Promise<number>;
     rename(circleId: string, handle: string, name: string): Promise<Result<Entry, CirclesError>>;
+}
+
+// @public
+export interface EntryView {
+    // (undocumented)
+    readonly createdAt: number;
+    // (undocumented)
+    readonly handle: string;
+    // (undocumented)
+    readonly name: string;
+    readonly person?: {
+        readonly userId: string;
+        readonly username?: string;
+        readonly displayName?: string;
+    };
 }
 
 // @public (undocumented)

@@ -72,6 +72,8 @@ export interface AgentViewInit {
     //
     // (undocumented)
     readonly directory?: CaciControllerInit['directory'];
+    // Warning: (ae-forgotten-export) The symbol "EntryStore" needs to be exported by the entry point index.d.ts
+    readonly entries?: Pick<EntryStore, 'handlesOf'>;
     // Warning: (ae-forgotten-export) The symbol "StorageAdapter" needs to be exported by the entry point index.d.ts
     //
     // (undocumented)

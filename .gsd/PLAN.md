@@ -369,7 +369,7 @@ Owner (2026-12-15): a rider sees only their own entry and payment, by role plus 
 
 **Entries**
 - [x] T-414 (R-030) The entry store (after T-406) — acceptance: an `EntryStore` port with memory and SQLite stores and a conformance suite (handle, name, linked account; names unique in a circle ignoring case; handles random and never reused; at most 500 a circle); the rules of IV-07 by triggers, tested
-- [ ] T-415 (R-030) Entries in the controller, and the link decides what a member sees (after T-411, T-414) — acceptance: owners and managers create, rename, list, link and unlink entries; a member gets their own only; the resolver reads the caller's handles on every request; linking shows the facts and unlinking hides them on the next request; a new account with an entry's name sees nothing until linked (IV-AC-05)
+- [x] T-415 (R-030) Entries in the controller, and the link decides what a member sees (after T-411, T-414) — acceptance: owners and managers create, rename, list, link and unlink entries; a member gets their own only; the resolver reads the caller's handles on every request; linking shows the facts and unlinking hides them on the next request; a new account with an entry's name sees nothing until linked (IV-AC-05)
 
 **Filing**
 - [ ] T-416 (R-030) Only organisers file into an individual brain (after T-407) — acceptance: `propose` and `approve` by a member are refused in plain words, also when the person is demoted between the two; `brainScopes` says they may not capture; no model call is made; shared circles unchanged

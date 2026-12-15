@@ -217,3 +217,45 @@ describe('a member\'s browsing and verbs in an individual circle', () => {
     }
   });
 });
+
+describe('an entry decides what its person is shown (R-030 D9, D14, IV-04)', () => {
+  const HANDLE = `entry_${MARKER.slice(0, 6)}`;
+  const PAID = { id: at(20), text: 'Rider1 has paid for the Hydra Ride', under: ['payments'], data: { audience: 'entry', entry: HANDLE } };
+  const THEIRS = { id: at(21), text: 'Rider2 has not paid for the Hydra Ride', under: ['payments'], data: { audience: 'entry', entry: 'entry_other1' } };
+  const sees = async (w: World, who: string, id: string): Promise<string[]> => {
+    const found = await w.caci.searchFacts(w.tokens[who], { text: 'Hydra Ride paid', scope: scopeOf(id) });
+    if (!found.ok) throw new Error('search failed');
+    const before = w.modelCalls.length;
+    const answered = await w.caci.status(w.tokens[who], { text: 'Who has paid for the Hydra Ride?', scope: scopeOf(id) });
+    expect(answered.ok).toBe(true);
+    const asked = JSON.stringify(w.modelCalls.slice(before));
+    const facts = [PAID, THEIRS].filter((f) => found.value.items.some((i) => i.id === f.id)).map((f) => f.text);
+    for (const f of [PAID, THEIRS]) expect(asked.includes(f.text), `${who} ${f.text}`).toBe(facts.includes(f.text)); // the model is sent the same facts
+    return facts;
+  };
+
+  it('linking shows it to them at their next request, and unlinking or a new link takes it away', async () => {
+    const { w, id } = await ride([...SHOWN, PAID, THEIRS]);
+    const uid = (name: string) => (w.graphIds[name] as string).slice('user-'.length);
+    await w.entries.create({ circleId: id, handle: HANDLE, name: 'Rider1', createdAt: 1 });
+    expect(await sees(w, 'cat', id)).toEqual([]);
+    await w.entries.link(id, HANDLE, uid('cat'));
+    expect(await sees(w, 'cat', id)).toEqual([PAID.text]);
+    expect(await sees(w, 'ann', id)).toEqual([PAID.text, THEIRS.text]);
+    await w.entries.link(id, HANDLE, uid('dan')); // an observer has no entry, even when one is linked to them
+    expect(await sees(w, 'cat', id)).toEqual([]);
+    expect(await sees(w, 'dan', id)).toEqual([]);
+  });
+
+  it('a new account named like an entry sees nothing of it until an organiser links it (IV-AC-05)', async () => {
+    const { w, id } = await ride([...SHOWN, PAID]);
+    await w.entries.create({ circleId: id, handle: HANDLE, name: 'cat', createdAt: 1 });
+    expect(await sees(w, 'cat', id)).toEqual([]);
+  });
+
+  it('an entry in one circle gives nothing in another', async () => {
+    const { w, id } = await ride([...SHOWN, PAID]);
+    await w.entries.create({ circleId: 'c0000000000000002', handle: HANDLE, name: 'Rider1', userId: (w.graphIds.cat as string).slice('user-'.length), createdAt: 1 });
+    expect(await sees(w, 'cat', id)).toEqual([]);
+  });
+});

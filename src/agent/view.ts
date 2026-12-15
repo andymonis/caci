@@ -1,7 +1,7 @@
 import type { Controller } from '../app/index.js';
 import { createCaciController, type CaciController, type CaciControllerInit, type UsageRecorder, type Verbs } from '../caci/index.js';
 import type { ResolutionStore } from '../resolutions/index.js';
-import type { CircleStore } from '../circles/index.js';
+import type { CircleStore, EntryStore } from '../circles/index.js';
 import { err, ok, type Result, type StorageAdapter } from '../graph_store/index.js';
 import type { Llm } from '../llm/index.js';
 import type { LedgerStore } from '../ledger/index.js';
@@ -27,6 +27,8 @@ export interface AgentViewInit {
   readonly users: Pick<UserStore, 'get'>;
   readonly circles: Pick<CircleStore, 'membershipOf' | 'getCircle' | 'listCirclesOf'>;
   readonly graphAdapter: StorageAdapter;
+  /** The entries of `individual` circles (R-030), so an agent sees what its person sees: their own entries and no other. */
+  readonly entries?: Pick<EntryStore, 'handlesOf'>;
   readonly ledger?: LedgerStore;
   readonly directory?: CaciControllerInit['directory'];
   readonly llm?: Pick<Llm, 'status'>;
@@ -95,7 +97,7 @@ export function createAgentView(init: AgentViewInit): AgentView {
     },
   };
 
-  const inner = createScopeResolver({ users: agentUsers as never, store: init.circles, ...(init.maxScopes === undefined ? {} : { maxScopes: init.maxScopes }) });
+  const inner = createScopeResolver({ users: agentUsers as never, store: init.circles, ...(init.entries === undefined ? {} : { entries: init.entries }), ...(init.maxScopes === undefined ? {} : { maxScopes: init.maxScopes }) });
   const allowed = async (bearer: unknown): Promise<ReadonlySet<string> | undefined> => {
     const access = await accessOf(bearer);
     return access === undefined ? undefined : new Set(access.scopes);

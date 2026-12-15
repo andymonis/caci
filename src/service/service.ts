@@ -10,7 +10,7 @@ import { createSqliteUsageStore } from '../usage/sqlite/index.js';
 import { createSqliteResolutionStore } from '../resolutions/sqlite/index.js';
 import { afterAccountDeletion, createScopeResolver, reconcileCircleGraphs, withCircleGraphs, type ReconcileReport, type ScopesResult } from '../scopes/index.js';
 import { createSharing } from '../sharing/index.js';
-import { createSqliteCircleStore } from '../circles/sqlite/index.js';
+import { createSqliteCircleStore, createSqliteEntryStore } from '../circles/sqlite/index.js';
 import { createSqliteAdapter } from '../graph_store/adapters/sqlite/index.js';
 import { createDemoModelClient, createLlm, type ModelClient } from '../llm/index.js';
 import { createUserController } from '../users/index.js';
@@ -116,6 +116,8 @@ export async function startService(config: ServiceConfig, options: ServiceOption
     }
     const circleStore = createSqliteCircleStore({ path: join(dataDir, 'users.db') }); // circles live beside the accounts, so deleting an account can remove its places in the same transaction
     closers.push(() => circleStore.close());
+    const entryStore = createSqliteEntryStore({ path: join(dataDir, 'users.db') }); // the people taking part in a circle (R-030), beside the circles for the same reason
+    closers.push(() => entryStore.close());
 
     const ledger = createSqliteLedgerStore({ path: join(dataDir, 'users.db') }); // the change log (R-014) lives beside the accounts and circles
     closers.push(() => ledger.close());
@@ -163,7 +165,7 @@ export async function startService(config: ServiceConfig, options: ServiceOption
       users: controller,
       capture,
       graphAdapter: graphs,
-      scopes: createScopeResolver({ users: controller, store: circleStore, maxScopes: config.maxBrainScopes }),
+      scopes: createScopeResolver({ users: controller, store: circleStore, entries: entryStore, maxScopes: config.maxBrainScopes }),
       mode: config.llm,
       llm,
       pulseText: checks.value.pulse,
@@ -181,7 +183,7 @@ export async function startService(config: ServiceConfig, options: ServiceOption
     // the agent surface (R-022): only when the operator switched it on. It is the same CaCi controller over a token-based lookup,
     // limited to the token's scopes and reading only; its checks have their own hourly allowance of the same size.
     const mcp = agentTokens === undefined ? [] : createMcpRoutes({
-      tools: createAgentTools(createAgentView({ tokens: agentTokens, users, circles: circleStore, graphAdapter: graphs, verbs: verbs.value, resolutions: resolutionStore, removeFact: (graphId, id) => capture.remove(graphId, id), ledger, directory: users, llm, checkTexts: checks.value, pulseText: checks.value.pulse, mode: config.llm, limits: { statusPerHour: config.statusPerHour }, maxScopes: config.maxBrainScopes, clock, usage })),
+      tools: createAgentTools(createAgentView({ tokens: agentTokens, users, circles: circleStore, entries: entryStore, graphAdapter: graphs, verbs: verbs.value, resolutions: resolutionStore, removeFact: (graphId, id) => capture.remove(graphId, id), ledger, directory: users, llm, checkTexts: checks.value, pulseText: checks.value.pulse, mode: config.llm, limits: { statusPerHour: config.statusPerHour }, maxScopes: config.maxBrainScopes, clock, usage })),
       clock,
     });
     const circles = withCircleGraphs(createCircleController({
