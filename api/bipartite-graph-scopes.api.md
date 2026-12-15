@@ -156,6 +156,9 @@ export interface Viewer {
     readonly visibility: unknown;
 }
 
+// @public
+export function viewOfGraph(adapter: StorageAdapter, graphId: string, canSee: (data: JsonObject | undefined) => boolean): StorageAdapter;
+
 // Warning: (ae-forgotten-export) The symbol "CircleController" needs to be exported by the entry point index.d.ts
 //
 // @public

@@ -146,8 +146,8 @@ export function violations(files: Record<string, string>): string[] {
       if (file.startsWith('scopes/') && /^(?:llm|caci|api|service|sqlite|sharing)(?:\/|$)/.test(target)) {
         problems.push(`${file} imports ${specifier}: the scopes component must not depend on the LLM component, the CaCi controller, the API, the service, the SQLite wrapper or the sharing component`);
       }
-      if (file.startsWith('scopes/') && /^(?:users|circles|graph_store|app)\//.test(target) && !/^(?:users|circles|graph_store|app)\/index$/.test(target) && !(scopesTest && /^(?:graph_store\/adapters\/memory|circles\/sqlite|users\/sqlite)\/index$/.test(target))) {
-        problems.push(`${file} imports ${specifier}: the scopes component may use the users, circles, graph store and application components only through their indexes (its tests may also use the memory adapter and the SQLite stores)`);
+      if (file.startsWith('scopes/') && /^(?:users|circles|graph_store|app)\//.test(target) && !/^(?:users|circles|graph_store|app)\/index$/.test(target) && !(scopesTest && /^(?:graph_store\/adapters\/(?:memory|sqlite)|graph_store\/testing|circles\/sqlite|users\/sqlite)\/index$/.test(target))) {
+        problems.push(`${file} imports ${specifier}: the scopes component may use the users, circles, graph store and application components only through their indexes (its tests may also use the adapters, their conformance suite and the SQLite stores)`);
       }
       if (/^(?:graph_store|llm|app|sqlite|users|circles|sharing|api)\//.test(file) && /^scopes(?:\/|$)/.test(target) && !(file.startsWith('api/') && apiTest && target === 'scopes/index')) {
         problems.push(`${file} imports ${specifier}: only the CaCi controller and the service may depend on the scopes component (API tests may use its index to build a stand-in service)`);
