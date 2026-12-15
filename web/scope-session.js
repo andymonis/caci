@@ -101,6 +101,9 @@ export function createScopeSession({ client, onSignedOut }) {
           scope: s.scope.kind === 'personal' ? { kind: 'personal' } : { kind: 'circle', circleId: s.scope.circleId, circleName: s.scope.circleName },
           label: s.scope.kind === 'personal' ? PERSONAL_LABEL : s.scope.circleName,
           ...(s.role === undefined ? {} : { role: s.role }),
+          ...(s.visibility === undefined ? {} : { visibility: s.visibility }),
+          // where the person sees only a part (R-030 D17), the change log is not for them
+          ...(s.visibility === 'individual' && (s.role === 'member' || s.role === 'observer') ? { partial: true } : {}),
           canCapture: s.canCapture,
         }));
         status = 'loaded';

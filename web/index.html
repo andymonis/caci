@@ -131,6 +131,13 @@
             <p id="create-description-hint" class="hint">Up to 500 characters.</p>
             <p id="create-description-error" class="error" hidden></p>
           </div>
+          <fieldset class="field">
+            <legend>Who sees what</legend>
+            <label for="create-visibility-individual"><input type="radio" id="create-visibility-individual" name="visibility" value="individual" autocomplete="off" aria-describedby="create-visibility-individual-hint" checked> Members see only their own entries</label>
+            <p id="create-visibility-individual-hint" class="hint">For an event that people take part in, such as a ride. You and your managers file the notes. Members see what is for everyone and what is about them, not each other.</p>
+            <label for="create-visibility-shared"><input type="radio" id="create-visibility-shared" name="visibility" value="shared" autocomplete="off" aria-describedby="create-visibility-shared-hint"> Members see everything</label>
+            <p id="create-visibility-shared-hint" class="hint">For a family or a group that shares its notes. Every member can read and add notes, and sees who else is in the circle. You can change this to the other later, but not back.</p>
+          </fieldset>
           <button type="submit" id="create-submit">Make the circle</button>
         </form>
       </section>
@@ -146,7 +153,8 @@
           <p id="circle-description"></p>
           <p id="circle-role"></p>
           <p id="circle-role-words" class="hint"></p>
-          <p class="note">Being in a circle shares nothing by itself: you choose what to share, below. Everyone in a circle can see everyone's username and display name.</p>
+          <p id="circle-visibility"></p>
+          <p id="circle-privacy" class="note"></p>
 
           <section id="rename-section" hidden>
             <h3>Rename or describe</h3>
@@ -167,10 +175,24 @@
             </form>
           </section>
 
+          <section id="visibility-section" hidden>
+            <h3>Who sees what</h3>
+            <p><button type="button" id="close-button" class="secondary">Let members see only their own entries</button></p>
+            <div id="close-confirm" class="notice" hidden>
+              <p id="close-confirm-text"></p>
+              <div class="actions">
+                <button type="button" id="close-yes">Yes, change it</button>
+                <button type="button" id="close-no" class="secondary">Cancel</button>
+              </div>
+            </div>
+          </section>
+
+          <section id="members-section">
           <h3 id="members-heading" tabindex="-1">People in this circle</h3>
           <p id="members-error" class="error" role="alert" tabindex="-1" hidden></p>
           <ul id="members-list" class="rows"></ul>
           <button type="button" id="members-more" hidden>Show more</button>
+          </section>
 
           <section id="share-section">
             <h3 id="share-heading" tabindex="-1">What you share</h3>

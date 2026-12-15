@@ -286,3 +286,10 @@ describe('the change-log screen', () => {
     expect(page.el('ledger-list').children).toEqual([]);
   });
 });
+
+it('a circle where the person sees only their own entries is not offered: its change log is for the organisers (R-030 D17)', async () => {
+  const scope = (n, name) => ({ kind: 'circle', circleId: `c${String(n).padStart(16, '0')}`, circleName: name });
+  const items = [{ scope: { kind: 'personal' }, canCapture: true }, { scope: scope(1, 'Ride'), role: 'member', visibility: 'individual', canCapture: false }, { scope: scope(2, 'Watched'), role: 'observer', visibility: 'individual', canCapture: false }, { scope: scope(3, 'Run by me'), role: 'manager', visibility: 'individual', canCapture: true }, { scope: scope(4, 'Family'), role: 'member', visibility: 'shared', canCapture: true }];
+  const { page } = await start({ [PERSONAL]: ledger([]), 'GET /api/brain/scopes': { status: 200, body: { items } } });
+  expect(page.el('ledger-scope').children.map((o) => o.textContent)).toEqual(['My own notes', 'Run by me', 'Family']);
+});

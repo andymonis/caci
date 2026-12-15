@@ -25,13 +25,15 @@ export const isInvitationId = (value) => typeof value === 'string' && shapes.inv
 export const isUserId = (value) => typeof value === 'string' && shapes.user.test(value);
 export const isRole = (value) => typeof value === 'string' && ROLES.includes(value);
 
+export const isVisibility = (value) => value === 'individual' || value === 'shared';
+
 const isObject = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
 const optionalText = (value) => value === undefined || typeof value === 'string';
 const whole = (value) => Number.isSafeInteger(value) && value >= 0;
 
 export function circleOf(json) {
-  if (!isObject(json) || !isCircleId(json.id) || typeof json.name !== 'string' || !isRole(json.role) || !whole(json.memberCount) || !whole(json.createdAt) || !whole(json.updatedAt) || !optionalText(json.description)) return undefined;
-  return Object.freeze({ id: json.id, name: json.name, ...(json.description === undefined ? {} : { description: json.description }), role: json.role, memberCount: json.memberCount, createdAt: json.createdAt, updatedAt: json.updatedAt });
+  if (!isObject(json) || !isCircleId(json.id) || typeof json.name !== 'string' || !isRole(json.role) || !whole(json.memberCount) || !whole(json.createdAt) || !whole(json.updatedAt) || !optionalText(json.description) || !(json.visibility === undefined || isVisibility(json.visibility))) return undefined;
+  return Object.freeze({ id: json.id, name: json.name, ...(json.visibility === undefined ? {} : { visibility: json.visibility }), ...(json.description === undefined ? {} : { description: json.description }), role: json.role, memberCount: json.memberCount, createdAt: json.createdAt, updatedAt: json.updatedAt });
 }
 
 export function memberOf(json) {
@@ -135,15 +137,16 @@ export function createCirclesClient({ fetchFn }) {
 
   return Object.freeze({
     listCircles: (page) => call({ method: 'GET', path: () => '/api/circles', parse: pageOf(circleOf), page }),
-    createCircle: ({ name, description } = {}) =>
-      call({ method: 'POST', path: () => '/api/circles', body: { name, ...(text(description) === undefined || description === '' ? {} : { description }) }, parse: circleAnswer, fields: ['name', 'description'] }),
+    createCircle: ({ name, description, visibility } = {}) =>
+      call({ method: 'POST', path: () => '/api/circles', body: { name, ...(text(description) === undefined || description === '' ? {} : { description }), ...(isVisibility(visibility) ? { visibility } : {}) }, parse: circleAnswer, fields: ['name', 'description', 'visibility'] }),
     getCircle: (id) => call({ method: 'GET', ids: [['circle', id]], path: ([c]) => `/api/circles/${c}`, parse: circleAnswer }),
-    /** `{ name?, description? }`; `description: null` removes it. Only what is given is sent. */
+    /** `{ name?, description?, visibility? }`; `description: null` removes it, and the visibility can only become `individual`. Only what is given is sent. */
     updateCircle: (id, change) => {
       const body = {};
       if (isObject(change)) {
         if (change.name !== undefined) body.name = change.name;
         if (change.description !== undefined) body.description = change.description;
+        if (change.visibility === 'individual') body.visibility = change.visibility;
       }
       if (Object.keys(body).length === 0) return Promise.resolve(fail({ kind: 'invalid', field: 'body', message: 'Nothing to change.' }));
       return call({ method: 'PATCH', ids: [['circle', id]], path: ([c]) => `/api/circles/${c}`, body, parse: circleAnswer, fields: ['name', 'description'] });

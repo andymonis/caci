@@ -57,7 +57,7 @@ describe('opening a circle', () => {
     expect(await p).toEqual({ ok: true });
     const st = s.getState();
     expect(st).toMatchObject({ status: 'loaded', circleId: C, circle: circle('owner'), busy: false, confirm: null });
-    expect(st.controls).toEqual({ rename: true, delete: true, invite: true, leave: true });
+    expect(st.controls).toEqual({ rename: true, delete: true, invite: true, leave: true, close: false });
     expect(st.rolesToOffer).toEqual(['owner', 'manager', 'member', 'observer']);
     expect(st.members.items.map((m) => [m.userId, m.self, m.controls])).toEqual([
       [U(1), true, { changeRole: false, remove: false }],
@@ -74,7 +74,7 @@ describe('opening a circle', () => {
     await s.open(C, U(2));
     expect(names(m.calls)).toEqual(['getCircle', 'listMembers']);
     expect(s.getState().invitations).toMatchObject({ visible: false, items: [] });
-    expect(s.getState().controls).toEqual({ rename: false, delete: false, invite: false, leave: true });
+    expect(s.getState().controls).toEqual({ rename: false, delete: false, invite: false, leave: true, close: false });
     expect(s.getState().members.items.every((x) => !x.controls.changeRole && !x.controls.remove)).toBe(true);
 
     const g = fakeClient({ getCircle: okv(circle('manager')), listMembers: page([member(1, 'owner'), member(2, 'manager'), member(3), member(4, 'observer')]), listInvitations: page([]) });

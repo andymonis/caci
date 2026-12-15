@@ -691,3 +691,54 @@ describe('text only, busy and leaving the screen', () => {
     expect(() => mount(broken, service().fetchFn)).toThrow(/no element "delete-yes"/);
   });
 });
+
+describe('who sees what in a circle (R-030 D3, D17, D19)', () => {
+  const one = (role, visibility) => ({ [`GET /api/circles/${C}`]: { status: 200, body: { circle: { ...circle(role), visibility } } } });
+
+  it('an owner of a shared circle is asked before closing it, the question says it cannot be changed back, and cancel sends nothing', async () => {
+    const { page, svc } = await start(base('owner', OWNER_MEMBERS, [], { ...one('owner', 'shared'), [`PATCH /api/circles/${C}`]: { status: 200, body: { circle: { ...circle('owner'), visibility: 'individual' } } } }));
+    const patches = () => svc.calls.filter((c) => c.key.startsWith('PATCH')).map((c) => c.body);
+    expect(page.el('circle-visibility').textContent).toBe('Members see everything.');
+    expect(page.el('visibility-section').hidden).toBe(false);
+    page.el('close-button').fire('click');
+    expect(page.el('close-confirm').hidden).toBe(false);
+    expect(page.el('close-confirm-text').textContent).toContain('This cannot be changed back.');
+    expect(page.focused().id).toBe('close-no');
+    page.el('close-no').fire('click');
+    expect(page.el('close-confirm').hidden).toBe(true);
+    expect(page.focused().id).toBe('close-button');
+    expect(patches()).toEqual([]);
+    page.el('close-button').fire('click');
+    page.el('close-yes').fire('click');
+    await settle();
+    expect(patches()).toEqual([{ visibility: 'individual' }]);
+    expect(page.el('circle-visibility').textContent).toBe('Members see only their own entries.');
+    expect(page.el('visibility-section').hidden).toBe(true);
+    expect(page.focused().id).toBe('circle-heading');
+  });
+
+  it('nobody is offered the change who may not make it, and no one is offered to open a closed circle', async () => {
+    for (const [role, visibility] of [['manager', 'shared'], ['member', 'shared'], ['owner', 'individual']]) {
+      const { page } = await start(base(role, OWNER_MEMBERS, [], one(role, visibility)));
+      expect(page.el('visibility-section').hidden, `${role} ${visibility}`).toBe(true);
+    }
+  });
+
+  it('a member and an observer of a closed circle are shown no list of people, and it is not even asked for', async () => {
+    for (const role of ['member', 'observer']) {
+      const { page, svc } = await start(base(role, OWNER_MEMBERS, [], one(role, 'individual')));
+      expect(page.el('circle-body').hidden).toBe(false);
+      expect(page.el('members-section').hidden).toBe(true);
+      expect(page.el('share-section').hidden).toBe(true);
+      expect(rows(page)).toEqual([]);
+      expect(page.el('circle-privacy').textContent).toContain('you do not see theirs');
+      expect(svc.keys().filter((k) => k.includes('/members'))).toEqual([]);
+    }
+    for (const role of ['owner', 'manager']) {
+      const { page } = await start(base(role, OWNER_MEMBERS, [], one(role, 'individual')));
+      expect(page.el('members-section').hidden).toBe(false);
+      expect(rows(page)).toHaveLength(4);
+      expect(page.el('circle-privacy').textContent).toContain('Only you and the other owners and managers see the people here');
+    }
+  });
+});

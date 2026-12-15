@@ -52,7 +52,8 @@ export function mountLedgerPage(document, { ledger, notes, onSignedOut }) {
   let lost = false; // the circle that was being read is no longer on the person's list
   function renderScopes(state) {
     const s = scopes.getState();
-    const choices = s.scopes.length > 0 ? s.scopes : [{ key: 'personal', label: 'My own notes', scope: { kind: 'personal' } }];
+    const readable = s.scopes.filter((x) => x.partial !== true);
+    const choices = readable.length > 0 ? readable : [{ key: 'personal', label: 'My own notes', scope: { kind: 'personal' } }];
     const signature = choices.map((x) => `${x.key}\n${x.label}`).join('\n\n');
     if (signature !== optionKeys) {
       optionKeys = signature;

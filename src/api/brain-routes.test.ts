@@ -180,9 +180,9 @@ describe('My Brain', () => {
     const r = await get(a, '/api/brain/scopes', t.ann);
     expect(r.status).toBe(200);
     const circles = [
-      { scope: { kind: 'circle', circleId: c1, circleName: 'One' }, role: 'owner', canCapture: true },
-      { scope: { kind: 'circle', circleId: c2, circleName: 'Two' }, role: 'member', canCapture: true },
-      { scope: { kind: 'circle', circleId: c3, circleName: 'Three' }, role: 'observer', canCapture: false },
+      { scope: { kind: 'circle', circleId: c1, circleName: 'One' }, role: 'owner', visibility: 'shared', canCapture: true },
+      { scope: { kind: 'circle', circleId: c2, circleName: 'Two' }, role: 'member', visibility: 'shared', canCapture: true },
+      { scope: { kind: 'circle', circleId: c3, circleName: 'Three' }, role: 'observer', visibility: 'shared', canCapture: false },
     ].sort((x, y) => (x.scope.circleId < y.scope.circleId ? -1 : 1)); // circle ids are random, the order is by id
     expect(r.json.items).toEqual([{ scope: { kind: 'personal' }, canCapture: true }, ...circles]);
     expect((await get(a, '/api/brain/scopes', t.cat)).json.items).toEqual([{ scope: { kind: 'personal' }, canCapture: true }]);

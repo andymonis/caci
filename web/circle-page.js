@@ -4,7 +4,7 @@
 // (through the session's state); the service decides, and its refusals are shown in its own words.
 
 import { createCircleSession } from './circle-session.js';
-import { circleInvitationRow, DELETE_TEXT, LEAVE_TEXT, memberRow, NO_INVITATIONS_HERE } from './circles-view.js';
+import { circleInvitationRow, CLOSE_TEXT, DELETE_TEXT, LEAVE_TEXT, memberRow, NO_INVITATIONS_HERE, PRIVACY_MEMBER, PRIVACY_ORGANISER, PRIVACY_SHARED, VISIBILITY_TEXT } from './circles-view.js';
 import { can, ROLE_WORDS, ROLES } from './permissions.js';
 
 export function mountCirclePage(document, { client, go, onSignedOut }) {
@@ -23,6 +23,11 @@ export function mountCirclePage(document, { client, go, onSignedOut }) {
   const description = $('circle-description');
   const role = $('circle-role');
   const roleWords = $('circle-role-words');
+  const visibility = $('circle-visibility');
+  const privacy = $('circle-privacy');
+  const visibilitySection = $('visibility-section');
+  const membersSection = $('members-section');
+  const shareSection = $('share-section');
   const refresh = $('circle-refresh');
   const renameSection = $('rename-section');
   const rename = {
@@ -58,6 +63,7 @@ export function mountCirclePage(document, { client, go, onSignedOut }) {
   const ask = {
     leave: { button: $('leave-button'), panel: $('leave-confirm'), text: $('leave-confirm-text'), yes: $('leave-yes'), no: $('leave-no') },
     delete: { button: $('delete-button'), panel: $('delete-confirm'), text: $('delete-confirm-text'), yes: $('delete-yes'), no: $('delete-no') },
+    close: { button: $('close-button'), panel: $('close-confirm'), text: $('close-confirm-text'), yes: $('close-yes'), no: $('close-no') },
   };
 
   let populated = null; // which version of the circle the rename form was last filled from
@@ -99,7 +105,14 @@ export function mountCirclePage(document, { client, go, onSignedOut }) {
     description.textContent = typeof c.description === 'string' ? c.description : '';
     description.hidden = typeof c.description !== 'string' || c.description === '';
     role.textContent = `Your role: ${c.role}`;
-    roleWords.textContent = Object.hasOwn(ROLE_WORDS, c.role) ? ROLE_WORDS[c.role] : '';
+    // what a role may do is said for a shared circle; where members do not see each other, the line below says what they see
+    roleWords.textContent = state.peopleHidden || !Object.hasOwn(ROLE_WORDS, c.role) ? '' : ROLE_WORDS[c.role];
+    const closed = c.visibility === 'individual';
+    visibility.textContent = VISIBILITY_TEXT[closed ? 'individual' : 'shared'];
+    privacy.textContent = state.peopleHidden ? PRIVACY_MEMBER : closed ? PRIVACY_ORGANISER : PRIVACY_SHARED;
+    visibilitySection.hidden = !state.controls.close;
+    membersSection.hidden = state.peopleHidden;
+    shareSection.hidden = state.peopleHidden;
 
     // rename form: filled from the service's answer, only when the circle changed, so typing is not overwritten
     renameSection.hidden = !state.controls.rename;
@@ -196,7 +209,7 @@ export function mountCirclePage(document, { client, go, onSignedOut }) {
     invMore.disabled = state.busy;
 
     // leave and delete: ask first
-    for (const [name, text] of [['leave', LEAVE_TEXT], ['delete', DELETE_TEXT]]) {
+    for (const [name, text] of [['leave', LEAVE_TEXT], ['delete', DELETE_TEXT], ['close', CLOSE_TEXT]]) {
       const parts = ask[name];
       const asked = state.confirm !== null && state.confirm.action === name;
       parts.text.textContent = text;
@@ -296,6 +309,7 @@ export function mountCirclePage(document, { client, go, onSignedOut }) {
     topMessage = '';
     const r = await session.confirmAction();
     if (r.ok && r.goTo === 'list') go({ name: 'circles' });
+    else if (r.ok && r.closed === true) heading.focus();
     else if (r.ok) membersHeading.focus();
     else if (!quiet(r)) {
       if (where === 'members') {
@@ -310,10 +324,11 @@ export function mountCirclePage(document, { client, go, onSignedOut }) {
     }
   }
 
-  for (const name of ['leave', 'delete']) {
+  const asks = { leave: () => session.askLeave(), delete: () => session.askDelete(), close: () => session.askClose() };
+  for (const name of Object.keys(ask)) {
     const parts = ask[name];
     parts.button.addEventListener('click', () => {
-      if (name === 'leave' ? session.askLeave() : session.askDelete()) parts.no.focus();
+      if (asks[name]()) parts.no.focus();
     });
     parts.no.addEventListener('click', () => {
       session.cancel();

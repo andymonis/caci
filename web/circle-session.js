@@ -47,6 +47,8 @@ export function createCircleSession({ client, onSignedOut }) {
   let confirm = null;
   const listeners = new Set();
 
+  /** The person may not know who else is here (R-030 D17): the list would be the organisers and themselves, so it is not asked for. */
+  const peopleHidden = () => circle !== null && circle.visibility === 'individual' && (circle.role === 'member' || circle.role === 'observer');
   const myRole = () => (circle === null ? undefined : circle.role);
 
   const snapshot = () => {
@@ -56,7 +58,8 @@ export function createCircleSession({ client, onSignedOut }) {
       status,
       message,
       circle,
-      controls: circleControls(role),
+      controls: Object.freeze({ ...circleControls(role), close: role === 'owner' && circle.visibility === 'shared' }),
+      peopleHidden: peopleHidden(),
       rolesToOffer: Object.freeze(rolesToOffer(role)),
       members: Object.freeze({
         items: Object.freeze(members.items.map((m) => Object.freeze({ ...m, self: m.userId === selfId, controls: personControls(role, m.role, m.userId === selfId) }))),
@@ -129,6 +132,10 @@ export function createCircleSession({ client, onSignedOut }) {
   }
 
   async function loadMembers(mine, cursor) {
+    if (peopleHidden()) {
+      members = emptyMembers();
+      return { ok: true };
+    }
     const r = await client.listMembers(circleId, { limit: PAGE, ...(cursor === undefined ? {} : { cursor }) });
     if (!mineStill(mine)) return SIGNED_OUT;
     if (!r.ok) {
@@ -291,6 +298,13 @@ export function createCircleSession({ client, onSignedOut }) {
       notify();
       return true;
     },
+    /** Ask before letting members see only their own entries: it cannot be changed back. */
+    askClose() {
+      if (busy || circle === null || circle.visibility !== 'shared') return false;
+      confirm = Object.freeze({ action: 'close' });
+      notify();
+      return true;
+    },
     cancel() {
       if (confirm === null) return;
       confirm = null;
@@ -310,6 +324,13 @@ export function createCircleSession({ client, onSignedOut }) {
           const m = await loadMembers(mine);
           await loadCircle(mine);
           return m.ok ? { ok: true } : { ok: true, listProblem: m.message };
+        }
+        if (asked.action === 'close') {
+          const r = await client.updateCircle(circleId, { visibility: 'individual' });
+          if (!mineStill(mine)) return SIGNED_OUT;
+          if (!r.ok) return afterRefusal(mine, r, 'circle');
+          circle = r.value;
+          return { ok: true, closed: true };
         }
         const r = asked.action === 'delete' ? await client.deleteCircle(circleId) : await client.leaveCircle(circleId);
         if (!mineStill(mine)) return SIGNED_OUT;

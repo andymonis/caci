@@ -12,15 +12,17 @@ export const MODE_WORDS = Object.freeze({
  * What a person is told before and while a note goes into a circle's brain (R-009): who will see it, that it cannot be
  * taken back, and, when a real model files it, where the note goes. `name` is the circle's name as the service gave it.
  */
-export function circleNotice(name, mode) {
+export function circleNotice(name, mode, individual = false) {
   const circle = typeof name === 'string' && name !== '' ? `"${name}"` : 'this circle';
-  const seen = `This note will be added to the circle ${circle}. Everyone in the circle can read it, and it cannot be taken back once approved.`;
+  const seen = individual
+    ? `This note will be added to the circle ${circle}, where members see only their own entries. You choose who will see each fact before it is written, and it cannot be taken back once approved.`
+    : `This note will be added to the circle ${circle}. Everyone in the circle can read it, and it cannot be taken back once approved.`;
   return mode === 'anthropic' ? `${seen} The note and the names of the circle's categories are sent to Anthropic and are not anonymised.` : seen;
 }
 /** Where a proposal will be written, in words (the preview and the outcome). */
 export const scopeLine = (scope) => (scope && scope.kind === 'circle' ? `Goes to the circle "${typeof scope.circleName === 'string' && scope.circleName !== '' ? scope.circleName : 'this circle'}".` : 'Goes to your own notes.');
 /** The notice that belongs to a scope: a circle's (who can read, cannot be taken back) or the personal one. */
-export const scopeNotice = (scope, mode) => (scope && scope.kind === 'circle' ? circleNotice(scope.circleName, mode) : PERSONAL_NOTICE);
+export const scopeNotice = (scope, mode, individual = false) => (scope && scope.kind === 'circle' ? circleNotice(scope.circleName, mode, individual) : PERSONAL_NOTICE);
 /** The circles the person can read but may not add notes to, in one sentence (nothing when there are none). */
 export function readOnlyLine(scopes) {
   const names = scopes.filter((s) => s.scope.kind === 'circle' && s.canCapture === false).map((s) => `"${s.label}"`);

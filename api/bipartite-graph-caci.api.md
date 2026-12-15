@@ -55,6 +55,8 @@ export interface BrainScope {
     //
     // (undocumented)
     readonly scope: Provenance;
+    // Warning: (ae-forgotten-export) The symbol "CircleVisibility" needs to be exported by the entry point index.d.ts
+    readonly visibility?: CircleVisibility;
 }
 
 // @public

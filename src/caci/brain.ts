@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import type { CircleRole } from '../circles/index.js';
+import type { CircleRole, CircleVisibility } from '../circles/index.js';
 import { authoriseBrain, type Provenance, type ResolvedScope } from '../scopes/index.js';
 import { err, ok, type Result } from '../graph_store/index.js';
 import { pageOf, type CategoryItemsPage, type CategoryView, type createBrowser, type GraphSummary, type ItemDetail, type ItemView, type PageInput } from './browse.js';
@@ -13,6 +13,8 @@ import { caciError, type CaciError } from './errors.js';
 export interface BrainScope {
   readonly scope: Provenance;
   readonly role?: CircleRole;
+  /** For a circle, who sees what in it (R-030), so a screen can say who will read a note and leave out what is for organisers. */
+  readonly visibility?: CircleVisibility;
   readonly canCapture: boolean;
 }
 
@@ -84,7 +86,7 @@ export function createBrain(browser: Browser, limits: BrainLimits = {}) {
   return {
     scopes(readable: readonly ResolvedScope[]): readonly BrainScope[] {
       return Object.freeze(
-        readable.map((r) => Object.freeze({ scope: r.provenance, ...(r.role === undefined ? {} : { role: r.role }), canCapture: r.role === undefined || (r.whole && authoriseBrain(r.role, 'capture')) })),
+        readable.map((r) => Object.freeze({ scope: r.provenance, ...(r.role === undefined ? {} : { role: r.role }), ...(r.visibility === undefined ? {} : { visibility: r.visibility }), canCapture: r.role === undefined || (r.whole && authoriseBrain(r.role, 'capture')) })),
       );
     },
 

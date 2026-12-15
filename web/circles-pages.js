@@ -28,6 +28,8 @@ export function mountCirclesPages(document, { client, go, onSignedOut }) {
     submit: $('create-submit'),
     fields: { name: { input: $('create-name'), error: $('create-name-error') }, description: { input: $('create-description'), error: $('create-description-error') } },
   };
+  const shared = $('create-visibility-shared');
+  const individual = $('create-visibility-individual');
   const invitationsStatus = $('invitations-status');
   const invitationsError = $('invitations-error');
   const invitationsEmpty = $('invitations-empty');
@@ -147,10 +149,11 @@ export function mountCirclesPages(document, { client, go, onSignedOut }) {
   create.form.addEventListener('submit', async (event) => {
     event.preventDefault();
     clearCreate();
-    const r = await session.createCircle({ name: create.fields.name.input.value, description: create.fields.description.input.value });
+    const r = await session.createCircle({ name: create.fields.name.input.value, description: create.fields.description.input.value, visibility: shared.checked === true ? 'shared' : 'individual' });
     if (r.ok) {
       create.fields.name.input.value = '';
       create.fields.description.input.value = '';
+      individual.checked = true;
       go({ name: 'circle', id: r.circle.id });
       return;
     }
@@ -192,6 +195,7 @@ export function mountCirclesPages(document, { client, go, onSignedOut }) {
       clearCreate();
       create.fields.name.input.value = '';
       create.fields.description.input.value = '';
+      individual.checked = true;
       session.reset();
     },
   });

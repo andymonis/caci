@@ -35,7 +35,7 @@ export function checkCircle(input) {
   if (raw.description !== undefined && typeof raw.description !== 'string') errors.description = 'Please check the description.';
   else if (length(description) > DESCRIPTION_MAX) errors.description = `A description is at most ${DESCRIPTION_MAX} characters.`;
   if (Object.keys(errors).length > 0) return { ok: false, errors };
-  return { ok: true, value: { name, ...(description === '' ? {} : { description }) } };
+  return { ok: true, value: { name, ...(description === '' ? {} : { description }), ...(raw.visibility === 'individual' || raw.visibility === 'shared' ? { visibility: raw.visibility } : {}) } };
 }
 
 const emptyList = () => ({ status: 'idle', items: [], nextCursor: null, error: null, stale: false });

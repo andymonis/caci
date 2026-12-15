@@ -152,6 +152,17 @@ describe('the circles screen', () => {
 });
 
 describe('making a circle', () => {
+  it('sends who sees what as chosen: only their own entries unless everything is picked, and goes back to that after', async () => {
+    const { page, svc } = await start({ 'POST /api/circles': { status: 201, body: { circle: circle(7, { visibility: 'shared' }) } } }, '#/circles');
+    const sent = () => svc.calls.filter((c) => c.key === 'POST /api/circles').map((c) => c.body);
+    fill(page, 'create', { name: 'Family' });
+    page.el('create-visibility-shared').checked = true;
+    page.el('create-form').fire('submit');
+    await settle();
+    expect(sent()).toEqual([{ name: 'Family', visibility: 'shared' }]);
+    expect(page.el('create-visibility-individual').checked).toBe(true);
+  });
+
   it('an empty or too-long name is refused before anything is sent, beside its field, with the focus there', async () => {
     const { page, svc } = await start({}, '#/circles');
     page.el('create-form').fire('submit');
@@ -175,7 +186,7 @@ describe('making a circle', () => {
     fill(page, 'create', { name: ' Team ', description: ' About ' });
     page.el('create-form').fire('submit');
     await settle();
-    expect(svc.calls.find((c) => c.key === 'POST /api/circles').body).toEqual({ name: 'Team', description: 'About' });
+    expect(svc.calls.find((c) => c.key === 'POST /api/circles').body).toEqual({ name: 'Team', description: 'About', visibility: 'individual' });
     expect(addr.get()).toBe(`#/circles/${C(7)}`);
     expect(views(page)).toEqual(['circle']);
     expect(page.document.title).toBe('Circle – CaCi');

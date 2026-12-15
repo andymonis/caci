@@ -435,8 +435,8 @@ The screens have addresses, so the back and forward buttons, a reload and a copi
 | Address | Screen |
 |---|---|
 | `#/` | home: your name and username, the invitation count with a Refresh button, links, and Sign out |
-| `#/circles` | your circles with your role and how many people are in each, "Show more", and the form to make a circle |
-| `#/circles/<id>` | one circle: details, your role, the people, and what your role lets you do |
+| `#/circles` | your circles with your role and how many people are in each, "Show more", and the form to make a circle, where you choose who sees what: members see only their own entries (chosen unless you change it), or members see everything |
+| `#/circles/<id>` | one circle: details, who sees what in it, your role, the people (not shown to a member who sees only their own entries), and what your role lets you do |
 | `#/invitations` | the invitations addressed to you, each with Accept and Decline |
 
 On every change of screen the main heading takes the focus and the tab title follows. If you are signed out, the address is kept and applies after you sign in.

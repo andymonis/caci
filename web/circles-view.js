@@ -5,6 +5,13 @@ import { ROLE_WORDS } from './permissions.js';
 import { hashFor } from './router.js';
 
 export const EMPTY_CIRCLES = 'You are not in any circle yet. Make one below, or ask someone to invite you.';
+/** Who sees what in a circle (R-030), in one line, and what that means for the person reading it. */
+export const VISIBILITY_TEXT = Object.freeze({ individual: 'Members see only their own entries.', shared: 'Members see everything.' });
+export const PRIVACY_SHARED = "Being in a circle shares nothing of your own by itself: you choose what to share, below. Everyone in this circle can see everyone's username and display name.";
+export const PRIVACY_ORGANISER = 'Only you and the other owners and managers see the people here, the notes about them and the change log. Each member sees what is for everyone and what is about their own entry.';
+export const PRIVACY_MEMBER = 'You see what the organisers share with everyone and what is about your own entry. Other members do not see yours, and you do not see theirs.';
+export const CLOSE_TEXT = 'Members will then see only what is for everyone and what is about them, and not who else is here. What is in the circle now will be seen by the owners and managers only, until it is filed again. This cannot be changed back. Change it?';
+
 export const EMPTY_INVITATIONS = 'You have no open invitations.';
 
 const ROLE_NAMES = Object.freeze({ owner: 'Owner', manager: 'Manager', member: 'Member', observer: 'Observer' });

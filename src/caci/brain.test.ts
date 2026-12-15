@@ -51,9 +51,9 @@ describe('the scopes a person may use', () => {
     const got = must(await w.caci.brainScopes(w.tokens.ann));
     expect(got.items).toEqual([
       { scope: PERSON, canCapture: true },
-      { scope: circ(c1, 'Circle 1'), role: 'member', canCapture: true },
-      { scope: circ(c2, 'Circle 2'), role: 'observer', canCapture: false },
-      { scope: circ(c3, 'Circle 3'), role: 'owner', canCapture: true },
+      { scope: circ(c1, 'Circle 1'), role: 'member', visibility: 'shared', canCapture: true },
+      { scope: circ(c2, 'Circle 2'), role: 'observer', visibility: 'shared', canCapture: false },
+      { scope: circ(c3, 'Circle 3'), role: 'owner', visibility: 'shared', canCapture: true },
     ]);
     expect(JSON.stringify(got)).not.toContain('Circle 4');
     expect(Object.isFrozen(got) && Object.isFrozen(got.items) && Object.isFrozen(got.items[1])).toBe(true);

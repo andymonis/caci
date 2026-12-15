@@ -2,6 +2,7 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
+import { PRIVACY_SHARED } from './circles-view.js';
 
 // Guards on the files themselves (R-005 WA-NFR-02 to 04, 08): the page carries no inline code, nothing
 // from another address, no way to turn text into markup and no browser storage. They read the real
@@ -178,7 +179,13 @@ describe('the page', () => {
   it('gives every field a visible label, a name and the right autocomplete value', () => {
     const labels = new Set(tags.filter((t) => t.name === 'label').map((t) => attr(t, 'for')));
     const inputs = tags.filter((t) => t.name === 'input' && Boolean(attr(t, 'id')));
-    expect(inputs).toHaveLength(14);
+    expect(inputs).toHaveLength(16);
+    // the choice of who sees what is two radio buttons in a group with a legend, the one that shows less chosen, each with a line that explains it
+    const radios = inputs.filter((t) => attr(t, 'type') === 'radio');
+    expect(radios.map((t) => [attr(t, 'id'), attr(t, 'name'), attr(t, 'value'), attr(t, 'aria-describedby')])).toEqual(['individual', 'shared'].map((v) => [`create-visibility-${v}`, 'visibility', v, `create-visibility-${v}-hint`]));
+    expect(html).toMatch(/<legend>Who sees what<\/legend>/);
+    expect(html).toMatch(/id="create-visibility-individual"[^>]* checked>/);
+    expect(html).not.toMatch(/id="create-visibility-shared"[^>]* checked>/);
     const expected = {
       'signin-username': ['text', 'username'],
       'signin-password': ['password', 'current-password'],
@@ -194,6 +201,8 @@ describe('the page', () => {
       'join-label': ['text', 'off'],
       'join-days': ['text', 'off'],
       'join-uses': ['text', 'off'],
+      'create-visibility-individual': ['radio', 'off'],
+      'create-visibility-shared': ['radio', 'off'],
     };
     for (const input of inputs) {
       const id = attr(input, 'id');
@@ -277,10 +286,10 @@ describe('the templates and the address bar', () => {
 
   it('says that a circle shares nothing by itself, that sharing is a choice, and that members see each other\'s names', () => {
     expect(html).toContain('Being in one shares nothing by itself: each person chooses what to share, and with whom.');
-    expect(html).toContain('Being in a circle shares nothing by itself: you choose what to share, below.');
     expect(html).toContain('Sharing is read-only and goes one way.');
     expect(html).toContain('They are not told when you share or stop.');
-    expect(html).toContain("Everyone in a circle can see everyone's username and display name.");
+    expect(PRIVACY_SHARED).toContain('Being in a circle shares nothing of your own by itself: you choose what to share, below.');
+    expect(PRIVACY_SHARED).toContain("Everyone in this circle can see everyone's username and display name.");
     expect(html).toContain('It does not update by itself.');
   });
 });

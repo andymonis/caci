@@ -298,8 +298,8 @@ const scopeListOf = (json) => {
   const items = [];
   for (const raw of json.items) {
     const scope = isObject(raw) ? provenanceOf(raw.scope) : undefined;
-    if (scope === undefined || typeof raw.canCapture !== 'boolean' || !(raw.role === undefined || ['owner', 'manager', 'member', 'observer'].includes(raw.role))) return undefined;
-    items.push(Object.freeze({ scope, ...(raw.role === undefined ? {} : { role: raw.role }), canCapture: raw.canCapture }));
+    if (scope === undefined || typeof raw.canCapture !== 'boolean' || !(raw.role === undefined || ['owner', 'manager', 'member', 'observer'].includes(raw.role)) || !(raw.visibility === undefined || raw.visibility === 'individual' || raw.visibility === 'shared')) return undefined;
+    items.push(Object.freeze({ scope, ...(raw.role === undefined ? {} : { role: raw.role }), ...(raw.visibility === undefined ? {} : { visibility: raw.visibility }), canCapture: raw.canCapture }));
   }
   return Object.freeze({ items: Object.freeze(items) });
 };

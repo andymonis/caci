@@ -87,7 +87,7 @@ export function mountCapturePage(document, { client, onWritten, onSignedOut }) {
     }
     scopeSelect.value = s.captureKey;
     scopeSelect.disabled = state.busy || state.proposal !== null || s.busy;
-    scopeNoticeEl.textContent = scopeNotice(s.captureScope, state.mode.value);
+    scopeNoticeEl.textContent = scopeNotice(s.captureScope, state.mode.value, s.scopes.some((x) => x.key === s.captureKey && x.visibility === 'individual'));
     const readOnly = readOnlyLine(s.scopes);
     scopeReadOnly.textContent = readOnly;
     scopeReadOnly.hidden = readOnly === '';
@@ -110,7 +110,7 @@ export function mountCapturePage(document, { client, onWritten, onSignedOut }) {
     preview.hidden = proposal === null;
     if (proposal !== null) {
       previewScope.textContent = scopeLine(proposal.scope);
-      previewScopeNotice.textContent = scopeNotice(proposal.scope, proposal.mode);
+      previewScopeNotice.textContent = scopeNotice(proposal.scope, proposal.mode, Array.isArray(proposal.audiences));
       previewNoticeEl.textContent = previewNotice(proposal);
       text.textContent = proposal.text;
       ops.replaceChildren(...proposal.operations.map((op) => rowOf(opTemplate, opText(op))));
