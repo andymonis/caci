@@ -168,7 +168,7 @@ export function createSqliteCircleStore(options: SqliteCircleStoreOptions = {}):
           const row = circleRow(id);
           if (row === undefined) return err(notFound('circle'));
           const description = patch.description === undefined ? row.description : patch.description;
-          db.run('UPDATE circles SET name = ?, description = ?, updated_at = ? WHERE id = ?', patch.name ?? row.name, description, patch.updatedAt, id);
+          db.run('UPDATE circles SET name = ?, description = ?, visibility = ?, updated_at = ? WHERE id = ?', patch.name ?? row.name, description, patch.visibility ?? row.visibility, patch.updatedAt, id);
           return ok(circleOf(circleRow(id) as CircleRow));
         });
       } catch (cause) {

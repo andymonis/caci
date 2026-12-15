@@ -38,7 +38,7 @@ export interface Circle {
 }
 
 // @public
-export const CIRCLE_ACTIONS: readonly ["viewCircle", "listMembers", "leave", "updateCircle", "deleteCircle", "invite", "revokeInvitation", "changeRole", "removeMember"];
+export const CIRCLE_ACTIONS: readonly ["viewCircle", "listMembers", "leave", "updateCircle", "changeVisibility", "deleteCircle", "invite", "revokeInvitation", "changeRole", "removeMember"];
 
 // @public (undocumented)
 export const CIRCLE_DESCRIPTION_MAX = 500;
@@ -140,6 +140,7 @@ export interface CirclePatch {
     readonly name?: string;
     // (undocumented)
     readonly updatedAt: number;
+    readonly visibility?: 'individual';
 }
 
 // @public
@@ -752,11 +753,16 @@ export type RequestOutcome = {
 // @public (undocumented)
 export type Result<T, E> = Ok<T> | Err<E>;
 
+// @public
+export const seesEveryone: (role: CircleRole | undefined, visibility: unknown) => boolean;
+
 // @public (undocumented)
 export interface UpdateCircleInput {
     readonly description?: string | null;
     // (undocumented)
     readonly name?: string;
+    // (undocumented)
+    readonly visibility?: CircleVisibility;
 }
 
 // (No @packageDocumentation comment for this package)

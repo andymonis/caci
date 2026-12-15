@@ -4,7 +4,13 @@ import type { CircleRole } from './types.js';
  * Everything a person can ask to do inside a circle (R-004). The whole of "who may do what" is the
  * table in `authorise`, so there is one place to read and one place to test.
  */
-export const CIRCLE_ACTIONS = ['viewCircle', 'listMembers', 'leave', 'updateCircle', 'deleteCircle', 'invite', 'revokeInvitation', 'changeRole', 'removeMember'] as const;
+export const CIRCLE_ACTIONS = ['viewCircle', 'listMembers', 'leave', 'updateCircle', 'changeVisibility', 'deleteCircle', 'invite', 'revokeInvitation', 'changeRole', 'removeMember'] as const;
+/**
+ * Whether someone may know who is in the circle (R-030 D17). In an `individual` circle only owners and managers do: the list of people
+ * would say who is taking part. A visibility that is not plainly `shared` counts as `individual`.
+ */
+export const seesEveryone = (role: CircleRole | undefined, visibility: unknown): boolean => role === 'owner' || role === 'manager' || (isRole(role) && visibility === 'shared');
+
 export type CircleAction = (typeof CIRCLE_ACTIONS)[number];
 
 export interface AuthoriseContext {
@@ -24,7 +30,8 @@ const isRole = (role: unknown): role is CircleRole => role === 'owner' || role =
  * May someone whose role in the circle is `actor` do `action`? `actor` is `undefined` for someone who is not a member.
  *
  * - Every member may see the circle and its people, and leave (the last-owner rule is the store's, not this table's).
- * - Owners and managers may rename the circle; only owners delete it.
+ * - Owners and managers may rename the circle; only owners change who sees what in it, or delete it.
+ * - Who is in the circle is `seesEveryone`'s question, not this table's: `listMembers` only says a person may ask.
  * - Owners may invite or revoke for any role; managers only for `member` and `observer`.
  * - Owners may change anyone else's role to any role and remove anyone else; managers may only move people who are `member` or `observer` between those two, and remove only those.
  * - Nobody changes their own role, and removing yourself is leaving.
@@ -41,6 +48,7 @@ export function authorise(actor: CircleRole | undefined, action: CircleAction, c
       return true;
     case 'updateCircle':
       return actor === 'owner' || actor === 'manager';
+    case 'changeVisibility':
     case 'deleteCircle':
       return actor === 'owner';
     case 'invite':

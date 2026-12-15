@@ -1,5 +1,5 @@
 import { createSqliteCircleStore, type SqliteCircleStore } from '../circles/sqlite/index.js';
-import { createMemoryCircleStore, type CircleRole, type CircleStore } from '../circles/index.js';
+import { createMemoryCircleStore, type CircleRole, type CircleStore, type CircleVisibility } from '../circles/index.js';
 import { createMemoryAdapter } from '../graph_store/adapters/memory/index.js';
 import { createGraph, write, type StorageAdapter } from '../graph_store/index.js';
 import { createSharing, type Sharing, type SharingInit } from './index.js';
@@ -20,7 +20,7 @@ export interface World {
   /** Removes a person's account: their session stops working. */
   forget(name: string): void;
   /** Makes a circle owned by `owner`, with the others joining in the given roles; returns its id. */
-  circle(n: number, owner: string, others?: ReadonlyArray<readonly [string, CircleRole]>): Promise<string>;
+  circle(n: number, owner: string, others?: ReadonlyArray<readonly [string, CircleRole]>, visibility?: CircleVisibility): Promise<string>;
   /** Puts categories (and items filed under them) into a person's own graph. */
   seed(name: string, spec: { categories?: Record<string, string | undefined>; items?: Array<{ id: string; title?: string; superseded?: boolean; under: ReadonlyArray<string | readonly [string, number]> }> }): Promise<void>;
   /** Every operation the graph adapter was asked to perform that writes. */
@@ -82,8 +82,8 @@ export async function world(kind: 'memory' | 'sqlite' = 'memory', extra: { limit
     graphOf: (name) => `user-${(people.get(name) as { id: string }).id}`,
     forget: (name) => void people.delete(name),
     writes,
-    circle: async (n, owner, others = []) => {
-      await store.createCircle({ id: cid(n), name: `Circle ${n}`, visibility: 'shared', createdAt: T0 }, w.id(owner), LIMITS);
+    circle: async (n, owner, others = [], visibility = 'shared') => {
+      await store.createCircle({ id: cid(n), name: `Circle ${n}`, visibility, createdAt: T0 }, w.id(owner), LIMITS);
       for (const [name, role] of others) {
         const inviteId = `i${String(++invitations).padStart(16, '0')}`;
         await store.createInvitation({ id: inviteId, circleId: cid(n), username: name, role, invitedBy: w.id(owner), createdAt: T0, expiresAt: T0 + 1e9 }, LIMITS, T0);

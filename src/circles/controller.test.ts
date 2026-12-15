@@ -103,6 +103,113 @@ describe('who sees what in a new circle (R-030 D3)', () => {
   });
 });
 
+describe('changing who sees what (R-030 D19)', () => {
+  const setUp = async () => {
+    const w = world();
+    const made = await must(w.controller.create(ann, { name: 'Team' }));
+    await addMember(w, made.id, 'bob', 'manager');
+    await addMember(w, made.id, 'cat', 'member');
+    return { w, id: made.id };
+  };
+
+  it('the owner can close a shared circle, alone or with a new name', async () => {
+    const { w, id } = await setUp();
+    expect(await must(w.controller.update(ann, id, { visibility: 'individual' }))).toMatchObject({ visibility: 'individual', name: 'Team' });
+    const other = await setUp();
+    expect(await must(other.w.controller.update(ann, other.id, { name: 'Ride', visibility: 'individual' }))).toMatchObject({ visibility: 'individual', name: 'Ride' });
+  });
+
+  it('an individual circle is never opened, and the rest of a refused change is not made either', async () => {
+    const { w, id } = await setUp();
+    await must(w.controller.update(ann, id, { visibility: 'individual' }));
+    expect(await w.controller.update(ann, id, { name: 'Open', visibility: 'shared' })).toMatchObject({ ok: false, error: { code: 'INVALID_INPUT', field: 'visibility' } });
+    expect(await must(w.controller.get(ann, id))).toMatchObject({ name: 'Team', visibility: 'individual' });
+    expect((await must(w.controller.update(ann, id, { visibility: 'individual' }))).visibility).toBe('individual');
+  });
+
+  it('saying what it already is changes nothing, and `shared` is never written, so a change made at the same moment is not undone', async () => {
+    const base = createMemoryCircleStore();
+    const patches: object[] = [];
+    const w = world({ store: { ...base, updateCircle: async (id, patch) => (patches.push(patch), base.updateCircle(id, patch)) } });
+    const made = await must(w.controller.create(ann, { name: 'Team' }));
+    expect((await must(w.controller.update(ann, made.id, { visibility: 'shared' }))).visibility).toBe('shared');
+    expect(patches).toEqual([{ updatedAt: T0 }]);
+  });
+
+  it('a manager and a member may not, whatever the value, and a stranger is told there is no such circle', async () => {
+    const { w, id } = await setUp();
+    for (const visibility of ['individual', 'shared']) {
+      for (const token of [bob, cat]) expect(await w.controller.update(token, id, { visibility })).toMatchObject({ ok: false, error: { code: 'FORBIDDEN' } });
+      expect(await w.controller.update(w.token('dan'), id, { visibility })).toEqual({ ok: false, error: { code: 'NOT_FOUND', message: 'no such circle' } });
+    }
+    expect(await w.controller.update(ann, id, { visibility: 'public' })).toMatchObject({ ok: false, error: { code: 'INVALID_INPUT', field: 'visibility' } });
+    expect((await must(w.controller.get(ann, id))).visibility).toBe('shared');
+  });
+});
+
+describe('the people of an individual circle (R-030 D17)', () => {
+  /** ann owns it, bob manages it, the rest are members, and fay observes. */
+  const ride = async (visibility: 'individual' | 'shared') => {
+    const w = world();
+    const made = await must(w.controller.create(ann, { name: 'Ride', visibility }));
+    await addMember(w, made.id, 'bob', 'manager');
+    for (const name of ['cat', 'dan', 'eve']) await addMember(w, made.id, name, 'member');
+    await addMember(w, made.id, 'fay', 'observer');
+    return { w, id: made.id };
+  };
+  const names = async (w: ReturnType<typeof world>, id: string, name: string, limit = 50) => {
+    const seen: (string | undefined)[] = [];
+    const pages: number[] = [];
+    const cursors: string[] = [];
+    let cursor: string | null = null;
+    do {
+      const page: { items: readonly { username?: string }[]; nextCursor: string | null } = await must(w.controller.members(w.token(name), id, { limit, cursor }));
+      seen.push(...page.items.map((m) => m.username));
+      pages.push(page.items.length);
+      if (page.nextCursor !== null) cursors.push(page.nextCursor);
+      cursor = page.nextCursor;
+    } while (cursor !== null);
+    return { seen, pages, cursors };
+  };
+
+  it('a member and an observer see the organisers and themselves; the organisers see everyone', async () => {
+    const { w, id } = await ride('individual');
+    for (const name of ['ann', 'bob']) expect((await names(w, id, name)).seen).toEqual(['ann', 'bob', 'cat', 'dan', 'eve', 'fay']);
+    expect((await names(w, id, 'cat')).seen).toEqual(['ann', 'bob', 'cat']);
+    expect((await names(w, id, 'eve')).seen).toEqual(['ann', 'bob', 'eve']);
+    expect((await names(w, id, 'fay')).seen).toEqual(['ann', 'bob', 'fay']);
+  });
+
+  it('pages are full and no cursor holds the id of someone left out', async () => {
+    const { w, id } = await ride('individual');
+    const { seen, pages, cursors } = await names(w, id, 'eve', 2);
+    expect(seen).toEqual(['ann', 'bob', 'eve']);
+    expect(pages).toEqual([2, 1]);
+    for (const c of cursors) for (const hidden of ['cat', 'dan', 'fay']) expect(Buffer.from(c.slice(1), 'base64url').toString()).not.toContain(w.id(hidden));
+    expect(await w.controller.members(w.token('eve'), id, { cursor: 'nonsense' })).toMatchObject({ ok: false, error: { code: 'INVALID_INPUT', field: 'cursor' } });
+  });
+
+  it('the number of people is the number they can see, in the circle, the list, and on accepting an invitation', async () => {
+    const { w, id } = await ride('individual');
+    for (const [name, count] of [['ann', 6], ['bob', 6], ['cat', 3], ['fay', 3]] as const) {
+      expect((await must(w.controller.get(w.token(name), id))).memberCount, name).toBe(count);
+      expect((await must(w.controller.list(w.token(name)))).items.map((c) => c.memberCount), name).toEqual([count]);
+    }
+    await must(w.controller.invite(ann, id, { username: 'gus', role: 'member' }));
+    const invitation = (await must(w.controller.myInvitations(w.token('gus')))).items[0];
+    expect((await must(w.controller.accept(w.token('gus'), invitation?.id))).memberCount).toBe(3);
+    expect((await must(w.controller.get(ann, id))).memberCount).toBe(7);
+  });
+
+  it('a shared circle is as it was: everyone sees everyone', async () => {
+    const { w, id } = await ride('shared');
+    for (const name of ['ann', 'cat', 'fay']) {
+      expect((await names(w, id, name)).seen).toHaveLength(6);
+      expect((await must(w.controller.get(w.token(name), id))).memberCount).toBe(6);
+    }
+  });
+});
+
 describe('seeing circles', () => {
   it('a member sees a circle with their own role and the number of people', async () => {
     const w = world();

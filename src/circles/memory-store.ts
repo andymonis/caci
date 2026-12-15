@@ -65,7 +65,7 @@ export function createMemoryCircleStore(): CircleStore {
       const circle = circles.get(id);
       if (circle === undefined) return err(notFound('circle'));
       const description = patch.description === undefined ? circle.description : patch.description === null ? undefined : patch.description;
-      const next: Circle = { id: circle.id, name: patch.name ?? circle.name, ...(description === undefined ? {} : { description }), visibility: circle.visibility, createdAt: circle.createdAt, updatedAt: patch.updatedAt };
+      const next: Circle = { id: circle.id, name: patch.name ?? circle.name, ...(description === undefined ? {} : { description }), visibility: patch.visibility ?? circle.visibility, createdAt: circle.createdAt, updatedAt: patch.updatedAt };
       circles.set(id, next);
       return ok(copyCircle(next));
     },

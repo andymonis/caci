@@ -76,6 +76,9 @@ export function circleStoreCases(): readonly CircleStoreCase[] {
         assert.deepEqual((await store.listCirclesOf(uid(1), { limit: 5, cursor: null })).items.map((i) => i.circle.visibility), ['individual', 'shared']);
         assert.equal(must(await store.updateCircle(cid(1), { name: 'New', description: 'newer', updatedAt: NOW + 50 })).visibility, 'individual');
         assert.equal((await store.getCircle(cid(1)))?.visibility, 'individual');
+        const closed = must(await store.updateCircle(cid(2), { visibility: 'individual', updatedAt: NOW + 60 }));
+        assert.deepEqual([closed.visibility, closed.name, closed.updatedAt], ['individual', 'Circle 2', NOW + 60]);
+        assert.equal((await store.getCircle(cid(2)))?.visibility, 'individual');
       },
     },
     {

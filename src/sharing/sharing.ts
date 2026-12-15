@@ -1,4 +1,4 @@
-import { circlesError, isCircleId, normaliseCategories, type CirclePage, type CirclesError, type CircleStore, type Grant, type Result } from '../circles/index.js';
+import { circlesError, isCircleId, normaliseCategories, seesEveryone, type CirclePage, type CirclesError, type CircleStore, type Grant, type Result } from '../circles/index.js';
 import { query, type JsonObject, type JsonValue, type NodesOutput, type StorageAdapter, type SubgraphOutput } from '../graph_store/index.js';
 import { isUserId, userGraphId, type Authenticated, type UserController, type UserStore } from '../users/index.js';
 
@@ -120,6 +120,13 @@ export interface Sharing {
   withdraw(token: unknown, circleId: unknown, granteeId: unknown): Promise<Result<boolean, CirclesError>>;
 }
 
+/** The caller in one circle, and whether they may know who else is in it (R-030 D17). */
+interface Me {
+  readonly userId: string;
+  readonly circleId: string;
+  readonly seesEveryone: boolean;
+}
+
 const ok = <T>(value: T): Result<T, CirclesError> => ({ ok: true, value });
 const err = (error: CirclesError): Result<never, CirclesError> => ({ ok: false, error });
 const noCircle = (): CirclesError => circlesError('NOT_FOUND', 'no such circle');
@@ -163,12 +170,22 @@ export function createSharing(init: SharingInit): Sharing {
   }
 
   /** The caller, once they are shown to be a member of the circle: the one answer for "no such circle" otherwise. */
-  async function memberOf(token: unknown, circleId: unknown): Promise<Result<{ userId: string; circleId: string }, CirclesError>> {
+  async function memberOf(token: unknown, circleId: unknown): Promise<Result<Me, CirclesError>> {
     const who = await whoIs(token);
     if (!who.ok) return who;
     if (!isCircleId(circleId)) return err(noCircle());
-    if ((await store.membershipOf(circleId, who.value)) === undefined) return err(noCircle());
-    return ok({ userId: who.value, circleId });
+    const membership = await store.membershipOf(circleId, who.value);
+    if (membership === undefined) return err(noCircle());
+    const circle = await store.getCircle(circleId);
+    if (circle === undefined) return err(noCircle());
+    return ok({ userId: who.value, circleId, seesEveryone: seesEveryone(membership.role, circle.visibility) });
+  }
+
+  /** Whether the caller may know that `userId` is in the circle and shares with them (R-030 D17): always in a shared circle. */
+  async function mayKnow(me: Me, userId: string): Promise<boolean> {
+    if (me.seesEveryone) return true;
+    const role = (await store.membershipOf(me.circleId, userId))?.role;
+    return role === 'owner' || role === 'manager';
   }
 
   const nameOf = (data: JsonValue | undefined): string | undefined => {
@@ -228,9 +245,9 @@ export function createSharing(init: SharingInit): Sharing {
   };
 
   /** The grant `ownerId` gave the caller in this circle, as it is right now; one answer for every way of not having one. */
-  async function grantFrom(me: { userId: string; circleId: string }, ownerId: unknown): Promise<Result<Grant, CirclesError>> {
+  async function grantFrom(me: Me, ownerId: unknown): Promise<Result<Grant, CirclesError>> {
     if (!isUserId(ownerId) || ownerId === me.userId) return err(noBrain());
-    if ((await store.membershipOf(me.circleId, ownerId)) === undefined) return err(noBrain());
+    if ((await store.membershipOf(me.circleId, ownerId)) === undefined || !(await mayKnow(me, ownerId))) return err(noBrain());
     const grant = await store.getGrant(me.circleId, ownerId, me.userId);
     return grant === undefined || grant.categories.length === 0 ? err(noBrain()) : ok(grant);
   }
@@ -253,6 +270,28 @@ export function createSharing(init: SharingInit): Sharing {
     return encodeCursor(id) === cursor ? ok(id) : bad;
   }
 
+  /**
+   * The grants to the caller from people they may know are there. Where some are left out, the list is walked one grant at a time, so
+   * the cursor always stands for a grant that was shown and there is a next page only when there is something to show on it.
+   */
+  async function grantsTo(me: Me, page: CirclePage): ReturnType<CircleStore['listGrantsTo']> {
+    if (me.seesEveryone) return store.listGrantsTo(me.circleId, me.userId, page);
+    const items: Grant[] = [];
+    let cursor = page.cursor;
+    let shown: string | null = null;
+    for (;;) {
+      const one = await store.listGrantsTo(me.circleId, me.userId, { limit: 1, cursor });
+      const grant = one.items[0];
+      if (grant !== undefined && (await mayKnow(me, grant.ownerId))) {
+        if (items.length === page.limit) return { items, nextCursor: shown };
+        items.push(grant);
+        shown = one.nextCursor;
+      }
+      if (one.nextCursor === null) return { items, nextCursor: null };
+      cursor = one.nextCursor;
+    }
+  }
+
   async function listPage<T>(fetch: () => Promise<T>): Promise<Result<T, CirclesError>> {
     try {
       return ok(await fetch());
@@ -269,7 +308,7 @@ export function createSharing(init: SharingInit): Sharing {
         if (!me.ok) return me;
         const page = pageOf(request);
         if (!page.ok) return page;
-        const listed = await listPage(() => store.listGrantsTo(me.value.circleId, me.value.userId, page.value));
+        const listed = await listPage(() => grantsTo(me.value, page.value));
         if (!listed.ok) return listed;
         const items: SharedBrainView[] = [];
         for (const grant of listed.value.items) {
@@ -371,6 +410,8 @@ export function createSharing(init: SharingInit): Sharing {
       guarded(async () => {
         const me = await memberOf(token, circleId);
         if (!me.ok) return me;
+        // asked before anyone is looked up, so the answer never says whether a person is in the circle
+        if (!me.value.seesEveryone) return err(circlesError('FORBIDDEN', 'only an owner or a manager can share with people in this circle, because its members do not see each other'));
         if (!isUserId(granteeId) || (await store.membershipOf(me.value.circleId, granteeId)) === undefined) return err(noMember());
         if (granteeId === me.value.userId) return err(circlesError('INVALID_INPUT', 'you cannot share with yourself', { field: 'granteeId' }));
         if (!isObject(input)) return err(circlesError('INVALID_INPUT', 'send an object with the categories to share', { field: 'categories' }));

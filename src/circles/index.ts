@@ -9,7 +9,7 @@ export type { Circle, CircleRole, CircleVisibility } from './types.js';
 export { CIRCLE_ID_PATTERN, INVITATION_ID_PATTERN, isCircleId, isInvitationId, isJoinLinkId, isJoinRequestId, isWellFormedJoinToken, JOIN_LINK_ID_PATTERN, JOIN_REQUEST_ID_PATTERN, JOIN_TOKEN_PREFIX, newCircleId, newInvitationId, newJoinLinkId, newJoinRequestId, newJoinToken } from './ids.js';
 export { MAX_JOIN_LINK_DAYS, MAX_JOIN_LINK_USES, parseCircleDescription, parseCircleName, parseCreateCircle, parseCreateJoinLink, parseInvite, parseJoinToken, parseRole, parseRoleChange, parseUpdateCircle, parseVisibility } from './validate.js';
 export type { CreateCircleInput, CreateJoinLinkInput, InviteInput, UpdateCircleInput } from './validate.js';
-export { authorise, CIRCLE_ACTIONS } from './authorise.js';
+export { authorise, CIRCLE_ACTIONS, seesEveryone } from './authorise.js';
 export type { AuthoriseContext, CircleAction } from './authorise.js';
 export type { Err, Ok, Result } from './result.js';
 export { MAX_CATEGORY_ID, normaliseCategories } from './grants.js';

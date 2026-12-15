@@ -1,5 +1,6 @@
 import { createRegistrationThrottle as createWindowLimiter, hashToken, type Authenticated, type UserController, type UserStore } from '../users/index.js';
-import { authorise } from './authorise.js';
+import { authorise, seesEveryone } from './authorise.js';
+import { pageOf as pageOfRows } from './cursor.js';
 import { isWellFormedJoinToken, newCircleId, newInvitationId, newJoinLinkId, newJoinRequestId, newJoinToken } from './ids.js';
 import { circlesError, type CirclesError } from './errors.js';
 import { err, ok, type Result } from './result.js';
@@ -309,17 +310,24 @@ export function createCircleController(init: CircleControllerInit): CircleContro
     return ok({ userId: who.value.id, circleId, role: membership.role });
   }
 
-  async function countMembers(circleId: string): Promise<number> {
-    let total = 0;
+  async function allMembers(circleId: string): Promise<Membership[]> {
+    const all: Membership[] = [];
     let cursor: string | null = null;
     for (let guard = 0; guard < 1000; guard++) {
       const page = await store.listMembers(circleId, { limit: MAX_PAGE_SIZE, cursor });
-      total += page.items.length;
+      all.push(...page.items);
       cursor = page.nextCursor;
-      if (cursor === null) return total;
+      if (cursor === null) return all;
     }
-    return total;
+    return all;
   }
+
+  /** The people a person may know are in the circle: everyone, or (R-030 D17) its owners and managers and themselves. By user id. */
+  async function peopleFor(circle: Circle, role: CircleRole, userId: string): Promise<Membership[]> {
+    const all = await allMembers(circle.id);
+    return seesEveryone(role, circle.visibility) ? all : all.filter((m) => m.role === 'owner' || m.role === 'manager' || m.userId === userId);
+  }
+  const countPeople = async (circle: Circle, role: CircleRole, userId: string): Promise<number> => (await peopleFor(circle, role, userId)).length;
 
   async function linkView(link: JoinLink): Promise<JoinLinkView> {
     const person = await directory.get(link.createdBy);
@@ -347,7 +355,7 @@ export function createCircleController(init: CircleControllerInit): CircleContro
 
   const view = (circle: Circle, role: CircleRole, memberCount: number): CircleView =>
     Object.freeze({ id: circle.id, name: circle.name, ...(circle.description === undefined ? {} : { description: circle.description }), visibility: circle.visibility, createdAt: circle.createdAt, updatedAt: circle.updatedAt, role, memberCount });
-  const summaryView = (s: CircleSummary): CircleView => view(s.circle, s.role, s.memberCount);
+  const summaryView = async (s: CircleSummary, userId: string): Promise<CircleView> => view(s.circle, s.role, seesEveryone(s.role, s.circle.visibility) ? s.memberCount : await countPeople(s.circle, s.role, userId));
 
   function pageOf(request: PageRequest | undefined): Result<CirclePage, CirclesError> {
     const limit = request?.limit ?? DEFAULT_PAGE_SIZE;
@@ -380,7 +388,7 @@ export function createCircleController(init: CircleControllerInit): CircleContro
         if (!m.ok) return m;
         const circle = await store.getCircle(m.value.circleId);
         if (circle === undefined) return err(notFound());
-        return ok(view(circle, m.value.role, await countMembers(circle.id)));
+        return ok(view(circle, m.value.role, await countPeople(circle, m.value.role, m.value.userId)));
       }),
 
     list: (token, page) =>
@@ -391,7 +399,9 @@ export function createCircleController(init: CircleControllerInit): CircleContro
         if (!p.ok) return p;
         try {
           const listed = await store.listCirclesOf(who.value.id, p.value);
-          return ok(Object.freeze({ items: Object.freeze(listed.items.map(summaryView)), nextCursor: listed.nextCursor }));
+          const items: CircleView[] = [];
+          for (const s of listed.items) items.push(await summaryView(s, who.value.id));
+          return ok(Object.freeze({ items: Object.freeze(items), nextCursor: listed.nextCursor }));
         } catch (cause) {
           if (cause instanceof RangeError) return err(badCursor());
           throw cause;
@@ -405,9 +415,17 @@ export function createCircleController(init: CircleControllerInit): CircleContro
         if (!authorise(m.value.role, 'updateCircle')) return err(forbidden());
         const parsed = parseUpdateCircle(input);
         if (!parsed.ok) return parsed;
-        const updated = await store.updateCircle(m.value.circleId, { ...parsed.value, updatedAt: clock() });
+        const { visibility, ...rest } = parsed.value;
+        if (visibility !== undefined) {
+          if (!authorise(m.value.role, 'changeVisibility')) return err(forbidden());
+          const now = await store.getCircle(m.value.circleId);
+          if (now === undefined) return err(notFound());
+          // one way only (R-030 D19); saying `shared` about a shared circle changes nothing, and is never written
+          if (visibility === 'shared' && now.visibility !== 'shared') return err(circlesError('INVALID_INPUT', 'members of this circle see only their own entries: that cannot be changed to everything, because it would show everyone\'s entries at once', { field: 'visibility' }));
+        }
+        const updated = await store.updateCircle(m.value.circleId, { ...rest, ...(visibility === 'individual' ? { visibility } : {}), updatedAt: clock() });
         if (!updated.ok) return updated.error.code === 'NOT_FOUND' ? err(notFound()) : updated;
-        return ok(view(updated.value, m.value.role, await countMembers(m.value.circleId)));
+        return ok(view(updated.value, m.value.role, await countPeople(updated.value, m.value.role, m.value.userId)));
       }),
 
     delete: (token, circleId) =>
@@ -426,9 +444,12 @@ export function createCircleController(init: CircleControllerInit): CircleContro
         if (!authorise(m.value.role, 'listMembers')) return err(forbidden());
         const p = pageOf(page);
         if (!p.ok) return p;
+        const circle = await store.getCircle(m.value.circleId);
+        if (circle === undefined) return err(notFound());
         let listed: { items: readonly Membership[]; nextCursor: string | null };
         try {
-          listed = await store.listMembers(m.value.circleId, p.value);
+          // paged after the filter, so neither a short page nor a cursor says that someone was left out
+          listed = seesEveryone(m.value.role, circle.visibility) ? await store.listMembers(m.value.circleId, p.value) : pageOfRows(await peopleFor(circle, m.value.role, m.value.userId), (x) => x.userId, p.value);
         } catch (cause) {
           if (cause instanceof RangeError) return err(badCursor());
           throw cause;
@@ -544,7 +565,7 @@ export function createCircleController(init: CircleControllerInit): CircleContro
         if (!joined.ok) return joined.error.code === 'NOT_FOUND' ? err(noInvitation()) : joined;
         const circle = await store.getCircle(joined.value.circleId);
         if (circle === undefined) return err(noInvitation());
-        return ok(view(circle, joined.value.role, await countMembers(circle.id)));
+        return ok(view(circle, joined.value.role, await countPeople(circle, joined.value.role, who.value.id)));
       }),
 
     decline: (token, invitationId) =>
@@ -632,7 +653,7 @@ export function createCircleController(init: CircleControllerInit): CircleContro
         const showMember = async (membership: Membership, state: 'joined' | 'member'): Promise<Result<JoinResult, CirclesError>> => {
           const circle = await store.getCircle(membership.circleId);
           if (circle === undefined) return err(noJoinLink());
-          return ok(Object.freeze({ state, circle: view(circle, membership.role, await countMembers(circle.id)) }));
+          return ok(Object.freeze({ state, circle: view(circle, membership.role, await countPeople(circle, membership.role, membership.userId)) }));
         };
         if (!link.approval) {
           const joined = await store.joinWithLink(hash, who.value.id, now, { maxCirclesPerUser: maxCircles, maxMembersPerCircle: maxMembers });

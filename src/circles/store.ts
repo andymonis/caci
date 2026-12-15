@@ -46,6 +46,8 @@ export interface CircleSummary {
 export interface CirclePatch {
   readonly name?: string;
   readonly description?: string | null;
+  /** Only ever to `individual` (R-030 D19): the other way would show everyone's entries at once, so no store can be asked for it. */
+  readonly visibility?: 'individual';
   readonly updatedAt: number;
 }
 

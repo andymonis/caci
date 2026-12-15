@@ -77,12 +77,13 @@ export interface UpdateCircleInput {
   readonly name?: string;
   /** `null` removes the description. */
   readonly description?: string | null;
+  readonly visibility?: CircleVisibility;
 }
-/** `{ name?, description? }` with at least one; `description: null` (or empty) removes it. */
+/** `{ name?, description?, visibility? }` with at least one; `description: null` (or empty) removes it. */
 export function parseUpdateCircle(input: unknown): Result<UpdateCircleInput, CirclesError> {
-  const body = strict(input, ['name', 'description']);
+  const body = strict(input, ['name', 'description', 'visibility']);
   if (!body.ok) return body;
-  if (body.value.name === undefined && body.value.description === undefined) return invalid('body', 'nothing to change: give a name or a description');
+  if (body.value.name === undefined && body.value.description === undefined && body.value.visibility === undefined) return invalid('body', 'nothing to change: give a name, a description or a visibility');
   let name: string | undefined;
   if (body.value.name !== undefined) {
     const parsed = parseCircleName(body.value.name);
@@ -96,7 +97,9 @@ export function parseUpdateCircle(input: unknown): Result<UpdateCircleInput, Cir
     if (!parsed.ok) return parsed;
     description = parsed.value ?? null;
   }
-  return ok(Object.freeze({ ...(name === undefined ? {} : { name }), ...(description === undefined ? {} : { description }) }));
+  const visibility = body.value.visibility === undefined ? undefined : parseVisibility(body.value.visibility);
+  if (visibility?.ok === false) return visibility;
+  return ok(Object.freeze({ ...(name === undefined ? {} : { name }), ...(description === undefined ? {} : { description }), ...(visibility === undefined ? {} : { visibility: visibility.value }) }));
 }
 
 export interface InviteInput {

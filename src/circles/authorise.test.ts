@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { authorise, CIRCLE_ACTIONS, type AuthoriseContext } from './authorise.js';
+import { authorise, CIRCLE_ACTIONS, seesEveryone, type AuthoriseContext } from './authorise.js';
 import { CIRCLE_ROLES, type CircleRole } from './types.js';
 
 // The permission table of R-004, written out as data on purpose, separately from the function, and
@@ -18,7 +18,7 @@ for (const actor of ROLES) for (const action of CIRCLE_ACTIONS) for (const role 
   if (actor === undefined) continue; // not a member: nothing, ever
   if (action === 'viewCircle' || action === 'listMembers' || action === 'leave') add();
   if (action === 'updateCircle' && (actor === 'owner' || actor === 'manager')) add();
-  if (action === 'deleteCircle' && actor === 'owner') add();
+  if ((action === 'deleteCircle' || action === 'changeVisibility') && actor === 'owner') add();
   if ((action === 'invite' || action === 'revokeInvitation') && role !== undefined) {
     if (actor === 'owner') add();
     if (actor === 'manager' && (LOW as readonly string[]).includes(role)) add();
@@ -34,8 +34,8 @@ for (const actor of ROLES) for (const action of CIRCLE_ACTIONS) for (const role 
 }
 
 describe('the circle permission table', () => {
-  it('has the nine actions the spec lists', () => {
-    expect([...CIRCLE_ACTIONS].sort()).toEqual(['changeRole', 'deleteCircle', 'invite', 'leave', 'listMembers', 'removeMember', 'revokeInvitation', 'updateCircle', 'viewCircle']);
+  it('has the nine actions R-004 lists and the one R-030 adds', () => {
+    expect([...CIRCLE_ACTIONS].sort()).toEqual(['changeRole', 'changeVisibility', 'deleteCircle', 'invite', 'leave', 'listMembers', 'removeMember', 'revokeInvitation', 'updateCircle', 'viewCircle']);
   });
 
   it('agrees with the table for every role, action, offered role, target role and self flag', () => {
@@ -51,7 +51,7 @@ describe('the circle permission table', () => {
       if (got !== want) wrong.push(`${key(actor, action, role, target, self)}: got ${got}, want ${want}`);
       checked++;
     }
-    expect(checked).toBe(5 * 9 * 5 * 5 * 3);
+    expect(checked).toBe(5 * 10 * 5 * 5 * 3);
     expect(wrong.slice(0, 5)).toEqual([]);
     expect(allowed.size).toBeGreaterThan(300);
   });
@@ -92,5 +92,15 @@ describe('the circle permission table', () => {
     const context = Object.freeze({ role: 'member', target: 'observer', self: false } as const);
     const first = authorise('manager', 'changeRole', context);
     for (let i = 0; i < 5; i++) expect(authorise('manager', 'changeRole', context)).toBe(first);
+  });
+});
+
+describe('who may know who is in the circle (R-030 D17)', () => {
+  it('owners and managers always, members and observers only in a circle that is plainly shared, nobody else ever', () => {
+    for (const visibility of ['individual', 'shared', undefined, null, 'Shared', 'public', true]) {
+      for (const role of ['owner', 'manager'] as const) expect(seesEveryone(role, visibility), `${role} ${String(visibility)}`).toBe(true);
+      for (const role of ['member', 'observer'] as const) expect(seesEveryone(role, visibility), `${role} ${String(visibility)}`).toBe(visibility === 'shared');
+      for (const role of [undefined, 'admin', 'Owner']) expect(seesEveryone(role as CircleRole, visibility), `${String(role)} ${String(visibility)}`).toBe(false);
+    }
   });
 });

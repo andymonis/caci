@@ -40,6 +40,7 @@ export const DEFECTS = [
   'update-forgets-description',
   'create-ignores-visibility',
   'update-resets-visibility',
+  'update-ignores-visibility',
   'accept-wrong-error',
   'bad-cursor-accepted',
   'purge-miscounts',
@@ -191,7 +192,7 @@ export function createNaiveCircleStore(defect?: Defect): CircleStore {
       const c = circles.get(id);
       if (c === undefined) return err(nf('circle'));
       const description = patch.description === undefined ? (d('update-forgets-description') ? undefined : c.description) : patch.description === null ? undefined : patch.description;
-      const next: Circle = { id: c.id, name: patch.name ?? c.name, ...(description === undefined ? {} : { description }), visibility: d('update-resets-visibility') ? 'shared' : c.visibility, createdAt: c.createdAt, updatedAt: patch.updatedAt };
+      const next: Circle = { id: c.id, name: patch.name ?? c.name, ...(description === undefined ? {} : { description }), visibility: d('update-resets-visibility') ? 'shared' : d('update-ignores-visibility') ? c.visibility : (patch.visibility ?? c.visibility), createdAt: c.createdAt, updatedAt: patch.updatedAt };
       circles.set(id, next);
       return ok(out(next));
     },

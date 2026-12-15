@@ -138,6 +138,42 @@ describe.each(['memory', 'sqlite'] as const)('grant management over the %s circl
     });
   });
 
+  describe('in an individual circle, where members do not know each other (R-030 D17)', () => {
+    /** ann owns it, bob manages it, cat, dan and eve are members. Each has a category of their own. */
+    const ride = async (visibility: 'individual' | 'shared') => {
+      const w = await make(kind);
+      const circle = await w.circle(1, 'ann', [['bob', 'manager'], ['cat', 'member'], ['dan', 'member'], ['eve', 'member']], visibility);
+      for (const name of ['ann', 'bob', 'cat', 'dan']) await w.seed(name, { categories: { [`of-${name}`]: name }, items: [{ id: `item-${name}`, under: [`of-${name}`] }] });
+      return { w, circle };
+    };
+
+    it('a member cannot share, and the answer is the same for a person in the circle, one outside it and a made-up one', async () => {
+      const { w, circle } = await ride('individual');
+      const answers = [];
+      for (const to of [w.id('dan'), w.id('ann'), 'u0000000000000099', 'nonsense']) answers.push(errorOf(await w.sharing.setGrant(w.token('cat'), circle, to, { categories: ['of-cat'] })));
+      expect(answers[0]?.code).toBe('FORBIDDEN');
+      for (const a of answers) expect(a).toEqual(answers[0]);
+    });
+
+    it('an organiser can share with a member, who sees that and nothing a fellow member shared before the circle was closed', async () => {
+      const { w, circle } = await ride('shared');
+      for (const from of ['ann', 'bob', 'cat', 'dan']) must(await w.sharing.setGrant(w.token(from), circle, w.id('eve'), { categories: [`of-${from}`] }));
+      const from = async () => must(await w.sharing.sharedWithMe(w.token('eve'), circle)).items.map((b) => b.username);
+      expect(await from()).toEqual(['ann', 'bob', 'cat', 'dan']);
+      must(await w.store.updateCircle(circle, { visibility: 'individual', updatedAt: T0 }));
+      expect(await from()).toEqual(['ann', 'bob']);
+      const first = must(await w.sharing.sharedWithMe(w.token('eve'), circle, { limit: 1 }));
+      const second = must(await w.sharing.sharedWithMe(w.token('eve'), circle, { limit: 1, cursor: first.nextCursor }));
+      expect([...first.items, ...second.items].map((b) => b.username)).toEqual(['ann', 'bob']);
+      expect(second.nextCursor).toBeNull(); // no empty next page to say that someone was left out
+      const madeUp = errorOf(await w.sharing.sharedCategories(w.token('eve'), circle, 'u0000000000000099'));
+      expect(errorOf(await w.sharing.sharedCategories(w.token('eve'), circle, w.id('cat')))).toEqual(madeUp);
+      expect(errorOf(await w.sharing.sharedItem(w.token('eve'), circle, w.id('cat'), 'item-cat'))).toEqual(errorOf(await w.sharing.sharedItem(w.token('eve'), circle, 'u0000000000000099', 'item-cat')));
+      expect(must(await w.sharing.sharedCategories(w.token('eve'), circle, w.id('ann'))).items.map((c) => c.id)).toEqual(['of-ann']);
+      expect(must(await w.sharing.withdraw(w.token('cat'), circle, w.id('eve')))).toBe(true); // what was shared before can still be taken back
+    });
+  });
+
   describe('who may and may not', () => {
     it('a stranger, a made-up circle and a malformed id all get the one not-found; a non-member grantee gets "no such member"', async () => {
       const { w, circle } = await trio();
