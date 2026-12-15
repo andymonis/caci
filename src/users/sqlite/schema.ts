@@ -2,7 +2,7 @@ import type { Db } from '../../sqlite/db.js';
 import { prepareSchema, type Migration, type PrepareResult } from '../../sqlite/prepare.js';
 
 /** The schema version this component writes, recorded with `PRAGMA user_version`. */
-export const USERS_SCHEMA_VERSION = 15;
+export const USERS_SCHEMA_VERSION = 16;
 
 /** "CaUs": says "this is a CaCi user database" in the file header, so it is never mistaken for the graph database (or any other). */
 export const USERS_APPLICATION_ID = 0x43615573;
@@ -469,7 +469,36 @@ const V15: Migration = Object.freeze({
   ]),
 });
 
-export const USERS_MIGRATIONS: readonly Migration[] = Object.freeze([V1, V2, V3, V4, V5, V6, V7, V8, V9, V10, V11, V12, V13, V14, V15]);
+/**
+ * Version 16: comments on an entry (R-030 D18). They go with their circle, and stay without a writer when the writer's account goes, by
+ * trigger, as entries do. Nothing here is ever sent to a model or kept in a graph.
+ */
+const V16: Migration = Object.freeze({
+  to: 16,
+  creates: Object.freeze(['circle_entry_notes']),
+  sql: Object.freeze([
+    `CREATE TABLE circle_entry_notes (
+       id TEXT NOT NULL PRIMARY KEY,
+       circle_id TEXT NOT NULL,
+       handle TEXT NOT NULL,
+       text TEXT NOT NULL CHECK (text <> ''),
+       user_id TEXT,
+       at INTEGER NOT NULL
+     ) WITHOUT ROWID`,
+    'CREATE INDEX circle_entry_notes_by_entry ON circle_entry_notes (circle_id, handle)',
+    'CREATE INDEX circle_entry_notes_by_user ON circle_entry_notes (user_id)',
+    `CREATE TRIGGER circle_entry_notes_end_with_circle AFTER DELETE ON circles
+     BEGIN
+       DELETE FROM circle_entry_notes WHERE circle_id = old.id;
+     END`,
+    `CREATE TRIGGER circle_entry_notes_clear_user AFTER DELETE ON users
+     BEGIN
+       UPDATE circle_entry_notes SET user_id = NULL WHERE user_id = old.id;
+     END`,
+  ]),
+});
+
+export const USERS_MIGRATIONS: readonly Migration[] = Object.freeze([V1, V2, V3, V4, V5, V6, V7, V8, V9, V10, V11, V12, V13, V14, V15, V16]);
 
 export function prepareUsersDatabase(db: Db): PrepareResult {
   return prepareSchema(db, { applicationId: USERS_APPLICATION_ID, migrations: USERS_MIGRATIONS, foreignCode: 'NOT_A_USERS_DATABASE' });

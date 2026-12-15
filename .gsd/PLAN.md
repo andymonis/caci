@@ -378,7 +378,7 @@ Owner (2026-12-15): a rider sees only their own entry and payment, by role plus 
 - [x] T-419 (R-030) The organiser corrects it before approving (after T-415, T-418) — acceptance: `approve` takes audience choices and which new entries to create; invalid or foreign handles are refused and nothing is written; entries are made before the facts, and a failed write can be tried again without a second entry
 
 **Entry notes**
-- [ ] T-420 (R-030) Notes on an entry (after T-415) — acceptance: store (both adapters, conformance) and controller follow D18 and IV-07; only the linked member can write one; another member, an observer and a stranger get the one not-found; a recording client and a recording adapter show a note reaches no model and no graph (IV-AC-06)
+- [x] T-420 (R-030) Notes on an entry (after T-415) — acceptance: store (both adapters, conformance) and controller follow D18 and IV-07; only the linked member can write one; another member, an observer and a stranger get the one not-found; a recording client and a recording adapter show a note reaches no model and no graph (IV-AC-06)
 
 **Routes and screens**
 - [ ] T-421 (R-030) HTTP routes (after T-419, T-420) — acceptance: visibility on the circle routes; entries, linking and entry notes under `/api/circles/:id/entries`; audience choices on approve; unknown fields refused by name; a stranger, a made-up circle and a made-up entry get identical answers

@@ -326,6 +326,9 @@ export interface CreateJoinLinkInput {
 export function createMemoryCircleStore(): CircleStore;
 
 // @public
+export function createMemoryEntryNoteStore(): EntryNoteStore;
+
+// @public
 export function createMemoryEntryStore(): EntryStore;
 
 // @public (undocumented)
@@ -364,12 +367,23 @@ export const ENTRY_HANDLE_PATTERN: RegExp;
 // @public (undocumented)
 export const ENTRY_NAME_MAX = 80;
 
+// @public (undocumented)
+export const ENTRY_NOTE_ID_PATTERN: RegExp;
+
+// @public (undocumented)
+export const ENTRY_NOTE_MAX = 1000;
+
 // @public
 export interface EntryController {
+    addNote(token: unknown, circleId: unknown, handle: unknown, input: unknown): Promise<Result<EntryNoteView, CirclesError>>;
     create(token: unknown, circleId: unknown, input: unknown): Promise<Result<EntryView, CirclesError>>;
+    deleteNote(token: unknown, circleId: unknown, handle: unknown, noteId: unknown): Promise<Result<true, CirclesError>>;
     link(token: unknown, circleId: unknown, handle: unknown, input: unknown): Promise<Result<EntryView, CirclesError>>;
     list(token: unknown, circleId: unknown): Promise<Result<{
         readonly items: readonly EntryView[];
+    }, CirclesError>>;
+    notes(token: unknown, circleId: unknown, handle: unknown): Promise<Result<{
+        readonly items: readonly EntryNoteView[];
     }, CirclesError>>;
     rename(token: unknown, circleId: unknown, handle: unknown, input: unknown): Promise<Result<EntryView, CirclesError>>;
     unlink(token: unknown, circleId: unknown, handle: unknown): Promise<Result<EntryView, CirclesError>>;
@@ -386,11 +400,49 @@ export interface EntryControllerInit {
     readonly entries: EntryStore;
     // (undocumented)
     readonly newHandle?: (word: string) => string;
+    readonly notes: EntryNoteStore;
     readonly users: Pick<UserController, 'resolve'>;
 }
 
 // @public
 export const entryNameKey: (name: string) => string;
+
+// @public (undocumented)
+export interface EntryNote {
+    readonly at: number;
+    // (undocumented)
+    readonly circleId: string;
+    readonly handle: string;
+    // (undocumented)
+    readonly id: string;
+    // (undocumented)
+    readonly text: string;
+    readonly userId?: string;
+}
+
+// @public
+export interface EntryNoteStore {
+    add(note: EntryNote): Promise<Result<EntryNote, CirclesError>>;
+    clearUser(userId: string): Promise<number>;
+    list(circleId: string, handle: string): Promise<readonly EntryNote[]>;
+    remove(circleId: string, handle: string, id: string): Promise<boolean>;
+    removeForCircle(circleId: string): Promise<number>;
+}
+
+// @public
+export interface EntryNoteView {
+    // (undocumented)
+    readonly at: number;
+    readonly by?: {
+        readonly username: string;
+        readonly displayName: string;
+    };
+    // (undocumented)
+    readonly id: string;
+    readonly mine: boolean;
+    // (undocumented)
+    readonly text: string;
+}
 
 // @public
 export interface EntryStore {
@@ -513,6 +565,9 @@ export const isCircleVisibility: (value: unknown) => value is CircleVisibility;
 
 // @public (undocumented)
 export const isEntryHandle: (value: unknown) => value is string;
+
+// @public (undocumented)
+export const isEntryNoteId: (value: unknown) => value is string;
 
 // @public (undocumented)
 export const isInvitationId: (value: unknown) => value is string;
@@ -710,6 +765,9 @@ export const MAX_JOIN_LINK_DAYS = 30;
 export const MAX_JOIN_LINK_USES = 100;
 
 // @public (undocumented)
+export const MAX_NOTES_PER_ENTRY = 100;
+
+// @public (undocumented)
 export const MAX_PAGE_SIZE = 100;
 
 // @public
@@ -784,6 +842,9 @@ export const newCircleId: (random?: Random) => string;
 export const newEntryHandle: (word?: string, random?: (length: number) => Uint8Array) => string;
 
 // @public (undocumented)
+export const newEntryNoteId: (random?: (length: number) => Uint8Array) => string;
+
+// @public (undocumented)
 export const newInvitationId: (random?: Random) => string;
 
 // @public (undocumented)
@@ -834,6 +895,9 @@ export function parseCreateJoinLink(input: unknown): Result<CreateJoinLinkInput,
 
 // @public
 export function parseEntryName(raw: unknown, field?: string): Result<string, CirclesError>;
+
+// @public
+export function parseEntryNote(raw: unknown): Result<string, CirclesError>;
 
 // @public
 export function parseInvite(input: unknown): Result<InviteInput, CirclesError>;

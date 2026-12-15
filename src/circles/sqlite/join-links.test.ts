@@ -46,7 +46,7 @@ const start = async (store: CircleStore): Promise<void> => void (await store.cre
 describe('the schema', () => {
   it('is version 9 with both tables, their indexes and the trigger', () => {
     const { db } = open();
-    expect(USERS_SCHEMA_VERSION).toBe(15);
+    expect(USERS_SCHEMA_VERSION).toBe(16);
     expect(db.pragma('user_version')).toBe(USERS_SCHEMA_VERSION);
     const names = (type: string): string[] => db.all<{ name: string }>(`SELECT name FROM sqlite_master WHERE type = '${type}' ORDER BY name`).map((r) => r.name);
     expect(names('table')).toEqual(expect.arrayContaining(['circle_join_links', 'circle_join_requests']));

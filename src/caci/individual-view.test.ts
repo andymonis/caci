@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { withMonthLinks } from '../app/index.js';
+import { createEntryController, createMemoryEntryNoteStore } from '../circles/index.js';
 import { query, write } from '../graph_store/index.js';
 import { circleGraphId } from '../scopes/index.js';
 import { world, type World } from './controller.test-util.js';
@@ -527,4 +528,24 @@ describe('an organiser says who a fact is for before approving (R-030 D12, D13)'
     expect(await w.caci.approve(w.tokens.ann, own.value.id, { audiences: [{ fact: 1, audience: 'everyone' }] })).toMatchObject({ ok: false, error: { error: { code: 'INVALID_INPUT', field: 'audiences' } } });
     expect(code(await w.caci.approve(w.tokens.ann, own.value.id))).toBe('ok');
   });
+});
+
+it('a comment on an entry reaches no model and no graph, whoever asks and whatever is filed after it (IV-AC-06)', async () => {
+  const { w, id } = await ride(SHOWN);
+  const uid = (w.graphIds.cat as string).slice('user-'.length);
+  await w.entries.create({ circleId: id, handle: 'entry_rider1', name: 'Rider1', userId: uid, createdAt: 1 });
+  const c = createEntryController({ users: w.users, directory: { get: async () => undefined }, circles: w.circleStore, entries: w.entries, notes: createMemoryEntryNoteStore() });
+  const whole = () => query(w.graphs, { version: 1, graphId: circleGraphId(id), from: { all: true }, return: { shape: 'subgraph', includeData: true }, page: { limit: 200 } });
+  const before = await whole();
+  expect((await c.addNote(w.tokens.cat, id, 'entry_rider1', { text: `I have paid ${MARKER}` })).ok).toBe(true);
+  expect(await whole()).toEqual(before);
+  for (const who of ['ann', 'cat']) {
+    expect((await w.caci.status(w.tokens[who], { text: 'Has Rider1 paid for the Hydra Ride?', scope: scopeOf(id) })).ok).toBe(true);
+    expect((await w.caci.status(w.tokens[who], { check: 'pulse' })).ok).toBe(true);
+  }
+  const made = await w.caci.propose(w.tokens.ann, { text: 'Rider1 is coming to the Hydra Ride.', scope: scopeOf(id) });
+  expect(made.ok && (await w.caci.approve(w.tokens.ann, made.value.id)).ok).toBe(true);
+  expect(w.modelCalls.length).toBeGreaterThan(4);
+  expect(JSON.stringify(w.modelCalls)).not.toContain(MARKER);
+  expect(JSON.stringify(await whole())).not.toContain(MARKER);
 });

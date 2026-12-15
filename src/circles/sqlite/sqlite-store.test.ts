@@ -79,8 +79,8 @@ describe('the database', () => {
     const db = openDb({ path });
     expect(db.pragma('application_id')).toBe(USERS_APPLICATION_ID);
     expect(db.pragma('user_version')).toBe(USERS_SCHEMA_VERSION);
-    expect(USERS_SCHEMA_VERSION).toBe(15);
-    expect(db.all<{ name: string }>("SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name").map((r) => r.name)).toEqual(['agent_tokens', 'circle_entries', 'circle_grants', 'circle_invitations', 'circle_join_links', 'circle_join_requests', 'circle_members', 'circles', 'fact_resolutions', 'ledger', 'sessions', 'usage', 'users']);
+    expect(USERS_SCHEMA_VERSION).toBe(16);
+    expect(db.all<{ name: string }>("SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name").map((r) => r.name)).toEqual(['agent_tokens', 'circle_entries', 'circle_entry_notes', 'circle_grants', 'circle_invitations', 'circle_join_links', 'circle_join_requests', 'circle_members', 'circles', 'fact_resolutions', 'ledger', 'sessions', 'usage', 'users']);
     db.close();
   });
 

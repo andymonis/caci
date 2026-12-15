@@ -20,6 +20,8 @@ export type { CircleController, CircleControllerInit, CircleControllerLimits, Ci
 export { compareEntries, createMemoryEntryStore, DEFAULT_HANDLE_WORD, ENTRY_HANDLE_PATTERN, ENTRY_NAME_MAX, entryNameKey, HANDLE_WORD_PATTERN, isEntryHandle, MAX_ENTRIES_PER_CIRCLE, newEntryHandle, parseEntryName } from './entries.js';
 export type { Entry, EntryStore } from './entries.js';
 export { createEntryController } from './entry-controller.js';
-export type { EntryController, EntryControllerInit, EntryView } from './entry-controller.js';
+export type { EntryController, EntryControllerInit, EntryNoteView, EntryView } from './entry-controller.js';
 export { createCirclePeople } from './people.js';
 export type { CirclePeople } from './people.js';
+export { createMemoryEntryNoteStore, ENTRY_NOTE_ID_PATTERN, ENTRY_NOTE_MAX, isEntryNoteId, MAX_NOTES_PER_ENTRY, newEntryNoteId, parseEntryNote } from './entry-notes.js';
+export type { EntryNote, EntryNoteStore } from './entry-notes.js';

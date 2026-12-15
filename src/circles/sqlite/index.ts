@@ -6,3 +6,5 @@ export { DbError } from '../../sqlite/db.js';
 export type { DbErrorCode } from '../../sqlite/db.js';
 export { createSqliteEntryStore } from './entry-store.js';
 export type { SqliteEntryStore, SqliteEntryStoreOptions } from './entry-store.js';
+export { createSqliteEntryNoteStore } from './entry-note-store.js';
+export type { SqliteEntryNoteStore } from './entry-note-store.js';

@@ -6,8 +6,8 @@ import { openDb } from '../../sqlite/db.js';
 import { prepareSchema } from '../../sqlite/prepare.js';
 import { createSqliteUserStore, USERS_APPLICATION_ID, USERS_SCHEMA_VERSION } from '../../users/sqlite/index.js';
 import { USERS_MIGRATIONS } from '../../users/sqlite/schema.js';
-import { runEntryStoreConformance } from '../testing/index.js';
-import { createSqliteCircleStore, createSqliteEntryStore, type SqliteEntryStore } from './index.js';
+import { runEntryNoteStoreConformance, runEntryStoreConformance } from '../testing/index.js';
+import { createSqliteCircleStore, createSqliteEntryNoteStore, createSqliteEntryStore, type SqliteEntryNoteStore, type SqliteEntryStore } from './index.js';
 
 const dirs: string[] = [];
 const open: Array<{ close(): void }> = [];
@@ -24,6 +24,8 @@ afterEach(() => {
 
 runEntryStoreConformance(() => createSqliteEntryStore(), { describe, it }, { dispose: (store) => (store as SqliteEntryStore).close() });
 
+runEntryNoteStoreConformance(() => createSqliteEntryNoteStore(), { describe, it }, { dispose: (store) => (store as SqliteEntryNoteStore).close() });
+
 const LIMITS = { maxCirclesPerUser: 20, maxMembersPerCircle: 50, maxOpenInvitationsPerCircle: 50 };
 const C1 = 'c0000000000000001';
 const C2 = 'c0000000000000002';
@@ -38,12 +40,16 @@ describe('entries in the user database', () => {
     const users = keep(createSqliteUserStore({ path }));
     await users.create({ id: U1, username: 'ann', displayName: 'Ann', role: 'user', passwordHash: 'h', createdAt: 1 });
     for (const id of [C1, C2]) await circles.createCircle({ id, name: id, visibility: 'individual', createdAt: 1 }, 'u0000000000000009', LIMITS);
+    const notes = keep(createSqliteEntryNoteStore({ path }));
+    for (const [i, c] of [C1, C2].entries()) expect((await notes.add({ id: `n000000000000000${i}`, circleId: c, handle: 'entry_aaaaaa', text: 'hello', userId: U1, at: 1 })).ok).toBe(true);
     for (const c of [C1, C2]) expect((await entries.create(entry(c, 'entry_aaaaaa', 'Ann', U1))).ok).toBe(true);
     await circles.deleteCircle(C1);
     expect(await entries.list(C1)).toEqual([]);
+    expect(await notes.list(C1, 'entry_aaaaaa')).toEqual([]);
     expect(await entries.handlesOf(C2, U1)).toEqual(['entry_aaaaaa']);
     await users.delete(U1);
     expect(await entries.list(C2)).toEqual([entry(C2, 'entry_aaaaaa', 'Ann')]);
+    expect(await notes.list(C2, 'entry_aaaaaa')).toEqual([{ id: 'n0000000000000001', circleId: C2, handle: 'entry_aaaaaa', text: 'hello', at: 1 }]);
   });
 
   it('are kept across close and reopen, and two connections see each other\'s work', async () => {

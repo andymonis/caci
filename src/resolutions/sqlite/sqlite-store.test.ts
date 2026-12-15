@@ -80,7 +80,7 @@ describe('the schema', () => {
     openAt(join(dir, 'users.db'));
     const db = openDb({ path: join(dir, 'users.db') });
     stores.push(db);
-    expect(USERS_SCHEMA_VERSION).toBe(15);
+    expect(USERS_SCHEMA_VERSION).toBe(16);
     expect(db.pragma('user_version')).toBe(USERS_SCHEMA_VERSION);
     expect(db.pragma('application_id')).toBe(USERS_APPLICATION_ID);
     const names = (type: string): string[] => db.all<{ name: string }>('SELECT name FROM sqlite_master WHERE type = ? ORDER BY name', type).map((r) => r.name);

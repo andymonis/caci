@@ -1,5 +1,6 @@
 import type { Authenticated, UserController, UserStore } from '../users/index.js';
 import { DEFAULT_HANDLE_WORD, HANDLE_WORD_PATTERN, isEntryHandle, newEntryHandle, parseEntryName, type Entry, type EntryStore } from './entries.js';
+import { isEntryNoteId, newEntryNoteId, parseEntryNote, type EntryNote, type EntryNoteStore } from './entry-notes.js';
 import { circlesError, type CirclesError } from './errors.js';
 import { err, ok, type Result } from './result.js';
 import type { CircleStore } from './store.js';
@@ -14,6 +15,17 @@ export interface EntryView {
   readonly person?: { readonly userId: string; readonly username?: string; readonly displayName?: string };
 }
 
+/** A comment as someone who may read it sees it. */
+export interface EntryNoteView {
+  readonly id: string;
+  readonly text: string;
+  readonly at: number;
+  /** Whether the person asking wrote it. */
+  readonly mine: boolean;
+  /** Who wrote it, for an organiser, while their account exists. */
+  readonly by?: { readonly username: string; readonly displayName: string };
+}
+
 export interface EntryControllerInit {
   /** Only `resolve` is used: the session gives the person. */
   readonly users: Pick<UserController, 'resolve'>;
@@ -21,6 +33,8 @@ export interface EntryControllerInit {
   readonly directory: Pick<UserStore, 'get'>;
   readonly circles: Pick<CircleStore, 'membershipOf' | 'getCircle'>;
   readonly entries: EntryStore;
+  /** Where comments on entries are kept (D18). */
+  readonly notes: EntryNoteStore;
   readonly clock?: () => number;
   readonly newHandle?: (word: string) => string;
 }
@@ -41,6 +55,15 @@ export interface EntryController {
   link(token: unknown, circleId: unknown, handle: unknown, input: unknown): Promise<Result<EntryView, CirclesError>>;
   /** Links the entry to nobody: the person stops seeing what is about it at their next request. */
   unlink(token: unknown, circleId: unknown, handle: unknown): Promise<Result<EntryView, CirclesError>>;
+  /**
+   * The comments on an entry (D18), oldest first: all of them for an organiser, and for the person linked to it the ones they wrote (an
+   * entry linked to someone else by mistake must not show one person's words to another). Nobody else is told the entry exists.
+   */
+  notes(token: unknown, circleId: unknown, handle: unknown): Promise<Result<{ readonly items: readonly EntryNoteView[] }, CirclesError>>;
+  /** `{ text }`, 1 to 1,000 characters, by the person linked to the entry and nobody else: a comment has no answer, and nobody is told of it. */
+  addNote(token: unknown, circleId: unknown, handle: unknown, input: unknown): Promise<Result<EntryNoteView, CirclesError>>;
+  /** By whoever wrote it, while the entry is theirs, or an organiser. */
+  deleteNote(token: unknown, circleId: unknown, handle: unknown, noteId: unknown): Promise<Result<true, CirclesError>>;
 }
 
 const HANDLE_ATTEMPTS = 5;
@@ -51,10 +74,10 @@ const forbidden = (): CirclesError => circlesError('FORBIDDEN', 'your role in th
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 
 export function createEntryController(init: EntryControllerInit): EntryController {
-  if (typeof init?.users?.resolve !== 'function' || typeof init.directory?.get !== 'function' || init.circles === undefined || init.entries === undefined) {
-    throw new TypeError('createEntryController needs a user controller (resolve), a directory (get), a circle store and an entry store');
+  if (typeof init?.users?.resolve !== 'function' || typeof init.directory?.get !== 'function' || init.circles === undefined || init.entries === undefined || init.notes === undefined) {
+    throw new TypeError('createEntryController needs a user controller (resolve), a directory (get), a circle store, an entry store and a store of comments');
   }
-  const { users, directory, circles, entries } = init;
+  const { users, directory, circles, entries, notes } = init;
   const clock = init.clock ?? Date.now;
   const makeHandle = init.newHandle ?? ((word: string) => newEntryHandle(word));
   const storage = (): CirclesError => circlesError('STORAGE_ERROR', STORAGE);
@@ -84,6 +107,20 @@ export function createEntryController(init: EntryControllerInit): EntryControlle
     const m = await member(token, circleId);
     if (!m.ok) return m;
     return organises(m.value.role) ? ok({ circleId: m.value.circle.id }) : err(forbidden());
+  }
+
+  /** An entry the caller may read the comments of, and whether it is theirs. An entry that is neither theirs nor theirs to run is not there. */
+  async function readable(token: unknown, circleId: unknown, handle: unknown): Promise<Result<{ userId: string; entry: Entry; organiser: boolean; own: boolean }, CirclesError>> {
+    const m = await member(token, circleId);
+    if (!m.ok) return m;
+    const entry = isEntryHandle(handle) ? await entries.get(m.value.circle.id, handle) : undefined;
+    const organiser = organises(m.value.role);
+    const own = entry?.userId === m.value.userId && m.value.role !== 'observer';
+    return entry === undefined || !(organiser || own) ? err(noEntry()) : ok({ userId: m.value.userId, entry, organiser, own });
+  }
+  async function noteView(note: EntryNote, userId: string, organiser: boolean): Promise<EntryNoteView> {
+    const by = organiser && note.userId !== undefined ? await directory.get(note.userId) : undefined;
+    return Object.freeze({ id: note.id, text: note.text, at: note.at, mine: note.userId === userId, ...(by === undefined ? {} : { by: Object.freeze({ username: by.username, displayName: by.displayName }) }) });
   }
 
   function fields(input: unknown, allowed: readonly string[]): Result<Record<string, unknown>, CirclesError> {
@@ -165,6 +202,40 @@ export function createEntryController(init: EntryControllerInit): EntryControlle
         const m = await organiser(token, circleId);
         if (!m.ok) return m;
         return isEntryHandle(handle) ? changed(await entries.link(m.value.circleId, handle, null)) : err(noEntry());
+      }),
+
+    notes: (token: unknown, circleId: unknown, handle: unknown) =>
+      guarded(async () => {
+        const r = await readable(token, circleId, handle);
+        if (!r.ok) return r;
+        const { userId, entry, organiser } = r.value;
+        const items: EntryNoteView[] = [];
+        for (const n of await notes.list(entry.circleId, entry.handle)) if (organiser || n.userId === userId) items.push(await noteView(n, userId, organiser));
+        return ok(Object.freeze({ items: Object.freeze(items) }));
+      }),
+
+    addNote: (token: unknown, circleId: unknown, handle: unknown, input: unknown) =>
+      guarded(async () => {
+        const r = await readable(token, circleId, handle);
+        if (!r.ok) return r;
+        const { userId, entry, organiser, own } = r.value;
+        if (!own) return err(circlesError('FORBIDDEN', 'only the person an entry is linked to can comment on it'));
+        const body = fields(input, ['text']);
+        if (!body.ok) return body;
+        const text = parseEntryNote(body.value.text);
+        if (!text.ok) return text;
+        const added = await notes.add({ id: newEntryNoteId(), circleId: entry.circleId, handle: entry.handle, text: text.value, userId, at: clock() });
+        return added.ok ? ok(await noteView(added.value, userId, organiser)) : added;
+      }),
+
+    deleteNote: (token: unknown, circleId: unknown, handle: unknown, noteId: unknown) =>
+      guarded(async () => {
+        const r = await readable(token, circleId, handle);
+        if (!r.ok) return r;
+        const { userId, entry, organiser } = r.value;
+        const note = isEntryNoteId(noteId) ? (await notes.list(entry.circleId, entry.handle)).find((n) => n.id === noteId) : undefined;
+        if (note === undefined || !(organiser || note.userId === userId)) return err(circlesError('NOT_FOUND', 'no such comment'));
+        return (await notes.remove(entry.circleId, entry.handle, note.id)) ? ok(true as const) : err(circlesError('NOT_FOUND', 'no such comment'));
       }),
   });
 }

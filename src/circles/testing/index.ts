@@ -1,7 +1,9 @@
 import type { EntryStore } from '../entries.js';
+import type { EntryNoteStore } from '../entry-notes.js';
 import type { CircleStore } from '../store.js';
 import { circleStoreCases } from './cases.js';
 import { entryStoreCases } from './entry-cases.js';
+import { entryNoteStoreCases } from './entry-note-cases.js';
 import type { ConformanceOptions, MakeCircleStore, TestApi } from './types.js';
 
 export type { CaseGroup, CircleStoreCase, ConformanceOptions, MakeCircleStore, TestApi } from './types.js';
@@ -45,6 +47,27 @@ export function runEntryStoreConformance(makeStore: () => Promise<EntryStore> | 
       testApi.it(testCase.name, async () => {
         const made: EntryStore[] = [];
         const makeOne = async (): Promise<EntryStore> => {
+          const store = await makeStore();
+          made.push(store);
+          return store;
+        };
+        try {
+          await testCase.run(await makeOne(), makeOne);
+        } finally {
+          for (const store of made) await options.dispose?.(store);
+        }
+      });
+    }
+  });
+}
+
+/** Registers the conformance suite for comments on an entry (R-030 D18), used in the same way. Every `EntryNoteStore` must pass it. */
+export function runEntryNoteStoreConformance(makeStore: () => Promise<EntryNoteStore> | EntryNoteStore, testApi: TestApi, options: { readonly dispose?: (store: EntryNoteStore) => Promise<void> | void } = {}): void {
+  testApi.describe('entry note store conformance', () => {
+    for (const testCase of entryNoteStoreCases()) {
+      testApi.it(testCase.name, async () => {
+        const made: EntryNoteStore[] = [];
+        const makeOne = async (): Promise<EntryNoteStore> => {
           const store = await makeStore();
           made.push(store);
           return store;

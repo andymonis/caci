@@ -133,7 +133,7 @@ describe('agent tokens in the database file', () => {
     const path = join(tmp(), 'users.db');
     tokensAt(path).close();
     const db = openDb({ path });
-    expect(USERS_SCHEMA_VERSION).toBe(15);
+    expect(USERS_SCHEMA_VERSION).toBe(16);
     expect(db.pragma('user_version')).toBe(USERS_SCHEMA_VERSION);
     expect(db.all<{ name: string }>("SELECT name FROM sqlite_master WHERE tbl_name = 'agent_tokens' ORDER BY name").map((r) => r.name)).toEqual(expect.arrayContaining(['agent_tokens', 'agent_tokens_by_expiry', 'agent_tokens_by_user']));
     expect(db.get<{ name: string }>("SELECT name FROM sqlite_master WHERE type = 'trigger' AND name = 'agent_tokens_end_with_user'")?.name).toBe('agent_tokens_end_with_user');

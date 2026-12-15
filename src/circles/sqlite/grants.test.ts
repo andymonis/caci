@@ -50,7 +50,7 @@ const grantRows = (db: ReturnType<typeof openDb>): number => Number(db.get<{ n: 
 describe('the schema', () => {
   it('is at least version 5, with the table, its index and the trigger', () => {
     const { db } = open();
-    expect(USERS_SCHEMA_VERSION).toBe(15);
+    expect(USERS_SCHEMA_VERSION).toBe(16);
     expect(db.pragma('user_version')).toBe(USERS_SCHEMA_VERSION);
     expect(db.get<{ name: string }>("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'circle_grants'")?.name).toBe('circle_grants');
     expect(db.get<{ name: string }>("SELECT name FROM sqlite_master WHERE type = 'index' AND name = 'circle_grants_by_grantee'")?.name).toBe('circle_grants_by_grantee');
