@@ -2,7 +2,7 @@ import type { Db } from '../../sqlite/db.js';
 import { prepareSchema, type Migration, type PrepareResult } from '../../sqlite/prepare.js';
 
 /** The schema version this component writes, recorded with `PRAGMA user_version`. */
-export const USERS_SCHEMA_VERSION = 13;
+export const USERS_SCHEMA_VERSION = 14;
 
 /** "CaUs": says "this is a CaCi user database" in the file header, so it is never mistaken for the graph database (or any other). */
 export const USERS_APPLICATION_ID = 0x43615573;
@@ -428,7 +428,16 @@ const V13: Migration = Object.freeze({
   ]),
 });
 
-export const USERS_MIGRATIONS: readonly Migration[] = Object.freeze([V1, V2, V3, V4, V5, V6, V7, V8, V9, V10, V11, V12, V13]);
+/**
+ * Version 14: who sees what in a circle's brain (R-030 D6). A circle made before this is `shared`, so every member of it still sees
+ * everything. The store always names the column, so the default is only for the circles that were already there.
+ */
+const V14: Migration = Object.freeze({
+  to: 14,
+  sql: Object.freeze(["ALTER TABLE circles ADD COLUMN visibility TEXT NOT NULL DEFAULT 'shared' CHECK (visibility IN ('individual', 'shared'))"]),
+});
+
+export const USERS_MIGRATIONS: readonly Migration[] = Object.freeze([V1, V2, V3, V4, V5, V6, V7, V8, V9, V10, V11, V12, V13, V14]);
 
 export function prepareUsersDatabase(db: Db): PrepareResult {
   return prepareSchema(db, { applicationId: USERS_APPLICATION_ID, migrations: USERS_MIGRATIONS, foreignCode: 'NOT_A_USERS_DATABASE' });

@@ -41,13 +41,13 @@ const open = (path = join(tmp(), 'users.db')) => {
 };
 const record = (n: number, extra: Partial<JoinLinkRecord> = {}): JoinLinkRecord => ({ id: lid(n), circleId: cid(1), tokenHash: hashOf(`token-${n}`), role: 'member', label: `Link ${n}`, createdBy: uid(1), createdAt: 1, expiresAt: 10_000_000, maxUses: 1, approval: false, ...extra });
 const count = (db: ReturnType<typeof openDb>, table: string): number => Number(db.get<{ n: number }>(`SELECT count(*) AS n FROM ${table}`)?.n ?? 0);
-const start = async (store: CircleStore): Promise<void> => void (await store.createCircle({ id: cid(1), name: 'Club', createdAt: 1 }, uid(1), LIMITS));
+const start = async (store: CircleStore): Promise<void> => void (await store.createCircle({ id: cid(1), name: 'Club', visibility: 'shared', createdAt: 1 }, uid(1), LIMITS));
 
 describe('the schema', () => {
   it('is version 9 with both tables, their indexes and the trigger', () => {
     const { db } = open();
-    expect(USERS_SCHEMA_VERSION).toBe(13);
-    expect(db.pragma('user_version')).toBe(13);
+    expect(USERS_SCHEMA_VERSION).toBe(14);
+    expect(db.pragma('user_version')).toBe(14);
     const names = (type: string): string[] => db.all<{ name: string }>(`SELECT name FROM sqlite_master WHERE type = '${type}' ORDER BY name`).map((r) => r.name);
     expect(names('table')).toEqual(expect.arrayContaining(['circle_join_links', 'circle_join_requests']));
     expect(names('index')).toEqual(expect.arrayContaining(['circle_join_links_by_circle', 'circle_join_requests_by_user']));
@@ -66,7 +66,7 @@ describe('the schema', () => {
     expect(old.pragma('user_version')).toBe(8);
     old.close();
     const { store, db } = open(path);
-    expect(db.pragma('user_version')).toBe(13);
+    expect(db.pragma('user_version')).toBe(14);
     expect((await store.getCircle(cid(1)))?.name).toBe('Old');
     expect((await store.membershipOf(cid(1), uid(1)))?.role).toBe('owner');
     expect((await store.getInvitation(`i${pad(1)}`))?.username).toBe('carol');
@@ -112,7 +112,7 @@ describe('links and requests belong to the circle and to nobody else', () => {
   it('deleting the circle row removes its links and requests and nothing of another circle', async () => {
     const { store, db } = open();
     await start(store);
-    await store.createCircle({ id: cid(2), name: 'Other', createdAt: 1 }, uid(1), LIMITS);
+    await store.createCircle({ id: cid(2), name: 'Other', visibility: 'shared', createdAt: 1 }, uid(1), LIMITS);
     for (const [n, circle] of [[1, 1], [2, 2]] as const) {
       await store.createJoinLink(record(n, { circleId: cid(circle), approval: true, maxUses: 5 }), LINK_LIMITS, 5);
       await store.requestJoin(hashOf(`token-${n}`), `r${pad(n)}`, uid(10 + n), 5, REQUESTS);

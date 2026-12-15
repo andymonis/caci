@@ -9,11 +9,21 @@ export const CIRCLE_NAME_MAX = 80;
 export const JOIN_LABEL_MAX = 80;
 export const CIRCLE_DESCRIPTION_MAX = 500;
 
+/**
+ * Who sees what in a circle's brain (R-030 D6): `individual`, where a member sees what is for everyone and their own entries only,
+ * or `shared`, where every member sees everything.
+ */
+export const CIRCLE_VISIBILITIES = ['individual', 'shared'] as const;
+export type CircleVisibility = (typeof CIRCLE_VISIBILITIES)[number];
+
+export const isCircleVisibility = (value: unknown): value is CircleVisibility => typeof value === 'string' && (CIRCLE_VISIBILITIES as readonly string[]).includes(value);
+
 /** A circle as the rest of the system sees it. */
 export interface Circle {
   readonly id: string;
   readonly name: string;
   readonly description?: string;
+  readonly visibility: CircleVisibility;
   /** Milliseconds since 1970. */
   readonly createdAt: number;
   readonly updatedAt: number;

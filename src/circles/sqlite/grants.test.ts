@@ -39,7 +39,7 @@ const open = (path = join(tmp(), 'users.db')) => {
 };
 /** A circle owned by user 1 with users 2 and 3 as members. */
 async function trio(store: CircleStore, n = 1): Promise<void> {
-  await store.createCircle({ id: cid(n), name: `Circle ${n}`, createdAt: 1000 }, uid(1), LIMITS);
+  await store.createCircle({ id: cid(n), name: `Circle ${n}`, visibility: 'shared', createdAt: 1000 }, uid(1), LIMITS);
   for (const person of [2, 3]) {
     await store.createInvitation({ id: iid(`${n}-${person}`), circleId: cid(n), username: `user${person}`, role: 'member', invitedBy: uid(1), createdAt: 1, expiresAt: 10_000_000 }, LIMITS, 1);
     await store.acceptInvitation(iid(`${n}-${person}`), uid(person), `user${person}`, 2000 + person, LIMITS);
@@ -50,8 +50,8 @@ const grantRows = (db: ReturnType<typeof openDb>): number => Number(db.get<{ n: 
 describe('the schema', () => {
   it('is at least version 5, with the table, its index and the trigger', () => {
     const { db } = open();
-    expect(USERS_SCHEMA_VERSION).toBe(13);
-    expect(db.pragma('user_version')).toBe(13);
+    expect(USERS_SCHEMA_VERSION).toBe(14);
+    expect(db.pragma('user_version')).toBe(14);
     expect(db.get<{ name: string }>("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'circle_grants'")?.name).toBe('circle_grants');
     expect(db.get<{ name: string }>("SELECT name FROM sqlite_master WHERE type = 'index' AND name = 'circle_grants_by_grantee'")?.name).toBe('circle_grants_by_grantee');
     expect(db.get<{ name: string }>("SELECT name FROM sqlite_master WHERE type = 'trigger' AND name = 'circle_grants_end_with_member'")?.name).toBe('circle_grants_end_with_member');
@@ -68,7 +68,7 @@ describe('the schema', () => {
     expect(old.pragma('user_version')).toBe(4);
     old.close();
     const { store, db } = open(path);
-    expect(db.pragma('user_version')).toBe(13);
+    expect(db.pragma('user_version')).toBe(14);
     expect((await store.getCircle(cid(1)))?.name).toBe('Old');
     expect((await store.membershipOf(cid(1), uid(1)))?.role).toBe('owner');
     expect((await store.getInvitation(iid(1)))?.username).toBe('carol');
@@ -233,7 +233,7 @@ describe('the trigger and the store do the same thing, grants included', () => {
     for (const store of [memory, sqlite]) {
       const again = random(seed * 104729);
       const pick = (n: number): number => 1 + Math.floor(again() * n);
-      for (let c = 1; c <= CIRCLES; c++) await store.createCircle({ id: cid(c), name: `Circle ${c}`, createdAt: 1 + c }, uid(pick(USERS)), LIMITS);
+      for (let c = 1; c <= CIRCLES; c++) await store.createCircle({ id: cid(c), name: `Circle ${c}`, visibility: 'shared', createdAt: 1 + c }, uid(pick(USERS)), LIMITS);
       for (let i = 1; i <= 20; i++) {
         const circle = pick(CIRCLES);
         const user = pick(USERS);

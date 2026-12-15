@@ -564,3 +564,6 @@ Owner: one repeating thing per brain is fine for now (R-029 D4); members' notes 
 
 ## 2026-12-15 Owner: B5 confirmed; the brain is not a chat app
 The brain does not replace other ways of communicating. A member's comments are never in it; that a rider has paid should be recorded from the payment system (for example Stripe), not from what the rider says. So entry notes are written by the member and only read by organisers, with no replies or notices (R-030 D5, D18), and payments from a payment system go to the Backlog for their own spec.
+
+## 2026-12-15 T-406 circles store a visibility (B5)
+`visibility` is required on the record a circle is made from, with no default in the stores, so whoever makes a circle has to say; the controller says `shared` until T-407 and T-428. `users.db` is schema 14: circles already there become `shared`. Tested with a real version 13 file and a process killed just before the upgrade commits (the file stays at 13 and upgrades on the next opening).

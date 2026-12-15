@@ -230,7 +230,7 @@ describe.each(['memory', 'sqlite'] as const)('the scopes a person may read, over
   it('pages through more circles than one page of the store', async () => {
     const w = world(kind);
     kept.push(w);
-    for (let n = 1; n <= 130; n++) await w.store.createCircle({ id: cid(n), name: `Circle ${n}`, createdAt: 1 }, w.id('ann'), { maxCirclesPerUser: 1000 });
+    for (let n = 1; n <= 130; n++) await w.store.createCircle({ id: cid(n), name: `Circle ${n}`, visibility: 'shared', createdAt: 1 }, w.id('ann'), { maxCirclesPerUser: 1000 });
     const big = createScopeResolver({ users: w.users as never, store: w.store, maxScopes: 200 });
     const got = (await big.readable(w.token('ann'))) as unknown as { value: Array<{ scope: { circleId?: string } }> };
     expect(got.value).toHaveLength(131);
@@ -241,10 +241,10 @@ describe.each(['memory', 'sqlite'] as const)('the scopes a person may read, over
   it('by default the personal brain and 24 circles are combined, and 25 circles are refused', async () => {
     const w = world(kind);
     kept.push(w);
-    for (let n = 1; n <= 24; n++) await w.store.createCircle({ id: cid(n), name: `Circle ${n}`, createdAt: 1 }, w.id('ann'), { maxCirclesPerUser: 1000 });
+    for (let n = 1; n <= 24; n++) await w.store.createCircle({ id: cid(n), name: `Circle ${n}`, visibility: 'shared', createdAt: 1 }, w.id('ann'), { maxCirclesPerUser: 1000 });
     const r = createScopeResolver({ users: w.users as never, store: w.store });
     expect(((await r.readable(w.token('ann'))) as unknown as { value: unknown[] }).value).toHaveLength(25);
-    await w.store.createCircle({ id: cid(25), name: 'Circle 25', createdAt: 1 }, w.id('ann'), { maxCirclesPerUser: 1000 });
+    await w.store.createCircle({ id: cid(25), name: 'Circle 25', visibility: 'shared', createdAt: 1 }, w.id('ann'), { maxCirclesPerUser: 1000 });
     expect(await r.readable(w.token('ann'))).toMatchObject({ ok: false, error: { code: 'LIMIT_REACHED' } });
   });
 

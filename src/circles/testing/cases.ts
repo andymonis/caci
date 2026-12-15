@@ -13,7 +13,7 @@ const NOW = 1_000_000;
 const DAY = 86_400_000;
 const LIMITS = { maxCirclesPerUser: 20, maxMembersPerCircle: 50, maxOpenInvitationsPerCircle: 50 };
 
-const circleRecord = (n: number | string, extra: { description?: string; createdAt?: number } = {}) => ({ id: cid(n), name: `Circle ${n}`, createdAt: NOW + (typeof n === 'number' ? n : 0), ...extra });
+const circleRecord = (n: number | string, extra: { description?: string; visibility?: 'individual' | 'shared'; createdAt?: number } = {}) => ({ id: cid(n), name: `Circle ${n}`, visibility: 'shared' as const, createdAt: NOW + (typeof n === 'number' ? n : 0), ...extra });
 const invitation = (n: number | string, circle: number | string, username: string, role: CircleRole = 'member', extra: Partial<InvitationRecord> = {}): InvitationRecord => ({ id: iid(n), circleId: cid(circle), username, role, invitedBy: uid(1), createdAt: NOW, expiresAt: NOW + 7 * DAY, ...extra });
 
 const must = <T>(result: Result<T, CirclesError>): T => {
@@ -61,9 +61,21 @@ export function circleStoreCases(): readonly CircleStoreCase[] {
       name: 'create then get round-trips every field, and makes the creator the owner',
       run: async (store) => {
         const created = must(await store.createCircle(circleRecord(1, { description: 'About us' }), uid(1), LIMITS));
-        assert.deepEqual(created, { id: cid(1), name: 'Circle 1', description: 'About us', createdAt: NOW + 1, updatedAt: NOW + 1 });
+        assert.deepEqual(created, { id: cid(1), name: 'Circle 1', description: 'About us', visibility: 'shared', createdAt: NOW + 1, updatedAt: NOW + 1 });
         assert.deepEqual(await store.getCircle(cid(1)), created);
         assert.deepEqual(await store.membershipOf(cid(1), uid(1)), { circleId: cid(1), userId: uid(1), role: 'owner', joinedAt: NOW + 1 });
+      },
+    },
+    {
+      name: 'keeps the visibility it is given, wherever the circle is read and after an update (R-030 D6)',
+      run: async (store) => {
+        assert.equal(must(await store.createCircle(circleRecord(1, { visibility: 'individual' }), uid(1), LIMITS)).visibility, 'individual');
+        must(await store.createCircle(circleRecord(2, { visibility: 'shared' }), uid(1), LIMITS));
+        assert.equal((await store.getCircle(cid(1)))?.visibility, 'individual');
+        assert.equal((await store.getCircle(cid(2)))?.visibility, 'shared');
+        assert.deepEqual((await store.listCirclesOf(uid(1), { limit: 5, cursor: null })).items.map((i) => i.circle.visibility), ['individual', 'shared']);
+        assert.equal(must(await store.updateCircle(cid(1), { name: 'New', description: 'newer', updatedAt: NOW + 50 })).visibility, 'individual');
+        assert.equal((await store.getCircle(cid(1)))?.visibility, 'individual');
       },
     },
     {
@@ -120,7 +132,7 @@ export function circleStoreCases(): readonly CircleStoreCase[] {
       name: 'update changes only what it is given, null removes the description, and the id and creation time never change',
       run: async (store) => {
         must(await store.createCircle(circleRecord(1, { description: 'old' }), uid(1), LIMITS));
-        assert.deepEqual(must(await store.updateCircle(cid(1), { name: 'New', updatedAt: NOW + 50 })), { id: cid(1), name: 'New', description: 'old', createdAt: NOW + 1, updatedAt: NOW + 50 });
+        assert.deepEqual(must(await store.updateCircle(cid(1), { name: 'New', updatedAt: NOW + 50 })), { id: cid(1), name: 'New', description: 'old', visibility: 'shared', createdAt: NOW + 1, updatedAt: NOW + 50 });
         assert.equal((must(await store.updateCircle(cid(1), { description: 'newer', updatedAt: NOW + 60 }))).name, 'New');
         const cleared = must(await store.updateCircle(cid(1), { description: null, updatedAt: NOW + 70 }));
         assert.equal('description' in cleared, false);
@@ -168,7 +180,7 @@ export function circleStoreCases(): readonly CircleStoreCase[] {
         assert.deepEqual(await store.listCircleIds({ limit: 5, cursor: null }), { items: [], nextCursor: null });
         await circleWith(store, 3);
         await circleWith(store, 1);
-        must(await store.createCircle({ id: cid(2), name: 'Other owner', createdAt: NOW }, uid(5), LIMITS));
+        must(await store.createCircle({ id: cid(2), name: 'Other owner', visibility: 'shared', createdAt: NOW }, uid(5), LIMITS));
         await circleWith(store, 4);
         assert.deepEqual(await allPages((p) => store.listCircleIds(p), 2), [1, 2, 3, 4].map(cid));
         assert.equal((await store.listCircleIds({ limit: 4, cursor: null })).nextCursor, null);
@@ -683,7 +695,7 @@ export function circleStoreCases(): readonly CircleStoreCase[] {
     {
       name: 'ids and names are opaque text: odd characters round-trip unchanged',
       run: async (store) => {
-        const odd = { id: cid('odd'), name: 'Ünïcode 😀 <b>"quoted"</b> \\ / ?x=1&y=2', description: 'line one\nline two', createdAt: NOW };
+        const odd = { id: cid('odd'), name: 'Ünïcode 😀 <b>"quoted"</b> \\ / ?x=1&y=2', description: 'line one\nline two', visibility: 'shared' as const, createdAt: NOW };
         must(await store.createCircle(odd, uid(1), LIMITS));
         assert.deepEqual(await store.getCircle(cid('odd')), { ...odd, updatedAt: NOW });
       },

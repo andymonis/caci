@@ -68,7 +68,7 @@ export async function world(extra: { limits?: CaciLimits & BrainLimits & { statu
   let invitations = 0;
   const circle: World['circle'] = async (n, owner, others = []) => {
     const id = `c${String(n).padStart(16, '0')}`;
-    await circleStore.createCircle({ id, name: `Circle ${n}`, createdAt: T0 }, uid(owner), limits);
+    await circleStore.createCircle({ id, name: `Circle ${n}`, visibility: 'shared', createdAt: T0 }, uid(owner), limits);
     await createGraph(graphs, circleGraphId(id));
     for (const [name, role] of others) {
       const inviteId = `i${String(++invitations).padStart(16, '0')}`;

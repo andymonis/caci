@@ -36,7 +36,7 @@ const addNote = async (adapter: StorageAdapter, graphId: string, id: string) => 
   const r = await write(adapter, { version: 1, kind: 'mutation', graphId, ops: [{ op: 'upsertNode', partition: 'item', id, data: { title: id } }] } as never);
   if (!r.ok) throw new Error(JSON.stringify(r.error));
 };
-const makeCircle = (store: CircleStore, n: number, owner = 'u0000000000000001') => store.createCircle({ id: cid(n), name: `Circle ${n}`, createdAt: T0 }, owner, BIG);
+const makeCircle = (store: CircleStore, n: number, owner = 'u0000000000000001') => store.createCircle({ id: cid(n), name: `Circle ${n}`, visibility: 'shared', createdAt: T0 }, owner, BIG);
 
 describe('planReconcile (pure)', () => {
   const C = (n: number) => cid(n);

@@ -36,7 +36,7 @@ const LIMITS = { maxCirclesPerUser: 20, maxMembersPerCircle: 50, maxOpenInvitati
 const cid = (n: number): string => `c${String(n).padStart(16, '0')}`;
 const iid = (n: number): string => `i${String(n).padStart(16, '0')}`;
 const uid = (n: number): string => `u${String(n).padStart(16, '0')}`;
-const circle = (n: number) => ({ id: cid(n), name: `Circle ${n}`, createdAt: 1000 + n });
+const circle = (n: number) => ({ id: cid(n), name: `Circle ${n}`, visibility: 'shared' as const, createdAt: 1000 + n });
 const invite = (n: number, circleN: number, username: string, role: 'owner' | 'manager' | 'member' | 'observer' = 'member') => ({ id: iid(n), circleId: cid(circleN), username, role, invitedBy: uid(1), createdAt: 1000, expiresAt: 100_000 });
 const codeOf = (fn: () => unknown): string | undefined => {
   try {
@@ -79,7 +79,7 @@ describe('the database', () => {
     const db = openDb({ path });
     expect(db.pragma('application_id')).toBe(USERS_APPLICATION_ID);
     expect(db.pragma('user_version')).toBe(USERS_SCHEMA_VERSION);
-    expect(USERS_SCHEMA_VERSION).toBe(13);
+    expect(USERS_SCHEMA_VERSION).toBe(14);
     expect(db.all<{ name: string }>("SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name").map((r) => r.name)).toEqual(['agent_tokens', 'circle_grants', 'circle_invitations', 'circle_join_links', 'circle_join_requests', 'circle_members', 'circles', 'fact_resolutions', 'ledger', 'sessions', 'usage', 'users']);
     db.close();
   });
@@ -112,6 +112,55 @@ describe('the database', () => {
     expect(after.get<{ n: number }>('SELECT count(*) AS n FROM sessions')?.n).toBe(1);
     after.close();
   });
+
+  /** A version 13 file holding one circle with one owner and one member. */
+  const version13 = (): string => {
+    const path = join(tmp(), 'users.db');
+    const db = openDb({ path });
+    prepareSchema(db, { applicationId: USERS_APPLICATION_ID, migrations: USERS_MIGRATIONS.slice(0, 13), foreignCode: 'NOT_A_USERS_DATABASE' });
+    db.run("INSERT INTO circles (id, name, description, created_at, updated_at) VALUES (?, 'Family', 'Us', 5, 6)", cid(1));
+    db.run("INSERT INTO circle_members (circle_id, user_id, role, joined_at) VALUES (?, ?, 'owner', 5), (?, ?, 'member', 6)", cid(1), uid(1), cid(1), uid(2));
+    expect(db.pragma('user_version')).toBe(13);
+    db.close();
+    return path;
+  };
+
+  it('a circle from a version 13 file becomes shared, unchanged otherwise, and a new one keeps its own visibility (R-030 IV-01)', async () => {
+    const path = version13();
+    const store = openAt(path);
+    expect(await store.getCircle(cid(1))).toEqual({ id: cid(1), name: 'Family', description: 'Us', visibility: 'shared', createdAt: 5, updatedAt: 6 });
+    expect((await store.membershipOf(cid(1), uid(2)))?.role).toBe('member');
+    expect((await store.createCircle({ ...circle(2), visibility: 'individual' }, uid(1), LIMITS)).ok).toBe(true);
+    const again = openAt(path);
+    expect((await again.listCirclesOf(uid(1), { limit: 5, cursor: null })).items.map((i) => i.circle.visibility)).toEqual(['shared', 'individual']);
+    const db = openDb({ path });
+    expect(db.pragma('user_version')).toBe(14);
+    expect(() => db.run("UPDATE circles SET visibility = 'public'")).toThrow(/CHECK/);
+    expect(() => db.run('UPDATE circles SET visibility = NULL')).toThrow(/NOT NULL/);
+    db.close();
+  });
+
+  it('a process killed during the upgrade leaves the version 13 file as it was, and the next opening upgrades it', async () => {
+    const path = version13();
+    const child = spawn(process.execPath, ['--import', loader, join(here, 'kill-child.mjs'), path, 'migrate-hang'], { stdio: ['ignore', 'pipe', 'pipe'] });
+    const said = await new Promise<string>((resolve, reject) => {
+      let out = '';
+      child.stdout.on('data', (c) => {
+        out += String(c);
+        if (out.includes('\n')) resolve(out.trim());
+      });
+      child.on('error', reject);
+      child.on('close', () => reject(new Error('the child ended before it was ready')));
+    });
+    expect(said).toBe(`ready ${USERS_SCHEMA_VERSION}`); // it really had upgraded the file inside its transaction
+    child.kill('SIGKILL');
+    await new Promise((r) => child.on('close', r));
+    const db = openDb({ path });
+    expect(db.pragma('user_version')).toBe(13);
+    expect(db.all<{ name: string }>('PRAGMA table_info(circles)').map((c) => c.name)).not.toContain('visibility');
+    db.close();
+    expect((await openAt(path).getCircle(cid(1)))?.visibility).toBe('shared');
+  }, 30_000);
 
   it('refuses the graph database, a foreign file and a newer schema, and leaves them untouched', async () => {
     const dir = tmp();
@@ -265,7 +314,7 @@ describe('two connections and crashes', () => {
   it('two processes accepting one invitation at once make one membership', async () => {
     const path = join(tmp(), 'users.db');
     const setup = openAt(path);
-    await setup.createCircle({ id: 'c0000000000000001', name: 'Shared', createdAt: 1 }, 'u0000000000000001', LIMITS);
+    await setup.createCircle({ id: 'c0000000000000001', name: 'Shared', visibility: 'shared', createdAt: 1 }, 'u0000000000000001', LIMITS);
     await setup.createInvitation({ id: 'i0000000000000001', circleId: 'c0000000000000001', username: 'carol', role: 'member', invitedBy: 'u0000000000000001', createdAt: 1, expiresAt: 10_000 }, LIMITS, 1);
     const results = await Promise.all([run([path, 'accept']), run([path, 'accept']), run([path, 'accept']), run([path, 'accept'])]);
     for (const r of results) expect(r.code, r.err).toBe(0);
@@ -277,7 +326,7 @@ describe('two connections and crashes', () => {
   it('two processes creating circles and invitations at once lose none', async () => {
     const path = join(tmp(), 'users.db');
     const setup = openAt(path);
-    await setup.createCircle({ id: 'c0000000000000001', name: 'Shared', createdAt: 1 }, 'u0000000000000001', LIMITS);
+    await setup.createCircle({ id: 'c0000000000000001', name: 'Shared', visibility: 'shared', createdAt: 1 }, 'u0000000000000001', LIMITS);
     const [a, b] = await Promise.all([run([path, 'create', 'a']), run([path, 'create', 'b'])]);
     for (const r of [a, b]) expect(r.code, r.err).toBe(0);
     for (const r of [a, b]) expect((JSON.parse(r.out.trim()) as boolean[]).every(Boolean)).toBe(true);

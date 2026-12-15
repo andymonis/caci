@@ -96,7 +96,7 @@ export interface SqliteUserStoreOptions {
 export const USERS_APPLICATION_ID = 1130452339;
 
 // @public
-export const USERS_SCHEMA_VERSION = 13;
+export const USERS_SCHEMA_VERSION = 14;
 
 // (No @packageDocumentation comment for this package)
 

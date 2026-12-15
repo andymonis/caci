@@ -83,7 +83,7 @@ export async function world(kind: 'memory' | 'sqlite' = 'memory', extra: { limit
     forget: (name) => void people.delete(name),
     writes,
     circle: async (n, owner, others = []) => {
-      await store.createCircle({ id: cid(n), name: `Circle ${n}`, createdAt: T0 }, w.id(owner), LIMITS);
+      await store.createCircle({ id: cid(n), name: `Circle ${n}`, visibility: 'shared', createdAt: T0 }, w.id(owner), LIMITS);
       for (const [name, role] of others) {
         const inviteId = `i${String(++invitations).padStart(16, '0')}`;
         await store.createInvitation({ id: inviteId, circleId: cid(n), username: name, role, invitedBy: w.id(owner), createdAt: T0, expiresAt: T0 + 1e9 }, LIMITS, T0);

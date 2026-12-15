@@ -38,6 +38,8 @@ export const DEFECTS = [
   'revoke-ignores-circle',
   'decline-any-name',
   'update-forgets-description',
+  'create-ignores-visibility',
+  'update-resets-visibility',
   'accept-wrong-error',
   'bad-cursor-accepted',
   'purge-miscounts',
@@ -176,7 +178,7 @@ export function createNaiveCircleStore(defect?: Defect): CircleStore {
     createCircle: async (record, ownerId, limits): Promise<Result<Circle, CirclesError>> => {
       if (circles.has(record.id)) return err(circlesError('CONFLICT', 'exists'));
       if (!d('create-ignores-circle-cap') && circlesOf(ownerId).length >= limits.maxCirclesPerUser) return err(circlesError('LIMIT_REACHED', 'too many circles'));
-      const circle: Circle = { id: record.id, name: record.name, ...(record.description === undefined ? {} : { description: record.description }), createdAt: record.createdAt, updatedAt: record.createdAt };
+      const circle: Circle = { id: record.id, name: record.name, ...(record.description === undefined ? {} : { description: record.description }), visibility: d('create-ignores-visibility') ? 'shared' : record.visibility, createdAt: record.createdAt, updatedAt: record.createdAt };
       circles.set(circle.id, circle);
       members.set(circle.id, new Map([[ownerId, { circleId: circle.id, userId: ownerId, role: 'owner', joinedAt: record.createdAt }]]));
       return ok(out(circle));
@@ -189,7 +191,7 @@ export function createNaiveCircleStore(defect?: Defect): CircleStore {
       const c = circles.get(id);
       if (c === undefined) return err(nf('circle'));
       const description = patch.description === undefined ? (d('update-forgets-description') ? undefined : c.description) : patch.description === null ? undefined : patch.description;
-      const next: Circle = { id: c.id, name: patch.name ?? c.name, ...(description === undefined ? {} : { description }), createdAt: c.createdAt, updatedAt: patch.updatedAt };
+      const next: Circle = { id: c.id, name: patch.name ?? c.name, ...(description === undefined ? {} : { description }), visibility: d('update-resets-visibility') ? 'shared' : c.visibility, createdAt: c.createdAt, updatedAt: patch.updatedAt };
       circles.set(id, next);
       return ok(out(next));
     },

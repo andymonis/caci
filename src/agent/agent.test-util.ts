@@ -77,7 +77,7 @@ export function agentWorld(extra: Partial<AgentViewInit> = {}): AgentWorld {
       return r.value;
     },
     circle: async (n, owner, others = []) => {
-      await circles.createCircle({ id: cid(n), name: `Circle ${n}`, createdAt: T0 }, owner.id, LIMITS);
+      await circles.createCircle({ id: cid(n), name: `Circle ${n}`, visibility: 'shared', createdAt: T0 }, owner.id, LIMITS);
       await createGraph(graphs, circleGraphId(cid(n)));
       for (const [person, role] of others) {
         const inviteId = `i${String(++invitations).padStart(16, '0')}`;

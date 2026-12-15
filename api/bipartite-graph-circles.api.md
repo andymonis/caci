@@ -33,6 +33,8 @@ export interface Circle {
     readonly name: string;
     // (undocumented)
     readonly updatedAt: number;
+    // (undocumented)
+    readonly visibility: CircleVisibility;
 }
 
 // @public
@@ -49,6 +51,9 @@ export const CIRCLE_NAME_MAX = 80;
 
 // @public
 export const CIRCLE_ROLES: readonly ["owner", "manager", "member", "observer"];
+
+// @public
+export const CIRCLE_VISIBILITIES: readonly ["individual", "shared"];
 
 // @public (undocumented)
 export type CircleAction = (typeof CIRCLE_ACTIONS)[number];
@@ -146,6 +151,7 @@ export interface CircleRecord {
     readonly id: string;
     // (undocumented)
     readonly name: string;
+    readonly visibility: CircleVisibility;
 }
 
 // @public (undocumented)
@@ -243,6 +249,9 @@ export interface CircleView {
     // (undocumented)
     readonly updatedAt: number;
 }
+
+// @public (undocumented)
+export type CircleVisibility = (typeof CIRCLE_VISIBILITIES)[number];
 
 // @public (undocumented)
 export function createCircleController(init: CircleControllerInit): CircleController;
@@ -386,6 +395,9 @@ export const isCircleId: (value: unknown) => value is string;
 
 // @public (undocumented)
 export const isCircleRole: (value: unknown) => value is CircleRole;
+
+// @public (undocumented)
+export const isCircleVisibility: (value: unknown) => value is CircleVisibility;
 
 // @public (undocumented)
 export const isInvitationId: (value: unknown) => value is string;

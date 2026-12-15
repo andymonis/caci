@@ -53,7 +53,7 @@ async function join_(store: CircleStore, circle: number, user: number, role: Cir
   if (!result.ok) throw new Error(JSON.stringify(result.error));
 }
 const create = async (store: CircleStore, circle: number, owner: number, at = NOW): Promise<void> => {
-  const r = await store.createCircle({ id: cid(circle), name: `Circle ${circle}`, createdAt: at }, uid(owner), LIMITS);
+  const r = await store.createCircle({ id: cid(circle), name: `Circle ${circle}`, visibility: 'shared', createdAt: at }, uid(owner), LIMITS);
   if (!r.ok) throw new Error(JSON.stringify(r.error));
 };
 const invite = async (store: CircleStore, n: number, circle: number, username: string, invitedBy: number): Promise<void> => void (await store.createInvitation({ id: iid(n), circleId: cid(circle), username, role: 'member', invitedBy: uid(invitedBy), createdAt: NOW, expiresAt: 1_000_000 }, LIMITS, NOW));
@@ -63,7 +63,7 @@ describe('deleting an account', () => {
   it('the database has the trigger, and it is part of the schema', () => {
     const { db } = open();
     expect(db.get<{ name: string }>("SELECT name FROM sqlite_master WHERE type = 'trigger' AND name = 'circles_leave_with_user'")?.name).toBe('circles_leave_with_user');
-    expect(USERS_SCHEMA_VERSION).toBe(13);
+    expect(USERS_SCHEMA_VERSION).toBe(14);
   });
 
   it('takes the person out of every circle and removes their invitations, both addressed to them and sent by them, and leaves everything else', async () => {
@@ -245,7 +245,7 @@ describe('the trigger and the store do the same thing', () => {
     for (const store of [memory, sqlite]) {
       const again = random(seed * 7919);
       const choose = <T>(items: readonly T[]): T => items[Math.floor(again() * items.length)] as T;
-      for (let c = 1; c <= CIRCLES; c++) await store.createCircle({ id: cid(c), name: `Circle ${c}`, createdAt: 1 + c }, uid(1 + Math.floor(again() * USERS)), LIMITS);
+      for (let c = 1; c <= CIRCLES; c++) await store.createCircle({ id: cid(c), name: `Circle ${c}`, visibility: 'shared', createdAt: 1 + c }, uid(1 + Math.floor(again() * USERS)), LIMITS);
       for (let i = 1; i <= INVITES; i++) {
         const circle = 1 + Math.floor(again() * CIRCLES);
         const user = 1 + Math.floor(again() * USERS);

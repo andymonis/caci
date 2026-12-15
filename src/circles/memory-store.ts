@@ -52,7 +52,7 @@ export function createMemoryCircleStore(): CircleStore {
     createCircle: async (record: CircleRecord, ownerId: string, limits: CreateCircleLimits): Promise<Result<Circle, CirclesError>> => {
       if (circles.has(record.id)) return err(circlesError('CONFLICT', 'that circle id already exists', { field: 'id' }));
       if (circlesOfUser(ownerId).length >= limits.maxCirclesPerUser) return err(circlesError('LIMIT_REACHED', `a person may be in at most ${limits.maxCirclesPerUser} circles`));
-      const circle: Circle = { id: record.id, name: record.name, ...(record.description === undefined ? {} : { description: record.description }), createdAt: record.createdAt, updatedAt: record.createdAt };
+      const circle: Circle = { id: record.id, name: record.name, ...(record.description === undefined ? {} : { description: record.description }), visibility: record.visibility, createdAt: record.createdAt, updatedAt: record.createdAt };
       circles.set(circle.id, circle);
       members.set(circle.id, new Map([[ownerId, { circleId: circle.id, userId: ownerId, role: 'owner', joinedAt: record.createdAt }]]));
       return ok(copyCircle(circle));
@@ -65,7 +65,7 @@ export function createMemoryCircleStore(): CircleStore {
       const circle = circles.get(id);
       if (circle === undefined) return err(notFound('circle'));
       const description = patch.description === undefined ? circle.description : patch.description === null ? undefined : patch.description;
-      const next: Circle = { id: circle.id, name: patch.name ?? circle.name, ...(description === undefined ? {} : { description }), createdAt: circle.createdAt, updatedAt: patch.updatedAt };
+      const next: Circle = { id: circle.id, name: patch.name ?? circle.name, ...(description === undefined ? {} : { description }), visibility: circle.visibility, createdAt: circle.createdAt, updatedAt: patch.updatedAt };
       circles.set(id, next);
       return ok(copyCircle(next));
     },

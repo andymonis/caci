@@ -1,12 +1,14 @@
 import type { CirclesError } from './errors.js';
 import type { Result } from './result.js';
-import type { Circle, CircleRole } from './types.js';
+import type { Circle, CircleRole, CircleVisibility } from './types.js';
 
 /** What `createCircle` is given. The creator's membership as `owner` is made in the same step. */
 export interface CircleRecord {
   readonly id: string;
   readonly name: string;
   readonly description?: string;
+  /** Required, with no default here: whoever makes a circle says who sees what in it (R-030 D3). */
+  readonly visibility: CircleVisibility;
   /** Milliseconds since 1970; also the first `updatedAt` and the owner's `joinedAt`. */
   readonly createdAt: number;
 }

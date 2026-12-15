@@ -59,7 +59,7 @@ describe('runCircleStoreConformance (the harness itself)', () => {
 
     const failing = recordingRunner();
     let disposals = 0;
-    runCircleStoreConformance(() => ({ ...createMemoryCircleStore(), getCircle: async () => ({ id: 'x', name: 'x', createdAt: 1, updatedAt: 1 }) }), failing.api, { dispose: () => void disposals++ });
+    runCircleStoreConformance(() => ({ ...createMemoryCircleStore(), getCircle: async () => ({ id: 'x', name: 'x', visibility: 'shared' as const, createdAt: 1, updatedAt: 1 }) }), failing.api, { dispose: () => void disposals++ });
     const results = await Promise.allSettled(failing.bodies.map((b) => b()));
     expect(results.some((r) => r.status === 'rejected')).toBe(true);
     expect(disposals).toBeGreaterThanOrEqual(failing.bodies.length);

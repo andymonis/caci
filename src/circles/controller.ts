@@ -362,7 +362,7 @@ export function createCircleController(init: CircleControllerInit): CircleContro
         if (!parsed.ok) return parsed;
         for (let attempt = 0; attempt < ID_ATTEMPTS; attempt++) {
           const createdAt = clock();
-          const made = await store.createCircle({ id: makeId(), name: parsed.value.name, ...(parsed.value.description === undefined ? {} : { description: parsed.value.description }), createdAt }, who.value.id, { maxCirclesPerUser: maxCircles });
+          const made = await store.createCircle({ id: makeId(), name: parsed.value.name, ...(parsed.value.description === undefined ? {} : { description: parsed.value.description }), visibility: 'shared', createdAt }, who.value.id, { maxCirclesPerUser: maxCircles });
           if (made.ok) return ok(view(made.value, 'owner', 1));
           if (made.error.code !== 'CONFLICT') return made;
         }
