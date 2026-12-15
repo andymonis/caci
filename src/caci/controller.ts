@@ -4,7 +4,7 @@ import { createRegistrationThrottle as createWindowLimiter, type Authenticated, 
 import { entryNameKey, isEntryHandle, newEntryHandle, parseEntryName, type EntryStore } from '../circles/index.js';
 import { parseScope, PERSONAL, WHOLE, type Provenance, type ResolvedScope, type ScopeResolver, type ScopesError, type Scope } from '../scopes/index.js';
 import { createBrain, type BrainLimits, type BrainScope, type MineCategoryItemsPage, type MineCategoryPage, type MineItemDetail, type MineSummary } from './brain.js';
-import { createBrowser, pageOf, type CategoryItemsPage, type CategoryPage, type GraphSummary, type ItemDetail, type PageInput, type Where } from './browse.js';
+import { createBrowser, pageOf, type CategoryItemsPage, type CategoryPage, type GraphSummary, type ItemDetail, type ItemView, type PageInput, type Where } from './browse.js';
 import { readApproval, type AudienceInput } from './audience-input.js';
 import { caciError, type CaciError } from './errors.js';
 import type { ResolutionScope, ResolutionStore } from '../resolutions/index.js';
@@ -320,6 +320,11 @@ export interface CaciController {
    * review log of what was added, removed and updated, not a history of the notes. A stranger gets the made-up-circle answer.
    */
   ledger(token: unknown, scope?: unknown, page?: PageInput): Promise<Result<LedgerView, CaciError>>;
+  /**
+   * What an `individual` circle's brain says about one entry (R-030): `{ circleId, handle }`, the current facts newest first, at most 100.
+   * Read through the caller's own view: for a member an entry that is not theirs has none, exactly as a made-up one.
+   */
+  entryFacts(token: unknown, ref: { readonly circleId: unknown; readonly handle: unknown }): Promise<Result<{ readonly items: readonly ItemView[] }, CaciError>>;
   /** The facts of one brain that share words with some text, most relevant first, with when and who entered each where the brain says (R-022). `{ text, scope?, limit? }`. */
   searchFacts(token: unknown, input: unknown): Promise<Result<SearchView, CaciError>>;
   /** The change log newer than a time, newest first, a page at a time (R-022): `{ scope?, since, limit?, cursor? }`. A pull, so nothing is pushed. */
@@ -989,6 +994,14 @@ export function createCaciController(init: CaciControllerInit): CaciController {
       if (!where.ok) return where;
       const r = await browser.item(where.value, itemId);
       return r.ok ? ok(tag(r.value, where.value.provenance)) : r;
+    },
+
+    async entryFacts(token, ref) {
+      const where = await readable(token, { kind: 'circle', circleId: ref?.circleId });
+      if (!where.ok) return where.error.source === 'caci' && where.error.error.code === 'INVALID_INPUT' ? err(noCircle()) : where;
+      if (!isEntryHandle(ref.handle)) return ok(Object.freeze({ items: Object.freeze([]) }));
+      const r = await browser.entryFacts(where.value, ref.handle);
+      return r.ok ? ok(Object.freeze({ items: r.value })) : r;
     },
 
     async get(token, proposalId) {

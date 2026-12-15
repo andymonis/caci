@@ -69,6 +69,12 @@ export interface CaciController {
     categories(token: unknown, page?: PageInput, scope?: unknown): Promise<Result<CategoryPage, CaciError>>;
     categoryItems(token: unknown, categoryId: unknown, page?: PageInput, scope?: unknown): Promise<Result<CategoryItemsPage, CaciError>>;
     changes(token: unknown, input: unknown): Promise<Result<ChangesView, CaciError>>;
+    entryFacts(token: unknown, ref: {
+        readonly circleId: unknown;
+        readonly handle: unknown;
+    }): Promise<Result<{
+        readonly items: readonly ItemView[];
+    }, CaciError>>;
     get(token: unknown, proposalId: unknown): Promise<Result<ProposalView, CaciError>>;
     item(token: unknown, itemId: unknown, scope?: unknown): Promise<Result<ItemDetail, CaciError>>;
     ledger(token: unknown, scope?: unknown, page?: PageInput): Promise<Result<LedgerView, CaciError>>;

@@ -1,8 +1,8 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { createAgentTools, MAX_TOOL_RESULT_CHARS } from '../agent/index.js';
-import { CIRCLE_STATUS_OF, createAccountRoutes, createAgentTokenRoutes, createMcpRoutes, createBrainRoutes, createCaptureRoutes, createCircleRoutes, createInvitationRoutes, createJoinRoutes, createReadRoutes, createSharingRoutes, createStatusRoutes, mapCaciError, STATUS_OF, WEB_POLICY } from '../api/index.js';
-import { CIRCLE_DESCRIPTION_MAX, CIRCLE_NAME_MAX, CIRCLE_ROLES, DEFAULT_CIRCLE_LIMITS, DEFAULT_PAGE_SIZE as CIRCLE_PAGE } from '../circles/index.js';
+import { CIRCLE_STATUS_OF, createAccountRoutes, createAgentTokenRoutes, createMcpRoutes, createBrainRoutes, createCaptureRoutes, createCircleRoutes, createEntryRoutes, createInvitationRoutes, createJoinRoutes, createReadRoutes, createSharingRoutes, createStatusRoutes, mapCaciError, STATUS_OF, WEB_POLICY } from '../api/index.js';
+import { CIRCLE_DESCRIPTION_MAX, CIRCLE_NAME_MAX, CIRCLE_ROLES, DEFAULT_CIRCLE_LIMITS, ENTRY_NOTE_MAX, MAX_ENTRIES_PER_CIRCLE, MAX_NOTES_PER_ENTRY, DEFAULT_PAGE_SIZE as CIRCLE_PAGE } from '../circles/index.js';
 import { CACI_ERROR_CODES, caciError, DEFAULT_STATUS_CONTEXT_LIMITS, MAX_SEARCH_RESULTS, MAX_STATUS_REQUEST_CHARS, MAX_DATA_CHARS, MAX_NOTE_CHARS, MAX_PAGE, DEFAULT_PAGE } from '../caci/index.js';
 import { DEFAULT_CANDIDATE_OPTIONS, DEFAULT_CONTROLLER_OPTIONS } from '../app/index.js';
 import { createFactRoutes, createLedgerRoutes } from '../api/index.js';
@@ -162,6 +162,20 @@ describe('the capturing section of the README', () => {
   it('every command and every setting it names exists', () => {
     for (const v of capture.match(/CACI_[A-Z_]+/g) ?? []) expect([...VARIABLES], v).toContain(v);
     for (const c of [...capture.matchAll(/npm run ([a-z:]+)/g)].map((m) => m[1] as string)) expect(pkg.scripts[c], c).toBeDefined();
+  });
+});
+
+describe('the section on circles where members see only their own entries', () => {
+  const text = section('Circles where members see only their own entries');
+  it('lists exactly the entry routes the server has, and the numbers in the code', () => {
+    const real = createEntryRoutes({ entries: {} as never, caci: {} as never }).map((r) => `${r.method} ${r.path}`);
+    const documented = [...text.matchAll(/^\| `((?:GET|POST|PATCH|PUT|DELETE) \/api\/[^`]+)` \|/gm)].map((m) => m[1] as string);
+    expect(documented.sort()).toEqual([...real].sort());
+    expect(text).toContain(`${MAX_ENTRIES_PER_CIRCLE} entries in a circle and ${MAX_NOTES_PER_ENTRY} comments on an entry`);
+    expect(text).toContain(`1 to ${ENTRY_NOTE_MAX.toLocaleString('en-US')} characters`);
+  });
+  it('says what a reader must not miss', () => {
+    for (const sentence of ['Only an organiser links an entry to an account', 'never sent to a model', 'organisers see everything', 'The other way is refused']) expect(text).toContain(sentence);
   });
 });
 

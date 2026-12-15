@@ -131,6 +131,9 @@ export function createCaptureRoutes(options: CaptureRoutesOptions): readonly Rou
 // @public
 export function createCircleRoutes(options: CircleRoutesOptions): readonly Route[];
 
+// @public
+export function createEntryRoutes(options: EntryRoutesOptions): readonly Route[];
+
 // Warning: (ae-forgotten-export) The symbol "FactRoutesOptions" needs to be exported by the entry point index.d.ts
 //
 // @public
@@ -183,6 +186,15 @@ export type DocumentKind = keyof typeof DOCUMENT_TYPES;
 
 // @public
 export function documentResponse(document: DocumentBody, status?: number): ApiResponse;
+
+// @public (undocumented)
+export interface EntryRoutesOptions extends Pick<CircleRoutesOptions, 'cookieName' | 'secureCookies'> {
+    readonly caci: Pick<CaciController, 'entryFacts'>;
+    // Warning: (ae-forgotten-export) The symbol "EntryController" needs to be exported by the entry point index.d.ts
+    //
+    // (undocumented)
+    readonly entries: EntryController;
+}
 
 // Warning: (ae-forgotten-export) The symbol "UsersError" needs to be exported by the entry point index.d.ts
 //

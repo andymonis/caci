@@ -105,6 +105,8 @@ function failed(error: GraphError): CaciError {
 const checkId = (id: unknown): Result<string, CaciError> =>
   typeof id === 'string' && id !== '' ? ok(id) : err(caciError('INVALID_INPUT', 'id must be text', { field: 'id' }));
 
+/** The most facts shown about one entry. */
+const ENTRY_FACTS = 100;
 const base = { version: 1 } as const;
 
 /** The brain a read is of, and what the person asking reads it through (R-030 D15). There is no way to browse a graph by its id alone. */
@@ -208,6 +210,23 @@ export function createBrowser(adapter: StorageAdapter) {
       const name = nameOf(category.data);
       // superseded facts are history (R-027 D10): left out of the listing, so a page may hold fewer than its limit
       return ok(Object.freeze({ category: Object.freeze({ id: category.id, ...(name === undefined ? {} : { name }) }), items: nodes.filter((n) => isCurrentFact(n.data)).map((n) => itemView(n.id, n.data)), nextCursor }));
+    },
+
+    /**
+     * The current facts about one entry (R-030), newest first, at most `ENTRY_FACTS`: those that hold its handle. Read through the asker's
+     * view like everything else, so an entry that is not theirs, or that does not exist, has none.
+     */
+    async entryFacts(where: Where, handle: string): Promise<Result<readonly ItemView[], CaciError>> {
+      const items: ItemView[] = [];
+      let cursor: string | null = null;
+      do {
+        const r = await read(where, { from: { all: true }, filter: { partition: 'item' }, return: { shape: 'nodes', includeData: true }, page: { limit: 1000, cursor, order: 'desc' } });
+        if (!r.ok) return r;
+        const out = r.value as NodesOutput;
+        for (const n of out.nodes) if (items.length < ENTRY_FACTS && n.data?.['audience'] === 'entry' && n.data['entry'] === handle && isCurrentFact(n.data)) items.push(itemView(n.id, n.data));
+        cursor = items.length < ENTRY_FACTS ? out.nextCursor : null;
+      } while (cursor !== null);
+      return ok(Object.freeze(items));
     },
 
     async item(where: Where, itemId: unknown): Promise<Result<ItemDetail, CaciError>> {

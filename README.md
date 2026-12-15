@@ -677,10 +677,10 @@ All need the session cookie, with the same rules as the other routes.
 
 | Route | What it does |
 |---|---|
-| `POST /api/circles` | `{ name, description? }`; 201 with the circle; you are its owner |
+| `POST /api/circles` | `{ name, description?, visibility? }`; 201 with the circle; you are its owner |
 | `GET /api/circles` | The circles you are in, with your role in each; `limit` and `cursor` |
 | `GET /api/circles/:id` | One circle |
-| `PATCH /api/circles/:id` | Rename or describe (owner, manager) |
+| `PATCH /api/circles/:id` | Rename or describe (owner, manager); `visibility: "individual"` (owner) |
 | `DELETE /api/circles/:id` | Delete it (owner); 204 |
 | `GET /api/circles/:id/members` | Who is in it: user id, username, display name, role, when they joined |
 | `PATCH /api/circles/:id/members/:userId` | `{ role }`: change someone's role |
@@ -706,9 +706,38 @@ Deleting an account (your own, or by an admin) takes the person out of every cir
 
 ### What is not protected
 
-- Everyone in a circle sees every other member's **username and display name**. Nothing is hidden from members.
+- Everyone in a `shared` circle sees every other member's **username and display name**. In an `individual` one a member sees only the owners', the managers' and their own (see [Circles where members see only their own entries](#circles-where-members-see-only-their-own-entries)).
 - Nobody is told about an invitation: nothing is sent anywhere, so people have to look at `GET /api/invitations`.
 - Circles, memberships and invitations are stored in `users.db` as plain text, readable only by the file's owner; see the warning about encryption above. Leaving a circle ends access from then on, but cannot unsee what was already read.
+
+## Circles where members see only their own entries
+
+A circle has a **visibility**, chosen when it is made (R-030, `specs/R-030-individual-visibility.md`):
+
+- **`shared`**: every member sees everything in the circle's brain, its change log and who else is in it. This is how every circle made before this setting works.
+- **`individual`**: for an event such as a ride, where the owner and managers (the organisers) run it and members take part. A member sees what is for everyone and what is about **their own entry**, and nothing that says there is anything else: no other name, no count, no change log, no list of people. An observer sees only what is for everyone. Only organisers file notes.
+
+A `shared` circle can be made `individual` by its owner, and older facts are then seen by the organisers only. The other way is refused, because it would show everyone's entries at once.
+
+**An entry** is a person taking part: a random handle such as `entry_7k2m9x`, the name the organisers use in notes, and the account linked to it, if any. Facts hold the handle, never an account. **Only an organiser links an entry to an account**, so taking someone's name as a username shows nothing. When an organiser files a note, the preview says who will see each fact, and it can be changed before approving. A fact that names someone it is not about is held back to the organisers.
+
+**A member may comment on their own entry.** A comment is read by them and the organisers, has no answer and sends no notice. It is never in the brain and never sent to a model, so an answer to "Has Rider2 paid?" comes from what an organiser filed, not from a comment.
+
+| Route | What it does |
+|---|---|
+| `GET /api/circles/:id/entries` | Every entry, with who is linked (owner, manager); a member's own only |
+| `POST /api/circles/:id/entries` | `{ name, word? }` (owner, manager); 201. `word` is the first part of the handle |
+| `PATCH /api/circles/:id/entries/:handle` | `{ name }`: rename (owner, manager) |
+| `PUT /api/circles/:id/entries/:handle/person` | `{ userId }`: link it to a person in the circle (owner, manager) |
+| `DELETE /api/circles/:id/entries/:handle/person` | Link it to nobody (owner, manager); 200 with the entry |
+| `GET /api/circles/:id/entries/:handle/facts` | What the brain says about it, newest first, at most 100; an empty list when it is not yours |
+| `GET /api/circles/:id/entries/:handle/notes` | Its comments: all for an organiser, your own when it is linked to you |
+| `POST /api/circles/:id/entries/:handle/notes` | `{ text }`, 1 to 1,000 characters, by the person it is linked to; 201 |
+| `DELETE /api/circles/:id/entries/:handle/notes/:noteId` | By its writer or an organiser; 204 |
+
+The statuses are those of the circle routes. Approving a note takes `audiences: [{ fact, audience, entry? or name? }]` as well as `choices`: `audience` is `everyone`, `entry` or `organisers`, and a `name` no entry has makes one. When that changes what the note replaces or conflicts with, nothing is written and the answer is 409 `PREVIEW_CHANGED`: read the proposal again, then approve.
+
+**Limits:** 500 entries in a circle and 100 comments on an entry. **What is not protected:** organisers see everything; an organiser can still approve a fact for the wrong people; and with `CACI_LLM=anthropic` the names in a note go to Anthropic when an organiser files it.
 
 ## Shared circle brains
 

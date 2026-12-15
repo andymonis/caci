@@ -140,6 +140,13 @@ describe('comments on an entry (R-030 D5, D18)', () => {
     expect((await must(c.notes(t('ann'), id, one))).items).toHaveLength(1);
   });
 
+  it('an observer has no entry, even when one is linked to them', async () => {
+    const { w, c, id, t, one } = await riders();
+    await must(c.link(t('ann'), id, one, { userId: w.id('eve') }));
+    expect(errorOf(await c.notes(t('eve'), id, one) as Answer)).toEqual(NO_ENTRY);
+    expect(errorOf(await c.addNote(t('eve'), id, one, { text: 'x' }) as Answer)).toEqual(NO_ENTRY);
+  });
+
   it('an organiser cannot answer one, except on an entry of their own', async () => {
     const { w, c, id, t, one } = await riders();
     expect(errorOf(await c.addNote(t('ann'), id, one, { text: 'Thanks' }) as Answer)).toEqual({ code: 'FORBIDDEN', message: 'only the person an entry is linked to can comment on it' });

@@ -1,16 +1,16 @@
 import { mkdirSync, statSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { createAgentTools, createAgentView } from '../agent/index.js';
-import { createAccountRoutes, createAgentTokenRoutes, createApiServer, createMcpRoutes, createBrainRoutes, createCaptureRoutes, createCircleRoutes, createInvitationRoutes, createFactRoutes, createJoinRoutes, createLedgerRoutes, createReadRoutes, createSharingRoutes, createStatusRoutes, createWebRoutes } from '../api/index.js';
+import { createAccountRoutes, createAgentTokenRoutes, createApiServer, createMcpRoutes, createBrainRoutes, createCaptureRoutes, createCircleRoutes, createEntryRoutes, createInvitationRoutes, createFactRoutes, createJoinRoutes, createLedgerRoutes, createReadRoutes, createSharingRoutes, createStatusRoutes, createWebRoutes } from '../api/index.js';
 import { createController } from '../app/index.js';
 import { createResolutionCleaner, createCaciController, createUsageRecorder, MAX_NOTE_CHARS, MAX_STATUS_REQUEST_CHARS } from '../caci/index.js';
-import { createCircleController, createCirclePeople } from '../circles/index.js';
+import { createCircleController, createCirclePeople, createEntryController } from '../circles/index.js';
 import { createSqliteLedgerStore } from '../ledger/sqlite/index.js';
 import { createSqliteUsageStore } from '../usage/sqlite/index.js';
 import { createSqliteResolutionStore } from '../resolutions/sqlite/index.js';
 import { afterAccountDeletion, createScopeResolver, reconcileCircleGraphs, withCircleGraphs, type ReconcileReport, type ScopesResult } from '../scopes/index.js';
 import { createSharing } from '../sharing/index.js';
-import { createSqliteCircleStore, createSqliteEntryStore } from '../circles/sqlite/index.js';
+import { createSqliteCircleStore, createSqliteEntryNoteStore, createSqliteEntryStore } from '../circles/sqlite/index.js';
 import { createSqliteAdapter } from '../graph_store/adapters/sqlite/index.js';
 import { createDemoModelClient, createLlm, type ModelClient } from '../llm/index.js';
 import { createUserController } from '../users/index.js';
@@ -118,6 +118,8 @@ export async function startService(config: ServiceConfig, options: ServiceOption
     closers.push(() => circleStore.close());
     const entryStore = createSqliteEntryStore({ path: join(dataDir, 'users.db') }); // the people taking part in a circle (R-030), beside the circles for the same reason
     closers.push(() => entryStore.close());
+    const entryNotes = createSqliteEntryNoteStore({ path: join(dataDir, 'users.db') });
+    closers.push(() => entryNotes.close());
 
     const ledger = createSqliteLedgerStore({ path: join(dataDir, 'users.db') }); // the change log (R-014) lives beside the accounts and circles
     closers.push(() => ledger.close());
@@ -210,6 +212,7 @@ export async function startService(config: ServiceConfig, options: ServiceOption
     const cleaning = setInterval(() => void cleanResolutions(), DAY);
     cleaning.unref();
     closers.push(() => clearInterval(cleaning));
+    const entries = createEntryController({ users: controller, directory: users, circles: circleStore, entries: entryStore, notes: entryNotes, clock });
     const sharing = createSharing({ users: controller, directory: users, store: circleStore, graphAdapter: graphs });
     const routes = [
       ...createAccountRoutes({ controller, secureCookies: config.cookieSecure, cookieMaxAgeSeconds: config.sessionDays * 86_400 }),
@@ -221,6 +224,7 @@ export async function startService(config: ServiceConfig, options: ServiceOption
       ...createFactRoutes({ caci, secureCookies: config.cookieSecure }),
       ...createStatusRoutes({ caci, secureCookies: config.cookieSecure }),
       ...createCircleRoutes({ circles, secureCookies: config.cookieSecure }),
+      ...createEntryRoutes({ entries, caci, secureCookies: config.cookieSecure }),
       ...createInvitationRoutes({ circles, secureCookies: config.cookieSecure }),
       ...(config.joinLinks ? createJoinRoutes({ circles, secureCookies: config.cookieSecure }) : []),
       ...createSharingRoutes({ sharing, secureCookies: config.cookieSecure }),
