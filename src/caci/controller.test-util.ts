@@ -3,7 +3,7 @@ import { createMemoryAdapter } from '../graph_store/adapters/memory/index.js';
 import { createGraph, type StorageAdapter } from '../graph_store/index.js';
 import { createDemoModelClient, createLlm, type ModelClient, type ModelRequest } from '../llm/index.js';
 import { createLoginThrottle, createMemorySessionStore, createMemoryUserStore, createPasswordHasher, createRegistrationThrottle, createUserController, type UserController } from '../users/index.js';
-import { createMemoryCircleStore, type CircleRole, type CircleStore } from '../circles/index.js';
+import { createMemoryCircleStore, type CircleRole, type CircleStore, type CircleVisibility } from '../circles/index.js';
 import { circleGraphId, createScopeResolver } from '../scopes/index.js';
 import type { LedgerStore } from '../ledger/index.js';
 import { createMemoryResolutionStore, type ResolutionStore } from '../resolutions/index.js';
@@ -27,7 +27,7 @@ export interface World {
   /** The resolution store behind the verb operations (R-025). */
   resolutions: ResolutionStore;
   /** Makes a circle (and its graph) owned by `owner`, the others joining in the given roles; returns its id. */
-  circle(n: number, owner: string, others?: ReadonlyArray<readonly [string, CircleRole]>): Promise<string>;
+  circle(n: number, owner: string, others?: ReadonlyArray<readonly [string, CircleRole]>, visibility?: CircleVisibility): Promise<string>;
 }
 
 export async function world(extra: { limits?: CaciLimits & BrainLimits & { status?: StatusContextLimits }; maxScopes?: number; browseAdapter?: (adapter: StorageAdapter) => StorageAdapter; client?: ModelClient; capturePending?: number; mode?: 'demo' | 'anthropic'; people?: string[]; captureAdapter?: (adapter: StorageAdapter) => StorageAdapter; ttlMs?: number; noStatus?: boolean; ledger?: LedgerStore; directory?: boolean | { get(id: string): Promise<{ username: string; displayName: string } | undefined> }; noScopes?: boolean; onLedgerFailure?: (message: string) => void; pulseText?: string; checkTexts?: Record<string, string>; usage?: UsageRecorder; checkCapability?: 'check' | 'agent-check'; noVerbs?: boolean; verbs?: Verbs; resolutions?: ResolutionStore; onResolutionFailure?: (message: string) => void } = {}): Promise<World> {
@@ -66,9 +66,9 @@ export async function world(extra: { limits?: CaciLimits & BrainLimits & { statu
   const limits = { maxCirclesPerUser: 100, maxMembersPerCircle: 100, maxOpenInvitationsPerCircle: 100 };
   const uid = (name: string): string => (graphIds[name] as string).slice('user-'.length);
   let invitations = 0;
-  const circle: World['circle'] = async (n, owner, others = []) => {
+  const circle: World['circle'] = async (n, owner, others = [], visibility = 'shared') => {
     const id = `c${String(n).padStart(16, '0')}`;
-    await circleStore.createCircle({ id, name: `Circle ${n}`, visibility: 'shared', createdAt: T0 }, uid(owner), limits);
+    await circleStore.createCircle({ id, name: `Circle ${n}`, visibility, createdAt: T0 }, uid(owner), limits);
     await createGraph(graphs, circleGraphId(id));
     for (const [name, role] of others) {
       const inviteId = `i${String(++invitations).padStart(16, '0')}`;

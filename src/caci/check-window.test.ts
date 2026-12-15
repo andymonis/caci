@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { withMonthLinks } from '../app/index.js';
 import { createMemoryAdapter } from '../graph_store/adapters/memory/index.js';
 import { query, write, type AdapterTx, type Mutation, type StorageAdapter } from '../graph_store/index.js';
+import { WHOLE } from '../scopes/index.js';
 import type { ResolvedScope } from '../scopes/index.js';
 import { createStatusContext, type CheckWindow } from './status-context.js';
 import { world } from './controller.test-util.js';
@@ -11,7 +12,7 @@ import { world } from './controller.test-util.js';
 const BASE = Date.UTC(2026, 11, 1);
 /** An id like the product's: the time it was made, so id order is creation order. */
 const idAt = (i: number) => `note-${(BASE + i * 60_000).toString(36).padStart(9, '0')}-00-aaaaaa`;
-const scope = (graphId: string): ResolvedScope => ({ scope: { kind: 'personal' }, graphId, provenance: { kind: 'personal' }, whole: true }) as unknown as ResolvedScope;
+const scope = (graphId: string): ResolvedScope => ({ scope: { kind: 'personal' }, graphId, provenance: { kind: 'personal' }, ...WHOLE }) as unknown as ResolvedScope;
 const NOW = Date.UTC(2027, 4, 20, 12);
 
 interface Fact {

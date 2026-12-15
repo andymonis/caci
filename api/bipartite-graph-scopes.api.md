@@ -92,6 +92,7 @@ export interface ResolvedScope {
     readonly graphId: string;
     // (undocumented)
     readonly provenance: Provenance;
+    readonly reader: (adapter: StorageAdapter) => StorageAdapter;
     // Warning: (ae-forgotten-export) The symbol "CircleRole" needs to be exported by the entry point index.d.ts
     readonly role?: CircleRole;
     // (undocumented)
@@ -159,6 +160,9 @@ export interface Viewer {
 
 // @public
 export function viewOfGraph(adapter: StorageAdapter, graphId: string, canSee: (data: JsonObject | undefined) => boolean): StorageAdapter;
+
+// @public
+export const WHOLE: Pick<ResolvedScope, 'whole' | 'reader'>;
 
 // Warning: (ae-forgotten-export) The symbol "CircleController" needs to be exported by the entry point index.d.ts
 //

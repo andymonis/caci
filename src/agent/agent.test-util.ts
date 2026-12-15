@@ -1,6 +1,6 @@
 import { createMemoryAdapter } from '../graph_store/adapters/memory/index.js';
 import { createGraph, write, type StorageAdapter } from '../graph_store/index.js';
-import { createMemoryCircleStore, type CircleRole, type CircleStore } from '../circles/index.js';
+import { createMemoryCircleStore, type CircleRole, type CircleStore, type CircleVisibility } from '../circles/index.js';
 import { createMemoryLedgerStore, type LedgerStore } from '../ledger/index.js';
 import { circleGraphId } from '../scopes/index.js';
 import { createMemoryAgentTokenStore, createMemorySessionStore, createMemoryUserStore, createPasswordHasher, createUserController, type AgentTokenStore, type User, type UserController, type UserStore } from '../users/index.js';
@@ -25,7 +25,7 @@ export interface AgentWorld {
   writes: string[];
   register(name: string): Promise<User>;
   /** A circle with its graph, owned by `owner`, with the others joining in the given roles. */
-  circle(n: number, owner: User, others?: ReadonlyArray<readonly [User, CircleRole]>): Promise<string>;
+  circle(n: number, owner: User, others?: ReadonlyArray<readonly [User, CircleRole]>, visibility?: CircleVisibility): Promise<string>;
   /** A note (one item in one category) written straight into a graph. */
   note(graphId: string, itemId: string, title: string, category: string, categoryName?: string): Promise<void>;
   /** A token for a person, as the person would hold it: returns the bearer text. */
@@ -76,8 +76,8 @@ export function agentWorld(extra: Partial<AgentViewInit> = {}): AgentWorld {
       if (!r.ok) throw new Error(JSON.stringify(r.error));
       return r.value;
     },
-    circle: async (n, owner, others = []) => {
-      await circles.createCircle({ id: cid(n), name: `Circle ${n}`, visibility: 'shared', createdAt: T0 }, owner.id, LIMITS);
+    circle: async (n, owner, others = [], visibility = 'shared') => {
+      await circles.createCircle({ id: cid(n), name: `Circle ${n}`, visibility, createdAt: T0 }, owner.id, LIMITS);
       await createGraph(graphs, circleGraphId(cid(n)));
       for (const [person, role] of others) {
         const inviteId = `i${String(++invitations).padStart(16, '0')}`;

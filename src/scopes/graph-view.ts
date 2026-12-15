@@ -59,8 +59,10 @@ export function viewOfGraph(adapter: StorageAdapter, graphId: string, canSee: (d
       if (known !== undefined) return known;
       let seen: boolean;
       let cursor: string | null = null;
+      let limit = 16; // the first few links usually settle it; only a category of hidden facts is read to its end
       do {
-        const edges: Paged<EdgeRecord> = await tx.edgesOf('category', id, { limit: CHUNK, cursor });
+        const edges: Paged<EdgeRecord> = await tx.edgesOf('category', id, { limit, cursor });
+        limit = Math.min(limit * 4, CHUNK);
         seen = (await seenItems(edges.items.map((e) => e.item))).includes(true);
         cursor = edges.nextCursor;
       } while (!seen && cursor !== null);

@@ -1,7 +1,9 @@
 import type { CircleRole, CircleStore } from '../circles/index.js';
 import { isUserId, userGraphId, type Authenticated, type UserController } from '../users/index.js';
 import { err, ok, scopesError, type ScopesError, type ScopesResult } from './errors.js';
-import { seesWholeBrain } from './audience.js';
+import type { StorageAdapter } from '../graph_store/index.js';
+import { canSeeFact, seesWholeBrain, type Viewer } from './audience.js';
+import { viewOfGraph } from './graph-view.js';
 import { authoriseBrain, isOrganiser, type BrainAction } from './policy.js';
 import { circleGraphId, PERSONAL, type Provenance, type Scope } from './scope.js';
 
@@ -22,6 +24,12 @@ export interface ResolvedScope {
    * manager of. Where it is false, what is written about the brain as a whole (its change log) is not for them either (D17).
    */
   readonly whole: boolean;
+  /**
+   * What this person reads the brain through (R-030 D15): the adapter itself where they are shown everything, else a view that leaves out
+   * what they may not see. Every read of a resolved brain goes through it; one resolution keeps one view, so make neither last longer
+   * than the request.
+   */
+  readonly reader: (adapter: StorageAdapter) => StorageAdapter;
 }
 
 export interface ScopeResolverInit {
@@ -48,11 +56,22 @@ export interface ScopeResolver {
 const STORAGE = 'the scopes service could not complete the request';
 const NO_CIRCLE = 'no such circle';
 
-/**
- * Whether a whole circle brain may be opened to this role. Until the filter of R-030 D15 reads for a member (T-411), an `individual`
- * brain is closed to everyone but its organisers; a visibility that is not plainly `shared` counts as `individual`.
- */
-const opensWhole = (visibility: unknown, role: CircleRole): boolean => visibility === 'shared' || isOrganiser(role);
+/** Reading everything there is: one's own brain, and any other the person is shown the whole of. */
+export const WHOLE: Pick<ResolvedScope, 'whole' | 'reader'> = Object.freeze({ whole: true, reader: (adapter: StorageAdapter) => adapter });
+
+/** How this viewer reads this circle's graph: all of it, or through one view kept for as long as the resolution is. */
+function readingAs(viewer: Viewer, graphId: string): Pick<ResolvedScope, 'whole' | 'reader'> {
+  if (seesWholeBrain(viewer)) return WHOLE;
+  const views = new WeakMap<StorageAdapter, StorageAdapter>();
+  return {
+    whole: false,
+    reader: (adapter) => {
+      const view = views.get(adapter) ?? viewOfGraph(adapter, graphId, (data) => canSeeFact(viewer, data));
+      views.set(adapter, view);
+      return view;
+    },
+  };
+}
 
 export function createScopeResolver(init: ScopeResolverInit): ScopeResolver {
   if (typeof init?.users?.resolve !== 'function' || typeof init.store?.membershipOf !== 'function' || typeof init.store.getCircle !== 'function' || typeof init.store.listCirclesOf !== 'function') {
@@ -81,16 +100,15 @@ export function createScopeResolver(init: ScopeResolverInit): ScopeResolver {
   async function readable(token: unknown): Promise<ScopesResult<readonly ResolvedScope[]>> {
     const person = await who(token);
     if (!person.ok) return person;
-    const out: ResolvedScope[] = [Object.freeze({ userId: person.value, scope: PERSONAL, graphId: userGraphId(person.value), provenance: Object.freeze({ kind: 'personal' as const }), whole: true })];
+    const out: ResolvedScope[] = [Object.freeze({ userId: person.value, scope: PERSONAL, graphId: userGraphId(person.value), provenance: Object.freeze({ kind: 'personal' as const }), ...WHOLE })];
     try {
       const seen = new Set<string>();
       let cursor: string | null = null;
       for (;;) {
         const page = await store.listCirclesOf(person.value, { limit: PAGE, cursor });
         for (const s of page.items) {
-          if (!opensWhole(s.circle.visibility, s.role)) continue;
           if (out.length >= maxScopes) return err(scopesError('LIMIT_REACHED', `you are in more circles than can be combined in one view (at most ${maxScopes - 1}): choose one circle`));
-          out.push(Object.freeze({ userId: person.value, scope: Object.freeze({ kind: 'circle' as const, circleId: s.circle.id }), graphId: circleGraphId(s.circle.id), provenance: Object.freeze({ kind: 'circle' as const, circleId: s.circle.id, circleName: s.circle.name }), role: s.role, whole: seesWholeBrain({ visibility: s.circle.visibility, role: s.role, handles: new Set() }) }));
+          out.push(Object.freeze({ userId: person.value, scope: Object.freeze({ kind: 'circle' as const, circleId: s.circle.id }), graphId: circleGraphId(s.circle.id), provenance: Object.freeze({ kind: 'circle' as const, circleId: s.circle.id, circleName: s.circle.name }), role: s.role, ...readingAs({ visibility: s.circle.visibility, role: s.role, handles: new Set() }, circleGraphId(s.circle.id)) }));
         }
         if (page.nextCursor === null) break;
         if (seen.has(page.nextCursor)) return err(storage());
@@ -111,7 +129,7 @@ export function createScopeResolver(init: ScopeResolverInit): ScopeResolver {
       if (!person.ok) return person;
       if (scope === undefined || scope === null || typeof scope !== 'object') return err(scopesError('INVALID_INPUT', 'scope is required', 'scope'));
       if (scope.kind === 'personal') {
-        return ok(Object.freeze({ userId: person.value, scope, graphId: userGraphId(person.value), provenance: Object.freeze({ kind: 'personal' as const }), whole: true }));
+        return ok(Object.freeze({ userId: person.value, scope, graphId: userGraphId(person.value), provenance: Object.freeze({ kind: 'personal' as const }), ...WHOLE }));
       }
       if (scope.kind !== 'circle') return err(scopesError('INVALID_INPUT', 'scope.kind must be "personal" or "circle"', 'scope'));
       let graphId: string;
@@ -124,8 +142,8 @@ export function createScopeResolver(init: ScopeResolverInit): ScopeResolver {
         const membership = await store.membershipOf(scope.circleId, person.value);
         if (membership === undefined || !authoriseBrain(membership.role, action)) return err(scopesError('NOT_FOUND', NO_CIRCLE));
         const circle = await store.getCircle(scope.circleId);
-        if (circle === undefined || !opensWhole(circle.visibility, membership.role)) return err(scopesError('NOT_FOUND', NO_CIRCLE));
-        return ok(Object.freeze({ userId: person.value, scope, graphId, provenance: Object.freeze({ kind: 'circle' as const, circleId: scope.circleId, circleName: circle.name }), role: membership.role, whole: seesWholeBrain({ visibility: circle.visibility, role: membership.role, handles: new Set() }) }));
+        if (circle === undefined || (action === 'capture' && circle.visibility !== 'shared' && !isOrganiser(membership.role))) return err(scopesError('NOT_FOUND', NO_CIRCLE));
+        return ok(Object.freeze({ userId: person.value, scope, graphId, provenance: Object.freeze({ kind: 'circle' as const, circleId: scope.circleId, circleName: circle.name }), role: membership.role, ...readingAs({ visibility: circle.visibility, role: membership.role, handles: new Set() }, graphId) }));
       } catch {
         return err(storage());
       }

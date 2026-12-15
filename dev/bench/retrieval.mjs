@@ -43,14 +43,14 @@ try {
   const built = Date.now() - started;
   // what one member of an individual brain of this size might see; a new view for each answer, as a request makes
   const hidden = (data) => (/hydra/.test(data?.key ?? '') ? /rider\d/i.test(data?.summary ?? '') : [...String(data?.key)].reduce((h, ch) => (h * 31 + ch.charCodeAt(0)) >>> 0, 7) % 20 !== 0);
-  const readers = { '': () => adapter, ', as a member': () => viewOfGraph(adapter, 'g', (data) => !hidden(data)) };
-  const scope = { userId: 'u', scope: { kind: 'personal' }, graphId: 'g', provenance: { kind: 'personal' }, whole: true };
+  const readers = { '': () => (a) => a, ', as a member': () => { const view = viewOfGraph(adapter, 'g', (data) => !hidden(data)); return () => view; } };
+  const scopeFor = (reader) => ({ userId: 'u', scope: { kind: 'personal' }, graphId: 'g', provenance: { kind: 'personal' }, whole: true, reader: reader() });
   const questions = ['When is the Hydra Ride?', 'What time does the Hydra Ride start?', 'Where are the food stops on the Hydra Ride?', 'How much money has the Hydra Ride taken so far?'];
   for (const [as, reader] of Object.entries(readers)) {
     const times = [];
     for (let i = 0; i < samples; i++) {
       const t = performance.now();
-      const r = await createStatusContext(reader()).read([scope], Date.now(), undefined, questions[i % questions.length]);
+      const r = await createStatusContext(adapter).read([scopeFor(reader)], Date.now(), undefined, questions[i % questions.length]);
       times.push(performance.now() - t);
       if (!r.ok) throw new Error(JSON.stringify(r.error));
     }
@@ -62,7 +62,7 @@ try {
     const checks = [];
     for (let i = 0; i < samples; i++) {
       const t = performance.now();
-      const r = await createStatusContext(reader()).read([scope], Date.UTC(2027, 4, 20, 12), undefined, undefined, { fromDay: '2027-05-20', toDay: '2027-06-19' });
+      const r = await createStatusContext(adapter).read([scopeFor(reader)], Date.UTC(2027, 4, 20, 12), undefined, undefined, { fromDay: '2027-05-20', toDay: '2027-06-19' });
       checks.push(performance.now() - t);
       if (!r.ok) throw new Error(JSON.stringify(r.error));
     }

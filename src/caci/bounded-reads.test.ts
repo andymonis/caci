@@ -3,6 +3,7 @@ import { readCandidates } from '../app/index.js';
 import { createMemoryAdapter } from '../graph_store/adapters/memory/index.js';
 import type { AdapterTx, StorageAdapter } from '../graph_store/index.js';
 import { write } from '../graph_store/index.js';
+import { WHOLE } from '../scopes/index.js';
 import type { ResolvedScope } from '../scopes/index.js';
 import { createStatusContext } from './status-context.js';
 
@@ -53,7 +54,7 @@ function counting(adapter: StorageAdapter) {
   return { adapter: wrapped, listed: () => listed.size };
 }
 
-const scope = (graphId: string): ResolvedScope => ({ scope: { kind: 'personal' }, graphId, provenance: { kind: 'personal' }, whole: true }) as unknown as ResolvedScope;
+const scope = (graphId: string): ResolvedScope => ({ scope: { kind: 'personal' }, graphId, provenance: { kind: 'personal' }, ...WHOLE }) as unknown as ResolvedScope;
 
 describe('bounded newest-first readers (R-027 D17)', () => {
   it('on a brain of 2,500 facts the newest fact is in the status context (RB-02)', async () => {

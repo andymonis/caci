@@ -1,5 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { CIRCLE_ROLES } from '../circles/index.js';
+import { createMemoryAdapter } from '../graph_store/adapters/memory/index.js';
+import { createGraph, query, write, type StorageAdapter } from '../graph_store/index.js';
 import { authoriseBrain, createScopeResolver, PERSONAL, type Scope } from './index.js';
 import { cid, world, type World } from './scopes.test-util.js';
 
@@ -38,7 +40,7 @@ describe.each(['memory', 'sqlite'] as const)('resolving a scope over the %s circ
     const { w, r } = make(kind);
     for (const action of ['read', 'capture'] as const) {
       const got = await r.resolve(w.token('ann'), PERSONAL, action);
-      expect(got).toEqual({ ok: true, value: { userId: w.id('ann'), scope: { kind: 'personal' }, graphId: `user-${w.id('ann')}`, provenance: { kind: 'personal' }, whole: true } });
+      expect(got).toEqual({ ok: true, value: { userId: w.id('ann'), scope: { kind: 'personal' }, graphId: `user-${w.id('ann')}`, provenance: { kind: 'personal' }, whole: true, reader: expect.any(Function) } });
     }
     expect(w.calls).toEqual([]);
     const own = await r.resolve(w.token('ann'), PERSONAL, 'read');
@@ -49,7 +51,7 @@ describe.each(['memory', 'sqlite'] as const)('resolving a scope over the %s circ
     const { w, r } = make(kind);
     const c = await w.circle(1, 'ann', [['bob', 'member']]);
     const got = await r.resolve(w.token('bob'), circle(c), 'capture');
-    expect(got).toEqual({ ok: true, value: { userId: w.id('bob'), scope: { kind: 'circle', circleId: c }, graphId: `circle-${c}`, provenance: { kind: 'circle', circleId: c, circleName: 'Circle 1' }, role: 'member', whole: true } });
+    expect(got).toEqual({ ok: true, value: { userId: w.id('bob'), scope: { kind: 'circle', circleId: c }, graphId: `circle-${c}`, provenance: { kind: 'circle', circleId: c, circleName: 'Circle 1' }, role: 'member', whole: true, reader: expect.any(Function) } });
     expect(Object.isFrozen((got as { value: object }).value)).toBe(true);
   });
 
@@ -187,9 +189,9 @@ describe.each(['memory', 'sqlite'] as const)('the scopes a person may read, over
     expect(got).toEqual({
       ok: true,
       value: [
-        { userId: w.id('bob'), scope: { kind: 'personal' }, graphId: `user-${w.id('bob')}`, provenance: { kind: 'personal' }, whole: true },
-        { userId: w.id('bob'), scope: { kind: 'circle', circleId: cid(1) }, graphId: `circle-${cid(1)}`, provenance: { kind: 'circle', circleId: cid(1), circleName: 'Circle 1' }, role: 'owner', whole: true },
-        { userId: w.id('bob'), scope: { kind: 'circle', circleId: cid(3) }, graphId: `circle-${cid(3)}`, provenance: { kind: 'circle', circleId: cid(3), circleName: 'Circle 3' }, role: 'observer', whole: true },
+        { userId: w.id('bob'), scope: { kind: 'personal' }, graphId: `user-${w.id('bob')}`, provenance: { kind: 'personal' }, whole: true, reader: expect.any(Function) },
+        { userId: w.id('bob'), scope: { kind: 'circle', circleId: cid(1) }, graphId: `circle-${cid(1)}`, provenance: { kind: 'circle', circleId: cid(1), circleName: 'Circle 1' }, role: 'owner', whole: true, reader: expect.any(Function) },
+        { userId: w.id('bob'), scope: { kind: 'circle', circleId: cid(3) }, graphId: `circle-${cid(3)}`, provenance: { kind: 'circle', circleId: cid(3), circleName: 'Circle 3' }, role: 'observer', whole: true, reader: expect.any(Function) },
       ],
     });
     const v = (got as { value: readonly object[] }).value;
@@ -277,26 +279,71 @@ describe('the list of readable scopes fails closed', () => {
 
 
 for (const kind of ['memory', 'sqlite'] as const) {
-  describe(`an individual circle before the filter exists (R-030 T-407, ${kind})`, () => {
+  describe(`an individual circle (R-030 D9, D15, ${kind})`, () => {
     const people = [['bob', 'manager'], ['cat', 'member'], ['dan', 'observer']] as const;
-
-    it('opens to owners and managers; a member and an observer get the one not-found, for reading and capturing', async () => {
+    /** What each fact of a small brain is called, as read through a resolution. */
+    const read = async (scope: { graphId: string; reader: (a: StorageAdapter) => StorageAdapter }, graphs: StorageAdapter): Promise<string[]> => {
+      const r = await query(scope.reader(graphs), { version: 1, graphId: scope.graphId, from: { all: true }, return: { shape: 'ids' } });
+      if (!r.ok || !('ids' in r.value)) throw new Error('the read failed');
+      return r.value.ids.map((n) => n.id);
+    };
+    const set = async (visibility: 'individual' | 'shared') => {
       const { w, r } = make(kind);
-      await w.circle(1, 'ann', people, 'individual');
-      for (const name of ['ann', 'bob']) for (const action of ['read', 'capture'] as const) expect((await r.resolve(w.token(name), circle(cid(1)), action)).ok, `${name} ${action}`).toBe(true);
-      for (const name of ['cat', 'dan', 'eve']) for (const action of ['read', 'capture'] as const) expect(fail(await r.resolve(w.token(name), circle(cid(1)), action)), `${name} ${action}`).toEqual(NO_CIRCLE);
+      await w.circle(1, 'ann', people, visibility);
+      const graphs = createMemoryAdapter();
+      await createGraph(graphs, `circle-${cid(1)}`);
+      const fact = (id: string, data: object) => [{ op: 'upsertNode', partition: 'item', id, data }, { op: 'link', item: id, category: 'ride' }];
+      const done = await write(graphs, { version: 1, kind: 'mutation', graphId: `circle-${cid(1)}`, ops: [{ op: 'upsertNode', partition: 'category', id: 'ride' }, ...fact('a-all', { audience: 'everyone' }), ...fact('b-entry', { audience: 'entry', entry: 'entry_1' }), ...fact('c-org', { audience: 'organisers' }), ...fact('d-none', {})] });
+      if (!done.ok) throw new Error('the write failed');
+      return { w, r, graphs };
+    };
+
+    it('owners and managers read the whole brain with the adapter itself; a member and an observer read what is for everyone', async () => {
+      const { w, r, graphs } = await set('individual');
+      for (const name of ['ann', 'bob', 'cat', 'dan']) {
+        const organiser = name === 'ann' || name === 'bob';
+        const one = await r.resolve(w.token(name), circle(cid(1)), 'read');
+        const all = await r.readable(w.token(name));
+        if (!one.ok || !all.ok) throw new Error('not resolved');
+        for (const scope of [one.value, all.value[1] as typeof one.value]) {
+          expect(scope.whole, name).toBe(organiser);
+          expect(scope.reader(graphs) === graphs, name).toBe(organiser);
+          expect(await read(scope, graphs), name).toEqual(organiser ? ['a-all', 'b-entry', 'c-org', 'd-none', 'ride'] : ['a-all', 'ride']);
+        }
+        expect(all.value[0]).toMatchObject({ scope: PERSONAL, whole: true });
+        expect(all.value[0]?.reader(graphs)).toBe(graphs);
+      }
     });
 
-    it('is not in a member\'s or observer\'s combined view, and the shared ones beside it still are', async () => {
-      const { w, r } = make(kind);
-      await w.circle(1, 'ann', people, 'individual');
-      await w.circle(2, 'ann', people, 'shared');
-      const seen = async (name: string) => {
-        const all = await r.readable(w.token(name));
-        return all.ok ? all.value.map((s) => s.graphId) : all.error;
+    it('in a shared circle everyone reads with the adapter itself, so nothing is different for them', async () => {
+      const { w, r, graphs } = await set('shared');
+      for (const name of ['ann', 'bob', 'cat', 'dan']) {
+        const one = await r.resolve(w.token(name), circle(cid(1)), 'read');
+        expect(one.ok && one.value.whole && one.value.reader(graphs) === graphs, name).toBe(true);
+      }
+    });
+
+    it('a member may not capture into it, and a stranger may do nothing: the one not-found', async () => {
+      const { w, r } = await set('individual');
+      for (const name of ['ann', 'bob']) expect((await r.resolve(w.token(name), circle(cid(1)), 'capture')).ok, name).toBe(true);
+      for (const name of ['cat', 'dan', 'eve']) expect(fail(await r.resolve(w.token(name), circle(cid(1)), 'capture')), name).toEqual(NO_CIRCLE);
+      expect(fail(await r.resolve(w.token('eve'), circle(cid(1)), 'read'))).toEqual(NO_CIRCLE);
+    });
+
+    it('a promotion or demotion changes what is read at the next resolution, and one resolution keeps one view', async () => {
+      const { w, r, graphs } = await set('individual');
+      const now = async () => {
+        const one = await r.resolve(w.token('cat'), circle(cid(1)), 'read');
+        if (!one.ok) throw new Error('not resolved');
+        return one.value;
       };
-      for (const name of ['ann', 'bob']) expect(await seen(name)).toEqual([`user-${w.id(name)}`, `circle-${cid(1)}`, `circle-${cid(2)}`]);
-      for (const name of ['cat', 'dan']) expect(await seen(name)).toEqual([`user-${w.id(name)}`, `circle-${cid(2)}`]);
+      const first = await now();
+      expect(first.reader(graphs)).toBe(first.reader(graphs));
+      expect((await now()).reader(graphs)).not.toBe(first.reader(graphs));
+      await w.store.changeRole(cid(1), w.id('cat'), 'manager');
+      expect((await read(await now(), graphs)).length).toBe(5);
+      await w.store.changeRole(cid(1), w.id('cat'), 'member');
+      expect(await read(await now(), graphs)).toEqual(['a-all', 'ride']);
     });
   });
 }
@@ -307,9 +354,9 @@ it('a circle whose visibility is missing or unknown is treated as individual', a
   for (const visibility of [undefined, 'public', null]) {
     const store = { ...w.store, membershipOf: w.store.membershipOf, listCirclesOf: async (...a: Parameters<typeof w.store.listCirclesOf>) => { const p = await w.store.listCirclesOf(...a); return { ...p, items: p.items.map((s) => ({ ...s, circle: { ...s.circle, visibility } })) }; }, getCircle: async (id: string) => ({ ...(await w.store.getCircle(id)), visibility }) };
     const r = createScopeResolver({ users: w.users as never, store: store as never });
-    expect(fail(await r.resolve(w.token('cat'), circle(cid(1)), 'read'))).toEqual(NO_CIRCLE);
-    const all = await r.readable(w.token('cat'));
-    expect(all.ok && all.value).toHaveLength(1);
-    expect((await r.resolve(w.token('ann'), circle(cid(1)), 'read')).ok).toBe(true);
+    expect(await r.resolve(w.token('cat'), circle(cid(1)), 'read')).toMatchObject({ ok: true, value: { whole: false } });
+    expect(await r.readable(w.token('cat'))).toMatchObject({ ok: true, value: [{ whole: true }, { whole: false }] });
+    expect(fail(await r.resolve(w.token('cat'), circle(cid(1)), 'capture'))).toEqual(NO_CIRCLE);
+    expect(await r.resolve(w.token('ann'), circle(cid(1)), 'read')).toMatchObject({ ok: true, value: { whole: true } });
   }
 });

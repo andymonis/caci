@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { isCurrentFact, readCandidates } from '../app/index.js';
 import { createMemoryAdapter } from '../graph_store/adapters/memory/index.js';
 import { write } from '../graph_store/index.js';
+import { WHOLE } from '../scopes/index.js';
 import type { ResolvedScope } from '../scopes/index.js';
 import { createBrowser } from './browse.js';
 import { searchFacts } from './search.js';
@@ -30,7 +31,7 @@ async function ride() {
   if (!r.ok) throw new Error(r.error.message);
   return adapter;
 }
-const scope = { scope: { kind: 'personal' }, graphId: 'g', provenance: { kind: 'personal' }, whole: true } as unknown as ResolvedScope;
+const scope = { scope: { kind: 'personal' }, graphId: 'g', provenance: { kind: 'personal' }, ...WHOLE } as unknown as ResolvedScope;
 
 describe('isCurrentFact', () => {
   it('is false only for state superseded; a fact with no state is current', () => {

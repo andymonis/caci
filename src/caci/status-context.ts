@@ -169,8 +169,9 @@ export function createStatusContext(adapter: StorageAdapter, limits: StatusConte
     if (!Number.isSafeInteger(value) || value < 1) throw new TypeError(`createCaciController: status ${name} must be a positive whole number`);
   }
 
-  const read = async (graphId: string, input: Record<string, unknown>): Promise<Result<unknown, CaciError>> => {
-    const r = await query(adapter, { version: 1, graphId, ...input });
+  /** Every read of a brain goes through the asker's own reader (R-030 D15), so what they may not see is not even counted here. */
+  const read = async (where: ResolvedScope, input: Record<string, unknown>): Promise<Result<unknown, CaciError>> => {
+    const r = await query(where.reader(adapter), { version: 1, graphId: where.graphId, ...input });
     return r.ok ? ok(r.value) : err({ source: 'graph', error: r.error });
   };
 
@@ -185,7 +186,7 @@ export function createStatusContext(adapter: StorageAdapter, limits: StatusConte
     const earlier = new Map<string, Earlier[]>();
     let cursor: string | null = null;
     for (let pages = 0; pages < Math.ceil(settings.maxReadPerScope / PAGE) + 1 && items.length < settings.maxReadPerScope; pages++) {
-      const listed = await read(r.graphId, { from: { all: true }, filter: { partition: 'item' }, return: { shape: 'nodes', includeData: true }, page: { limit: PAGE, order: 'desc', ...(cursor === null ? {} : { cursor }) } });
+      const listed = await read(r, { from: { all: true }, filter: { partition: 'item' }, return: { shape: 'nodes', includeData: true }, page: { limit: PAGE, order: 'desc', ...(cursor === null ? {} : { cursor }) } });
       if (!listed.ok) return listed;
       const out = listed.value as NodesOut;
       // a superseded fact (R-027 D10) is history: it is neither sent as an entry nor counted as left out; it goes with the fact
@@ -240,7 +241,7 @@ export function createStatusContext(adapter: StorageAdapter, limits: StatusConte
     const outside = new Set<string>();
     let capped = 0;
     for (const month of months) {
-      const listed = await read(r.graphId, { from: { partition: 'category', ids: [monthCategoryId(month)] }, traverse: { depth: 1 }, filter: { partition: 'item' }, return: { shape: 'nodes', includeData: true }, page: { limit: settings.maxPerMonth, order: 'desc' } });
+      const listed = await read(r, { from: { partition: 'category', ids: [monthCategoryId(month)] }, traverse: { depth: 1 }, filter: { partition: 'item' }, return: { shape: 'nodes', includeData: true }, page: { limit: settings.maxPerMonth, order: 'desc' } });
       if (!listed.ok) return listed;
       const out = listed.value as NodesOut;
       if (out.nextCursor !== null) capped++;
@@ -288,7 +289,7 @@ export function createStatusContext(adapter: StorageAdapter, limits: StatusConte
     let cursor: string | null = null;
     let seen = 0;
     do {
-      const listed = await read(r.graphId, { from: { all: true }, filter: { partition: 'category' }, return: { shape: 'nodes', includeData: true }, page: { limit: PAGE, ...(cursor === null ? {} : { cursor }) } });
+      const listed = await read(r, { from: { all: true }, filter: { partition: 'category' }, return: { shape: 'nodes', includeData: true }, page: { limit: PAGE, ...(cursor === null ? {} : { cursor }) } });
       if (!listed.ok) return listed;
       const out = listed.value as NodesOut;
       for (const n of out.nodes) {
@@ -303,7 +304,7 @@ export function createStatusContext(adapter: StorageAdapter, limits: StatusConte
     const best = scored.sort((a, b) => b.score - a.score || byText(a.id, b.id)).slice(0, RETRIEVE_CATEGORIES);
     const facts = new Map<string, { data: JsonObject | undefined; hits: number }>();
     for (const c of best) {
-      const listed = await read(r.graphId, { from: { partition: 'category', ids: [c.id] }, traverse: { depth: 1 }, filter: { partition: 'item' }, return: { shape: 'nodes', includeData: true }, page: { limit: RETRIEVE_PER_CATEGORY, order: 'desc' } });
+      const listed = await read(r, { from: { partition: 'category', ids: [c.id] }, traverse: { depth: 1 }, filter: { partition: 'item' }, return: { shape: 'nodes', includeData: true }, page: { limit: RETRIEVE_PER_CATEGORY, order: 'desc' } });
       if (!listed.ok) return listed;
       for (const n of (listed.value as NodesOut).nodes) {
         if (n.partition !== 'item') continue;
@@ -339,12 +340,12 @@ export function createStatusContext(adapter: StorageAdapter, limits: StatusConte
   }
 
   /** Category names (or ids) for the given items, from edges read through named seeds. */
-  async function categoriesOf(graphId: string, ids: readonly string[]): Promise<Result<Map<string, string[]>, CaciError>> {
+  async function categoriesOf(where: ResolvedScope, ids: readonly string[]): Promise<Result<Map<string, string[]>, CaciError>> {
     const found = new Map<string, string[]>();
     for (let at = 0; at < ids.length; at += BATCH) {
       let cursor: string | null = null;
       for (let pages = 0; pages < 10; pages++) {
-        const r = await read(graphId, { from: { partition: 'item', ids: ids.slice(at, at + BATCH) }, traverse: { depth: 1 }, return: { shape: 'subgraph', includeData: true }, page: { limit: 1000, ...(cursor === null ? {} : { cursor }) } });
+        const r = await read(where, { from: { partition: 'item', ids: ids.slice(at, at + BATCH) }, traverse: { depth: 1 }, return: { shape: 'subgraph', includeData: true }, page: { limit: 1000, ...(cursor === null ? {} : { cursor }) } });
         if (!r.ok) return r;
         const out = r.value as SubgraphOut;
         const names = new Map(out.nodes.filter((n) => n.partition === 'category').map((n) => [n.id, typeof n.data?.name === 'string' && n.data.name !== '' ? n.data.name : n.id] as const));
@@ -445,7 +446,7 @@ export function createStatusContext(adapter: StorageAdapter, limits: StatusConte
       const ids: string[] = [];
       const names = new Map<number, Map<string, string[]>>();
       for (const index of new Set(chosen.map((c) => c.scopeIndex))) {
-        const got = await categoriesOf((readable[index] as ResolvedScope).graphId, chosen.filter((c) => c.scopeIndex === index).map((c) => c.id));
+        const got = await categoriesOf(readable[index] as ResolvedScope, chosen.filter((c) => c.scopeIndex === index).map((c) => c.id));
         if (!got.ok) return got;
         names.set(index, got.value);
       }

@@ -84,7 +84,7 @@ export function createBrain(browser: Browser, limits: BrainLimits = {}) {
   return {
     scopes(readable: readonly ResolvedScope[]): readonly BrainScope[] {
       return Object.freeze(
-        readable.map((r) => Object.freeze({ scope: r.provenance, ...(r.role === undefined ? {} : { role: r.role }), canCapture: r.role === undefined || authoriseBrain(r.role, 'capture') })),
+        readable.map((r) => Object.freeze({ scope: r.provenance, ...(r.role === undefined ? {} : { role: r.role }), canCapture: r.role === undefined || (r.whole && authoriseBrain(r.role, 'capture')) })),
       );
     },
 
