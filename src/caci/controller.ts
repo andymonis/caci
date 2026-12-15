@@ -534,6 +534,20 @@ export function createCaciController(init: CaciControllerInit): CaciController {
    * checked now, from the store. If not, the proposal is discarded (it can never be approved) and reads as missing.
    */
   async function stillAllowed(token: unknown, id: string, h: Held): Promise<CaciError | undefined> {
+    const refused = await mayFileNow(token, id, h);
+    return refused === undefined || refused.source !== 'caci' || refused.error.code !== 'NOT_FOUND' || h.circle === undefined ? refused : ((await readsOnly(token, h.circle.scope)) ?? refused);
+  }
+
+  /**
+   * The plain answer for a person who may read this circle's brain but not file into it because its members see only their own entries
+   * (R-030 D10); `undefined` for anyone else, who gets the one not-found. An observer of a shared circle is as before.
+   */
+  async function readsOnly(token: unknown, scope: Scope): Promise<CaciError | undefined> {
+    const r = await scopes?.resolve(token, scope, 'read');
+    return r?.ok === true && !r.value.whole ? caciError('FORBIDDEN', 'only an owner or a manager can file notes in this circle') : undefined;
+  }
+
+  async function mayFileNow(token: unknown, id: string, h: Held): Promise<CaciError | undefined> {
     if (h.circle === undefined) return undefined;
     const r = scopes === undefined ? undefined : await scopes.resolve(token, h.circle.scope, 'capture');
     if (r?.ok === true) return undefined;
@@ -1090,7 +1104,7 @@ export function createCaciController(init: CaciControllerInit): CaciController {
       if (parsed.value.kind === 'circle') {
         if (scopes === undefined) return err(noCircle());
         const resolved = await scopes.resolve(token, parsed.value, 'capture');
-        if (!resolved.ok) return err(scopeProblem(resolved.error));
+        if (!resolved.ok) return err((resolved.error.code === 'NOT_FOUND' ? await readsOnly(token, parsed.value) : undefined) ?? scopeProblem(resolved.error));
         graphId = resolved.value.graphId;
         circle = Object.freeze({ scope: resolved.value.scope, graphId, provenance: resolved.value.provenance });
       }

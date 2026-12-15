@@ -259,3 +259,43 @@ describe('an entry decides what its person is shown (R-030 D9, D14, IV-04)', () 
     expect(await sees(w, 'cat', id)).toEqual([]);
   });
 });
+
+describe('only organisers file into an individual brain (R-030 D10)', () => {
+  const REFUSED = { ok: false, error: { source: 'caci', error: { code: 'FORBIDDEN', message: 'only an owner or a manager can file notes in this circle' } } };
+  const NOTE = { text: 'The Hydra Ride starts at 5am' };
+  const count = async (w: World, id: string): Promise<number> => {
+    const r = await w.caci.summary(w.tokens.ann, scopeOf(id));
+    return r.ok ? r.value.itemCount : -1;
+  };
+
+  it('a member and an observer are told so in plain words, and the model is not asked', async () => {
+    const { w, id } = await ride(SHOWN);
+    const before = w.modelCalls.length;
+    for (const who of ['cat', 'dan']) expect(await w.caci.propose(w.tokens[who], { ...NOTE, scope: scopeOf(id) })).toEqual(REFUSED);
+    expect(await w.caci.propose(w.tokens.cat, { ...NOTE, scope: scopeOf('c0000000000000099') })).toMatchObject({ ok: false, error: { error: { code: 'NOT_FOUND', message: 'no such circle' } } });
+    expect(w.modelCalls.length).toBe(before);
+    for (const who of ['ann', 'bob']) expect((await w.caci.propose(w.tokens[who], { ...NOTE, scope: scopeOf(id) })).ok).toBe(true);
+  });
+
+  it('someone demoted, or whose circle is closed, between the preview and the approval is refused, and nothing is written', async () => {
+    for (const [who, change] of [
+      ['bob', async (w: World, id: string) => w.circleStore.changeRole(id, (w.graphIds.bob as string).slice(5), 'member')],
+      ['cat', async (w: World, id: string) => w.circleStore.updateCircle(id, { visibility: 'individual', updatedAt: 1 })],
+    ] as const) {
+      const { w, id } = await ride(SHOWN, who === 'bob' ? 'individual' : 'shared');
+      const made = await w.caci.propose(w.tokens[who], { ...NOTE, scope: scopeOf(id) });
+      if (!made.ok) throw new Error('no proposal');
+      const before = await count(w, id);
+      await change(w, id);
+      expect(await w.caci.approve(w.tokens[who], made.value.id), who).toEqual(REFUSED);
+      expect(await w.caci.approve(w.tokens[who], made.value.id), who).toMatchObject({ ok: false, error: { error: { code: 'NOT_FOUND' } } }); // it was discarded
+      expect(await count(w, id)).toBe(before);
+    }
+  });
+
+  it('in a shared circle nothing is different: a member files, an observer gets the one not-found', async () => {
+    const { w, id } = await ride(SHOWN, 'shared');
+    expect((await w.caci.propose(w.tokens.cat, { ...NOTE, scope: scopeOf(id) })).ok).toBe(true);
+    expect(await w.caci.propose(w.tokens.dan, { ...NOTE, scope: scopeOf(id) })).toMatchObject({ ok: false, error: { error: { code: 'NOT_FOUND', message: 'no such circle' } } });
+  });
+});
