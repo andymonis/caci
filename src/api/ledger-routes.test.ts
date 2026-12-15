@@ -243,6 +243,23 @@ describe('GET /api/ledger', () => {
     }
     for (const path of ['/api/ledger/', '/api/ledger/x', '/api/ledger/..', '/api/ledgers']) expect((await get(a, path, t.ann)).status, path).toBe(404);
   });
+  it('of an individual circle is for its organisers: a member and an observer get what a made-up circle gets, log and source (R-030 D17)', async () => {
+    const { a, t, c1, file } = await started();
+    await file(t.ann, OLD, { kind: 'circle', circleId: c1 });
+    const item = ((await get(a, `/api/ledger?scope=circle:${c1}`, t.ann)).json.items as Array<{ kind: string; subject?: string }>).find((e) => e.kind === 'item')?.subject as string;
+    const paths = (c: string) => [`/api/ledger?scope=circle:${c}`, `/api/ledger/source?scope=circle:${c}&id=${item}`];
+    for (const path of paths(c1)) for (const token of [t.ann, t.bob, t.cat]) expect((await get(a, path, token)).status, path).toBe(200);
+    expect((await call(a.port, 'PATCH', `/api/circles/${c1}`, { token: t.ann, body: { visibility: 'individual' } })).status).toBe(200);
+    const madeUp = paths('c0000000000000999');
+    for (const [i, path] of paths(c1).entries()) {
+      expect((await get(a, path, t.ann)).status).toBe(200);
+      for (const token of [t.bob, t.cat, t.dan]) {
+        const r = await get(a, path, token);
+        expect(r.status).toBe(404);
+        expect(r.text).toBe((await get(a, madeUp[i] as string, token)).text);
+      }
+    }
+  });
   it('without a change log it says so, as a 404', async () => {
     const { a, t } = await started(false);
     const r = await get(a, '/api/ledger', t.ann);

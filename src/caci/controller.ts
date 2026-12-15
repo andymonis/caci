@@ -567,7 +567,7 @@ export function createCaciController(init: CaciControllerInit): CaciController {
     }
     const me = await whoIs(token);
     if (!me.ok) return me;
-    return ok([Object.freeze({ userId: me.value.user.id, scope: PERSONAL, graphId: me.value.graphId, provenance: Object.freeze({ kind: 'personal' as const }) })]);
+    return ok([Object.freeze({ userId: me.value.user.id, scope: PERSONAL, graphId: me.value.graphId, provenance: Object.freeze({ kind: 'personal' as const }), whole: true })]);
   }
 
   /** `{ scope, id }` as My Brain names a category or an item: both required, nothing else, and the scope readable now. */
@@ -581,7 +581,7 @@ export function createCaciController(init: CaciControllerInit): CaciController {
     const parsed = parseScope(given);
     if (!parsed.ok) return err(scopeProblem(parsed.error));
     if (parsed.value.kind === 'personal') {
-      return ok({ where: Object.freeze({ userId: me.value.user.id, scope: PERSONAL, graphId: me.value.graphId, provenance: Object.freeze({ kind: 'personal' as const }) }), id: (ref as { id?: unknown }).id });
+      return ok({ where: Object.freeze({ userId: me.value.user.id, scope: PERSONAL, graphId: me.value.graphId, provenance: Object.freeze({ kind: 'personal' as const }), whole: true }), id: (ref as { id?: unknown }).id });
     }
     if (scopes === undefined) return err(noCircle());
     const resolved = await scopes.resolve(token, parsed.value, 'read');
@@ -631,6 +631,7 @@ export function createCaciController(init: CaciControllerInit): CaciController {
         if (scopes === undefined) return err(noCircle());
         const resolved = await scopes.resolve(token, parsed.value, 'read');
         if (!resolved.ok) return err(scopeProblem(resolved.error));
+        if (!resolved.value.whole) return err(noCircle()); // the words of a note can name several people, so the log is for organisers (R-030 D17)
         which = { kind: 'circle', circleId: parsed.value.circleId };
         provenance = resolved.value.provenance;
       }
@@ -735,7 +736,7 @@ export function createCaciController(init: CaciControllerInit): CaciController {
         if (pulse === true && parsed.value.kind !== 'circle') return err(caciError('INVALID_INPUT', 'a pulse needs a circle scope', { field: 'scope' }));
         if (scopes === undefined) {
           if (parsed.value.kind !== 'personal') return err(noCircle());
-          only = Object.freeze({ userId, scope: PERSONAL, graphId: me.value.graphId, provenance: Object.freeze({ kind: 'personal' as const }) });
+          only = Object.freeze({ userId, scope: PERSONAL, graphId: me.value.graphId, provenance: Object.freeze({ kind: 'personal' as const }), whole: true });
         } else {
           const resolved = await scopes.resolve(token, parsed.value, 'read');
           if (!resolved.ok) return err(scopeProblem(resolved.error));
@@ -978,6 +979,7 @@ export function createCaciController(init: CaciControllerInit): CaciController {
         if (scopes === undefined) return err(noCircle());
         const resolved = await scopes.resolve(token, parsed.value, 'read');
         if (!resolved.ok) return err(scopeProblem(resolved.error));
+        if (!resolved.value.whole) return err(noCircle()); // the words of a note can name several people, so the log is for organisers (R-030 D17)
         which = { kind: 'circle', circleId: parsed.value.circleId };
         where = resolved.value;
       }

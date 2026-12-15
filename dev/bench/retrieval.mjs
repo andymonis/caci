@@ -44,7 +44,7 @@ try {
   // what one member of an individual brain of this size might see; a new view for each answer, as a request makes
   const hidden = (data) => (/hydra/.test(data?.key ?? '') ? /rider\d/i.test(data?.summary ?? '') : [...String(data?.key)].reduce((h, ch) => (h * 31 + ch.charCodeAt(0)) >>> 0, 7) % 20 !== 0);
   const readers = { '': () => adapter, ', as a member': () => viewOfGraph(adapter, 'g', (data) => !hidden(data)) };
-  const scope = { userId: 'u', scope: { kind: 'personal' }, graphId: 'g', provenance: { kind: 'personal' } };
+  const scope = { userId: 'u', scope: { kind: 'personal' }, graphId: 'g', provenance: { kind: 'personal' }, whole: true };
   const questions = ['When is the Hydra Ride?', 'What time does the Hydra Ride start?', 'Where are the food stops on the Hydra Ride?', 'How much money has the Hydra Ride taken so far?'];
   for (const [as, reader] of Object.entries(readers)) {
     const times = [];

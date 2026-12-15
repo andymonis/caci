@@ -38,7 +38,7 @@ describe.each(['memory', 'sqlite'] as const)('resolving a scope over the %s circ
     const { w, r } = make(kind);
     for (const action of ['read', 'capture'] as const) {
       const got = await r.resolve(w.token('ann'), PERSONAL, action);
-      expect(got).toEqual({ ok: true, value: { userId: w.id('ann'), scope: { kind: 'personal' }, graphId: `user-${w.id('ann')}`, provenance: { kind: 'personal' } } });
+      expect(got).toEqual({ ok: true, value: { userId: w.id('ann'), scope: { kind: 'personal' }, graphId: `user-${w.id('ann')}`, provenance: { kind: 'personal' }, whole: true } });
     }
     expect(w.calls).toEqual([]);
     const own = await r.resolve(w.token('ann'), PERSONAL, 'read');
@@ -49,7 +49,7 @@ describe.each(['memory', 'sqlite'] as const)('resolving a scope over the %s circ
     const { w, r } = make(kind);
     const c = await w.circle(1, 'ann', [['bob', 'member']]);
     const got = await r.resolve(w.token('bob'), circle(c), 'capture');
-    expect(got).toEqual({ ok: true, value: { userId: w.id('bob'), scope: { kind: 'circle', circleId: c }, graphId: `circle-${c}`, provenance: { kind: 'circle', circleId: c, circleName: 'Circle 1' }, role: 'member' } });
+    expect(got).toEqual({ ok: true, value: { userId: w.id('bob'), scope: { kind: 'circle', circleId: c }, graphId: `circle-${c}`, provenance: { kind: 'circle', circleId: c, circleName: 'Circle 1' }, role: 'member', whole: true } });
     expect(Object.isFrozen((got as { value: object }).value)).toBe(true);
   });
 
@@ -187,9 +187,9 @@ describe.each(['memory', 'sqlite'] as const)('the scopes a person may read, over
     expect(got).toEqual({
       ok: true,
       value: [
-        { userId: w.id('bob'), scope: { kind: 'personal' }, graphId: `user-${w.id('bob')}`, provenance: { kind: 'personal' } },
-        { userId: w.id('bob'), scope: { kind: 'circle', circleId: cid(1) }, graphId: `circle-${cid(1)}`, provenance: { kind: 'circle', circleId: cid(1), circleName: 'Circle 1' }, role: 'owner' },
-        { userId: w.id('bob'), scope: { kind: 'circle', circleId: cid(3) }, graphId: `circle-${cid(3)}`, provenance: { kind: 'circle', circleId: cid(3), circleName: 'Circle 3' }, role: 'observer' },
+        { userId: w.id('bob'), scope: { kind: 'personal' }, graphId: `user-${w.id('bob')}`, provenance: { kind: 'personal' }, whole: true },
+        { userId: w.id('bob'), scope: { kind: 'circle', circleId: cid(1) }, graphId: `circle-${cid(1)}`, provenance: { kind: 'circle', circleId: cid(1), circleName: 'Circle 1' }, role: 'owner', whole: true },
+        { userId: w.id('bob'), scope: { kind: 'circle', circleId: cid(3) }, graphId: `circle-${cid(3)}`, provenance: { kind: 'circle', circleId: cid(3), circleName: 'Circle 3' }, role: 'observer', whole: true },
       ],
     });
     const v = (got as { value: readonly object[] }).value;

@@ -9,7 +9,7 @@ const DAY = 86_400_000;
 const ME: Provenance = { kind: 'personal' };
 const PARENT: Provenance = { kind: 'circle', circleId: 'c0000000000000001', circleName: 'Parent care' };
 const INLAW: Provenance = { kind: 'circle', circleId: 'c0000000000000002', circleName: 'In-law' };
-const scope = (graphId: string, provenance: Provenance, role?: 'owner' | 'observer'): ResolvedScope => ({ userId: 'u0000000000000001', scope: provenance.kind === 'personal' ? { kind: 'personal' } : { kind: 'circle', circleId: provenance.circleId }, graphId, provenance, ...(role === undefined ? {} : { role }) }) as ResolvedScope;
+const scope = (graphId: string, provenance: Provenance, role?: 'owner' | 'observer'): ResolvedScope => ({ userId: 'u0000000000000001', scope: provenance.kind === 'personal' ? { kind: 'personal' } : { kind: 'circle', circleId: provenance.circleId }, graphId, provenance, whole: true, ...(role === undefined ? {} : { role }) }) as ResolvedScope;
 const READABLE = [scope('mine', ME), scope('parent', PARENT, 'owner'), scope('inlaw', INLAW, 'observer')];
 
 type Item = { id: string; data?: Record<string, unknown>; categories?: Array<{ id: string; name?: string }> };

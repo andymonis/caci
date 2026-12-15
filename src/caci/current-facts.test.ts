@@ -30,7 +30,7 @@ async function ride() {
   if (!r.ok) throw new Error(r.error.message);
   return adapter;
 }
-const scope = { scope: { kind: 'personal' }, graphId: 'g', provenance: { kind: 'personal' } } as unknown as ResolvedScope;
+const scope = { scope: { kind: 'personal' }, graphId: 'g', provenance: { kind: 'personal' }, whole: true } as unknown as ResolvedScope;
 
 describe('isCurrentFact', () => {
   it('is false only for state superseded; a fact with no state is current', () => {

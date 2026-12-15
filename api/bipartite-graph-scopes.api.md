@@ -98,6 +98,7 @@ export interface ResolvedScope {
     readonly scope: Scope;
     // (undocumented)
     readonly userId: string;
+    readonly whole: boolean;
 }
 
 // @public (undocumented)

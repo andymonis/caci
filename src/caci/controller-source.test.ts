@@ -71,6 +71,22 @@ describe('the source of a fact', () => {
     }
   });
 
+  it('in an individual circle only the organisers have the log, the changes and the source; a member and an observer get a made-up circle\'s answer (R-030 D17)', async () => {
+    const { w } = await setup();
+    const c = await w.circle(1, 'ann', [['bob', 'manager'], ['cat', 'member'], ['dan', 'observer']]);
+    const { id } = await file(w, 'ann', 'Dentist appointment on Friday morning', circle(c));
+    const asks = (who: string, where: string) => [w.caci.ledger(w.tokens[who], circle(where)), w.caci.changes(w.tokens[who], { scope: circle(where), since: 0 }), source(w, who, { scope: circle(where), id })];
+    for (const who of ['ann', 'bob', 'cat', 'dan']) for (const r of await Promise.all(asks(who, c))) expect(r.ok, `${who}, shared`).toBe(true);
+    must(await w.circleStore.updateCircle(c, { visibility: 'individual', updatedAt: 1 }));
+    for (const who of ['ann', 'bob']) for (const r of await Promise.all(asks(who, c))) expect(r.ok, who).toBe(true);
+    for (const who of ['cat', 'dan']) {
+      const madeUp = await Promise.all(asks(who, 'c0000000000000999'));
+      expect(errorOf(madeUp[0] as never)).toEqual(NO_CIRCLE);
+      expect(await Promise.all(asks(who, c)), who).toEqual(madeUp);
+      expect((await w.caci.ledger(w.tokens[who])).ok).toBe(true); // their own is still theirs
+    }
+  });
+
   it('a stranger, a person in other circles only, the administrator-like non-member and a made-up circle get the one not-found, and an id in another brain is not found', async () => {
     const { w } = await setup();
     const c = await w.circle(1, 'ann', [['bob', 'member']]);

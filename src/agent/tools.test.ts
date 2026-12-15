@@ -286,3 +286,14 @@ describe('failures', () => {
     for (const leak of [ann.id, bob.id, 'user-u', 'circle-c', t, 'cpat_']) expect(all.includes(leak), leak).toBe(false);
   });
 });
+
+describe('an individual circle (R-030 D17)', () => {
+  it('its changes are for an organiser\'s agent; a member\'s agent gets what it gets for a made-up circle', async () => {
+    const { w, ann, bob, club, tools } = await setup();
+    const call = async (who: typeof ann, scope: string) => tools.call(await w.bearer(who, [`circle:${club}`]), 'changes', { scope, since: '2020-01-01' });
+    for (const who of [ann, bob]) expect(asResult(await call(who, `circle:${club}`)).isError ?? false).toBe(false);
+    expect((await w.circles.updateCircle(club, { visibility: 'individual', updatedAt: T0 })).ok).toBe(true);
+    expect(asResult(await call(ann, `circle:${club}`)).isError ?? false).toBe(false);
+    expect(await call(bob, `circle:${club}`)).toEqual(await call(bob, `circle:${cid(99)}`));
+  });
+});

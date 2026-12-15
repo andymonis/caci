@@ -11,7 +11,7 @@ import { world } from './controller.test-util.js';
 const BASE = Date.UTC(2026, 11, 1);
 /** An id like the product's: the time it was made, so id order is creation order. */
 const idAt = (i: number) => `note-${(BASE + i * 60_000).toString(36).padStart(9, '0')}-00-aaaaaa`;
-const scope = (graphId: string): ResolvedScope => ({ scope: { kind: 'personal' }, graphId, provenance: { kind: 'personal' } }) as unknown as ResolvedScope;
+const scope = (graphId: string): ResolvedScope => ({ scope: { kind: 'personal' }, graphId, provenance: { kind: 'personal' }, whole: true }) as unknown as ResolvedScope;
 const NOW = Date.UTC(2027, 4, 20, 12);
 
 interface Fact {
