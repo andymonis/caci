@@ -561,3 +561,6 @@ Owner: in an event brain a rider sees only their own entry and payment, by RBAC 
 
 ## 2026-12-15 B5 planned (R-030, T-406 to T-428); owner decisions
 Owner: one repeating thing per brain is fine for now (R-029 D4); members' notes and comments are allowed but attached to their entry, not filed in the brain (R-030 D5); R-030 before R-029. Owner's reminder: names should be hidden behind handles (`rider_xyz`), turned back only by the owner or an administrator when needed; kept for a later milestone, but entries get handles now so facts never point to an account. Found while planning: every member can also list a circle's members, so that is narrowed too (D17). The filter is a read-only view of the storage adapter made for the person asking, so counts, pages and model requests need no rule of their own (D15).
+
+## 2026-12-15 Owner: B5 confirmed; the brain is not a chat app
+The brain does not replace other ways of communicating. A member's comments are never in it; that a rider has paid should be recorded from the payment system (for example Stripe), not from what the rider says. So entry notes are written by the member and only read by organisers, with no replies or notices (R-030 D5, D18), and payments from a payment system go to the Backlog for their own spec.

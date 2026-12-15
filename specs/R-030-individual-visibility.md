@@ -1,6 +1,6 @@
 # Individual Visibility: Members See Only Their Own Entries — Specification
 
-**ID:** R-030. **Status: planned as B5 (T-406 to T-428), 2026-12-15, waiting for the owner's review of the plan.** D1 to D5 are the owner's (2026-12-15); D6 to D20 are proposed. Nothing is built. **Until it is, every member of a circle can read everything in its brain, so riders must not be added to an event brain that holds entries or payments.**
+**ID:** R-030. **Status: confirmed 2026-12-15, being built as B5 (T-406 to T-428).** D1 to D5 are the owner's (2026-12-15); D6 to D20 were proposed and confirmed with the plan. **Until B5 is complete, every member of a circle can read everything in its brain, so riders must not be added to an event brain that holds entries or payments.**
 
 ## Overview
 
@@ -16,7 +16,7 @@ The role still decides what a person may do (RBAC). A second rule, on the fact i
 | D2 | **Owner: enforced by access rules** (the role plus attributes of the fact), not by the model. | A model can be talked round; a filter in code cannot. |
 | D3 | **Owner: visibility is set on the brain when it is created.** | One clear choice. |
 | D4 | **Owner: a new brain defaults to members seeing only individual entries.** | Safe by default. |
-| D5 | **Owner: members may write notes and comments. They are attached to their entry, not filed in the brain.** | A rider's "I've paid" is a message to the organisers, not a fact the brain relies on. |
+| D5 | **Owner: members may write notes and comments. They are attached to their entry, not filed in the brain.** | The brain does not replace other ways of talking and is not a chat app. A rider's "I've paid" is a comment; the fact that they paid comes from an organiser's note, and later from the payment system (Backlog). |
 | D6 | **Two values:** `individual` (the default for new circles) and `shared` (every member sees everything, as today). **Existing circles become `shared`.** The create form shows the choice in plain words. | Nothing changes for the family; a new family circle must be able to choose `shared` easily. |
 | D7 | **An entry** belongs to one circle: a random handle (`rider_7k2m9x`, the first part a word the circle's owner may choose, default `entry`), the name used in notes, and the linked account, if any. It lives in `users.db`. | The handle is what facts hold. It also prepares for information hiding (below). |
 | D8 | **Each fact in an individual brain has an audience**, set by the controller: `everyone`, `entry` (with a handle) or `organisers`. **A fact with no valid audience is `organisers`.** | Fails closed. |
@@ -29,7 +29,7 @@ The role still decides what a person may do (RBAC). A second rule, on the fact i
 | D15 | **Filtered at the bottom:** circle reads go through a read-only view of the storage adapter made for the person asking. It leaves out hidden facts, their links, and categories with no visible fact. | Counting, paging, ranking and the model request are then right without each remembering the rule. Counts and short pages cannot reveal hidden facts. |
 | D16 | **Every path uses it:** status and checks, retrieval, browse, categories and counts, search, earlier versions, source, verbs, and agent access (MCP). A hidden fact's id gets the same not-found as a made-up one. A boundary test fails if code reads a circle graph around it. | One missed path is a leak. |
 | D17 | **The change log, its source words and the list of people:** in an individual circle these are for owners and managers. A member sees the organisers' names and themselves. Members cannot share categories of their own brain there (R-008), because that needs the list of people. This narrows R-004 and R-017 D2 for these circles only. | One raw note can name several riders, and the list of members shows who is taking part. |
-| D18 | **Entry notes** are up to 1,000 characters, at most 100 an entry, seen by the linked member, owners and managers. Any of them may add one; nobody edits one; its writer, or an owner or manager, may delete it. **They are not sent to a model and not in the Pulse in this version.** | D5, kept small. So "Has Rider2 paid?" answers from the brain, not from Rider2's claim. |
+| D18 | **Entry notes** are up to 1,000 characters, at most 100 an entry, written by the linked member only and read by them, owners and managers. **There are no replies and no notices**; nobody edits one; its writer, or an owner or manager, may delete it. **They are not sent to a model and not in the Pulse in this version.** | D5: a comment on an entry, not a conversation. So "Has Rider2 paid?" answers from the brain, not from Rider2's claim. |
 | D19 | **Changing it later:** `shared` to `individual` is allowed for the owner; older facts are then seen by organisers only until filed again. `individual` to `shared` is refused. | The second would show everyone's entries at once. |
 | D20 | **Out of scope:** hiding names (below), custom rules or roles, groups of entries, one entry for several people, place limits (R-026 stays paused), entry notes in answers. | Keep it small. |
 
