@@ -20,6 +20,8 @@
     "when": "The date the fact is on or due by: a day \"2027-06-06\", or a month \"2027-06\" when the note names only the month. Leave it out when there is no date.",
     "until": "Only for something that runs over several days: its last day or month, in the same form as when.",
     "due": "Only true, and only for something to do or pay by its date (a bill, a form, a renewal). Leave it out for an event.",
+    "for": "Who may see the fact: \"everyone\", \"organisers\", or the name of the one person it is about, exactly as the note writes it.",
     "name": "A short readable name for the category."
-  }
+  },
+  "audienceRules": "This circle's members do not all see the same facts, so say who each fact is for: add \"for\" to the data of every fact. Use \"everyone\" for what any member may know, such as dates, times, places, prices, what to bring and how many places are left. Use the person's name, exactly as the note writes it, for a fact about one person taking part: that they entered, paid, have not paid or withdrew, or anything else about them. One fact is about one person: when the note says the same of several people, write a separate fact for each, and never name one person in another person's fact or in a fact for everyone. Use \"organisers\" for totals of money, plans not announced yet, anything private, and whenever you are not sure. File a person's facts under what they are about, such as \"payments\", never under a category named after a person."
 }

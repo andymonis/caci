@@ -12,7 +12,7 @@ export interface ModelMessage {
  * free demo model and the test clients do not have to read the wording of the controls, which anyone may edit.
  */
 export type ModelMeta =
-  | { readonly capability: 'categorise'; readonly itemId: string; /** Most facts a reply may hold (R-015); absent means 1. */ readonly maxFacts?: number }
+  | { readonly capability: 'categorise'; readonly itemId: string; /** Most facts a reply may hold (R-015); absent means 1. */ readonly maxFacts?: number; /** The reply should say who each fact is for (R-030), for the demo client. */ readonly audiences?: true }
   | { readonly capability: 'status'; readonly entryCount: number; readonly now: number; readonly timeZone: string; /** A focused check (R-018): the window and the most points it may have, for the demo client. */ readonly horizon?: { readonly name: 'week' | 'month' | 'year'; readonly fromDay: string; readonly toDay: string; readonly maxPoints: number } };
 
 /**

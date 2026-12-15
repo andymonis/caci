@@ -14,7 +14,12 @@ export interface GuardContext {
   readonly requestId?: string;
   /** How many existing notes the model was shown (R-014); the numbers it may name in `replaces` are 1 to this. 0 or absent means none. */
   readonly existingCount?: number;
+  /** Whether the reply may say who each fact is for (R-030 D11), in `data.for`. */
+  readonly audiences?: boolean;
 }
+
+/** The longest `data.for`: as long as an entry's name may be. */
+export const FOR_MAX_CHARS = 80;
 
 export interface GuardOptions {
   readonly maxOps?: number;
@@ -57,16 +62,25 @@ const CONTROLLER_FIELDS: readonly string[] = Object.freeze(['mode', 'ensureNodes
 
 const isObject = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value);
 export { rejectionError };
-/** Fields in a node's `data` that only trusted code writes (R-027 D8: history), refused by name so a repair can say why. */
-const SYSTEM_DATA_FIELDS: readonly string[] = Object.freeze(['state', 'supersededBy', 'supersededAt']);
+/**
+ * Fields in a node's `data` that only trusted code writes (R-027 D8: history; R-030 D8: who is shown a fact), refused by name so a repair
+ * can say why. The audience is refused in every brain, because a shared one may be closed later and would then be read by it.
+ */
+const SYSTEM_DATA_FIELDS: readonly string[] = Object.freeze(['state', 'supersededBy', 'supersededAt', 'audience', 'entry']);
 
 /** Problems with the history fields of one upsert's `data`: the system's fields are refused, and `confirmed` may only be true and only on a fact. */
-function historyProblems(where: string, partition: unknown, data: unknown): string[] {
+function historyProblems(where: string, partition: unknown, data: unknown, audiences: boolean): string[] {
   if (!isObject(data)) return [];
   const problems = SYSTEM_DATA_FIELDS.filter((f) => f in data).map((f) => `${where}: data.${f} is set by the system, not by you; leave it out`);
   if (data.confirmed !== undefined) {
     if (partition !== 'item') problems.push(`${where}: data.confirmed is only for facts (items), not categories`);
     else if (data.confirmed !== true) problems.push(`${where}: data.confirmed may only be true; leave it out when the note does not say the value is confirmed`);
+  }
+  // R-030 D11: one name or one of the two words, as text; what it means is decided by the controller, and leaving it out is safe there
+  if ('for' in data) {
+    if (!audiences) problems.push(`${where}: data.for is not used in this brain; leave it out`);
+    else if (partition !== 'item') problems.push(`${where}: data.for is only for facts (items), not categories`);
+    else if (typeof data.for !== 'string' || data.for.trim() === '' || [...data.for].length > FOR_MAX_CHARS || /\p{Cc}/u.test(data.for)) problems.push(`${where}: data.for must be "everyone", "organisers" or one person's name, at most ${FOR_MAX_CHARS} characters`);
   }
   // R-028 D6: a fact's date, checked as dates; on a category it means nothing
   if (partition === 'item') problems.push(...factDateProblems(where, data));
@@ -146,7 +160,7 @@ function checkShape(value: unknown, context: GuardContext, options: Required<Gua
     const allowed = FIELDS[name as AllowedOp];
     for (const key of Object.keys(op)) if (!allowed.includes(key)) problems.push(unknownKey(where, key));
     if (name === 'upsertNode') {
-      problems.push(...historyProblems(where, op.partition, op.data));
+      problems.push(...historyProblems(where, op.partition, op.data, context.audiences === true));
       if (op.partition === 'item') {
         nextFact++;
         const expected = factId(nextFact);

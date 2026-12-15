@@ -8,6 +8,7 @@ import { escapeForBlock } from '../../text-blocks.js';
 import { isDay, weekdayOf } from '../../fact-dates.js';
 import type { PromptParts } from '../../trace.js';
 import { CATEGORISE_OPS, type AllowedOp } from './context.js';
+import { FOR_MAX_CHARS } from './guard.js';
 
 /** What the controller hands over for one note. The note's item id is minted by the controller, never chosen by the model. */
 export interface PromptInput {
@@ -24,6 +25,8 @@ export interface PromptInput {
   readonly existing?: readonly ExistingNote[];
   /** Today in the person's time zone, `YYYY-MM-DD` (R-028 D5), so the model can work out "next Sunday". Leave out for none. */
   readonly today?: string;
+  /** True when the brain's members see only their own entries (R-030 D11): the model is then told to say who each fact is for. */
+  readonly audiences?: boolean;
 }
 
 /** One already-filed note, as the categoriser is shown it. */
@@ -67,7 +70,7 @@ const OMITTED_FIELDS: Readonly<Record<AllowedOp, readonly string[]>> = Object.fr
  * enforce a schema need every object closed, so the model is offered exactly what the prompt asks for.
  * The lengths and the descriptions come from the controls.
  */
-function dataShapes(settings: CategoriseSettings): Record<'item' | 'category', { properties: Record<string, unknown>; required: string[] }> {
+function dataShapes(settings: CategoriseSettings, audiences = false): Record<'item' | 'category', { properties: Record<string, unknown>; required: string[] }> {
   return {
     item: {
       properties: {
@@ -80,9 +83,11 @@ function dataShapes(settings: CategoriseSettings): Record<'item' | 'category', {
         when: { type: 'string', pattern: '^\\d{4}-\\d{2}(-\\d{2})?$', description: settings.descriptions.when },
         until: { type: 'string', pattern: '^\\d{4}-\\d{2}(-\\d{2})?$', description: settings.descriptions.until },
         due: { type: 'boolean', enum: [true], description: settings.descriptions.due },
+        // R-030 D11: who the fact is for, in words; trusted code turns it into an audience and removes it
+        ...(audiences ? { for: { type: 'string', minLength: 1, maxLength: FOR_MAX_CHARS, description: settings.descriptions.for } } : {}),
       },
       // the key is asked for in the instructions but optional in the reply: an item without one still works (it is matched by words)
-      required: ['title', 'summary'],
+      required: audiences ? ['title', 'summary', 'for'] : ['title', 'summary'],
     },
     category: {
       properties: { name: { type: 'string', minLength: 1, maxLength: settings.categoryNameMaxChars, description: settings.descriptions.name } },
@@ -140,7 +145,7 @@ type Json = Record<string, unknown>;
  * cannot drift from it: the same operation definitions, narrowed to the allowed operations and
  * with the fields the model may not choose removed.
  */
-export function buildOutputSchema(settings: CategoriseSettings, allowedOps: readonly AllowedOp[], maxOps: number, existingCount = 0): Result<JsonObject, LlmError> {
+export function buildOutputSchema(settings: CategoriseSettings, allowedOps: readonly AllowedOp[], maxOps: number, existingCount = 0, audiences = false): Result<JsonObject, LlmError> {
   const full = structuredClone(mutationJsonSchema()) as Json;
   const variants = ((full.properties as Json | undefined)?.ops as Json | undefined)?.items as Json | undefined;
   const all = variants?.oneOf;
@@ -157,7 +162,7 @@ export function buildOutputSchema(settings: CategoriseSettings, allowedOps: read
     if (op === 'upsertNode') {
       // one variant per partition, so each kind of node has its own closed `data`
       for (const partition of ['item', 'category'] as const) {
-        const shape = dataShapes(settings)[partition];
+        const shape = dataShapes(settings, audiences)[partition];
         const data = { type: 'object', properties: shape.properties, required: shape.required, additionalProperties: false } as Json;
         kept.push({ ...variant, properties: { ...properties, partition: { type: 'string', const: partition }, data }, required: [...required, 'data'] });
       }
@@ -183,7 +188,8 @@ export function buildOutputSchema(settings: CategoriseSettings, allowedOps: read
 
 function check(input: unknown, options: unknown): LlmError | undefined {
   if (!isObject(input)) return llmError('CONFIG', 'prompt input: must be an object like { text, context, itemId }');
-  const { text, context, itemId, existing, today, ...extra } = input;
+  const { text, context, itemId, existing, today, audiences, ...extra } = input;
+  if (audiences !== undefined && typeof audiences !== 'boolean') return llmError('CONFIG', 'prompt input.audiences: must be true or false');
   if (today !== undefined && !isDay(today)) return llmError('CONFIG', 'prompt input.today: must be a real day like "2027-06-06"');
   const unknownField = Object.keys(extra)[0];
   if (unknownField !== undefined) return llmError('CONFIG', `prompt input: unknown field "${unknownField}"`);
@@ -227,9 +233,10 @@ export function buildPrompt(controls: CategoriseControls, input: PromptInput, op
     const existing = input.existing ?? [];
     const existingChars = existing.reduce((n, note) => n + note.title.length + note.summary.length, 0);
     if (existingChars > settings.maxContextChars) return bad('prompt input.existing', `the existing notes are ${existingChars} characters, over the limit of ${settings.maxContextChars}`);
-    const schema = buildOutputSchema(controls.settings, CATEGORISE_OPS, settings.maxOps, existing.length);
+    const schema = buildOutputSchema(controls.settings, CATEGORISE_OPS, settings.maxOps, existing.length, input.audiences === true);
     if (!schema.ok) return schema;
-    const system = buildSystemPrompt(controls, input.itemId, CATEGORISE_OPS, settings.maxOps);
+    const rules = buildSystemPrompt(controls, input.itemId, CATEGORISE_OPS, settings.maxOps);
+    const system = input.audiences === true ? `${rules.trimEnd()}\n\nWho each fact is for\n${controls.settings.audienceRules}` : rules;
     const blocks = userBlocks(input.context, input.text, existing, input.today);
     return ok({
       system,

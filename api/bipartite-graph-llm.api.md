@@ -41,6 +41,7 @@ export type CategoriseEvent = TraceEvent;
 
 // @public
 export interface CategoriseInput {
+    readonly audiences?: boolean;
     readonly categories: readonly CategoryEntry[];
     readonly existing?: readonly ExistingNote[];
     readonly graphId: string;
@@ -71,6 +72,7 @@ export interface CategoriseOptions {
 
 // @public (undocumented)
 export interface CategoriseSettings {
+    readonly audienceRules: string;
     // (undocumented)
     readonly categoryNameMaxChars: number;
     // (undocumented)
@@ -82,6 +84,7 @@ export interface CategoriseSettings {
         readonly when: string;
         readonly until: string;
         readonly due: string;
+        readonly for: string;
         readonly name: string;
     };
     // (undocumented)
@@ -626,8 +629,8 @@ export const weekdayOf: (day: string) => string;
 
 // Warnings were encountered during analysis:
 //
-// dist/llm/controls/settings.d.ts:62:5 - (ae-forgotten-export) The symbol "Range" needs to be exported by the entry point index.d.ts
-// dist/llm/model-client.d.ts:52:5 - (ae-forgotten-export) The symbol "JsonValue" needs to be exported by the entry point index.d.ts
+// dist/llm/controls/settings.d.ts:65:5 - (ae-forgotten-export) The symbol "Range" needs to be exported by the entry point index.d.ts
+// dist/llm/model-client.d.ts:53:5 - (ae-forgotten-export) The symbol "JsonValue" needs to be exported by the entry point index.d.ts
 // dist/llm/trace.d.ts:26:5 - (ae-forgotten-export) The symbol "PromptParts" needs to be exported by the entry point index.d.ts
 
 // (No @packageDocumentation comment for this package)

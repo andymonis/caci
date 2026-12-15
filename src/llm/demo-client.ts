@@ -173,7 +173,8 @@ export function demoReply(request: ModelRequest): JsonObject | undefined {
     .slice(0, 2);
 
   // The facts of the note (R-015): one when only one is allowed, else the note split at sentences and `label: value` pairs.
-  const facts = maxFacts > 1 ? splitFacts(note, maxFacts) : [{ text: note, key: undefined as string | undefined }];
+  const audiences = request.meta?.capability === 'categorise' && request.meta.audiences === true;
+  const facts = maxFacts > 1 ? splitFacts(audiences ? onePersonEach(note) : note, maxFacts) : [{ text: note, key: undefined as string | undefined }];
   const existing = readExisting(request);
   const withKeys = maxFacts > 1;
   const ops: JsonObject[] = facts.map((fact, i) => {
@@ -192,6 +193,8 @@ export function demoReply(request: ModelRequest): JsonObject | undefined {
         // R-028 D13: the stand-in dates a fact by the first explicit date it names (only when told today), and marks it due for a
         // few words, as the controls ask the real model to
         ...dateOf(fact.text, today),
+        // R-030 D11: the stand-in says who the fact is for by a few words, as the controls ask the real model to
+        ...(audiences ? { for: whoFor(fact.text) } : {}),
       },
     };
   });
@@ -215,6 +218,18 @@ export function demoReply(request: ModelRequest): JsonObject | undefined {
   const replaces = replacedBy(note, facts.map((f) => f.text), existing);
   if (replaces.length > 0) rationale = `${rationale} It changes ${replaces.length === 1 ? `note ${replaces[0]}` : `notes ${replaces.join(', ')}`}, which it replaces.`;
   return { ops, rationale, ...(replaces.length === 0 ? {} : { replaces }) };
+}
+
+/** What someone taking part did, after their name: "Rider1 has entered and paid", "Rider4 has not paid yet". */
+const PERSONAL = /^([\p{Lu}][\p{L}\p{N}]*)\s+(?:has|have|is|was)\s+(?:still\s+|not\s+)*(?:entered|paid|withdrawn|signed|cancelled|coming|joined)/u;
+/** "Rider1 and Rider2 have paid." as a sentence for each of them. */
+const onePersonEach = (note: string): string =>
+  note.replace(/((?:[\p{Lu}][\p{L}\p{N}]*,\s+)*[\p{Lu}][\p{L}\p{N}]*)\s+and\s+([\p{Lu}][\p{L}\p{N}]*)\s+have\s+([^.]+)\.?/gu, (_all, some: string, last: string, what: string) => [...some.split(/,\s+/), last].map((name) => `${name} has ${what}.`).join(' '));
+/** Who a fact is for, by a few words: the person it starts with, organisers for money taken and what is not announced, else everyone. */
+function whoFor(text: string): string {
+  const person = PERSONAL.exec(text.trim())?.[1];
+  if (person !== undefined) return person;
+  return /\b(?:secret|private|organisers?|taken|sponsor\w*|not announced|don't tell)\b/iu.test(text) ? 'organisers' : 'everyone';
 }
 
 const MAX_KEY = 80;
