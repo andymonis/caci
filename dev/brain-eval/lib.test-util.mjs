@@ -2,7 +2,9 @@
 import { createController, createItemIdGenerator, withMonthLinks } from '../../src/app/index.ts';
 import { createCaciController } from '../../src/caci/index.ts';
 import { createMemoryAdapter } from '../../src/graph_store/adapters/memory/index.ts';
-import { query, write } from '../../src/graph_store/index.ts';
+import { createCirclePeople, createMemoryCircleStore, createMemoryEntryStore, newEntryHandle } from '../../src/circles/index.ts';
+import { createGraph, query, write } from '../../src/graph_store/index.ts';
+import { circleGraphId, createScopeResolver } from '../../src/scopes/index.ts';
 import * as llm from '../../src/llm/index.ts';
 import * as testing from '../../src/llm/testing/index.ts';
 import * as controlsFiles from '../../src/service/controls-files.ts';
@@ -15,6 +17,6 @@ export const lib = {
   createRegistrationThrottle, createController, createItemIdGenerator, createCaciController, createLlm: llm.createLlm, createLlmConfig: llm.createLlmConfig,
   createDemoModelClient: llm.createDemoModelClient, createScriptedModelClient: testing.createScriptedModelClient, query, write,
   checkTexts: checkTextsOrThrow(controlsFiles),
-  withMonthLinks,
+  withMonthLinks, createGraph, createCirclePeople, createMemoryCircleStore, createMemoryEntryStore, newEntryHandle, circleGraphId, createScopeResolver,
 };
 export const demoClient = () => llm.createDemoModelClient();

@@ -16,14 +16,15 @@ A real run needs `ANTHROPIC_API_KEY` in the environment (`source ./set-key.sh` i
 |--------|---------|
 | `--scenarios DIR` | the folder of scenario files (default `dev/brain-eval/scenarios`) |
 | `--only a,b` | run only these scenario ids |
+| `--as a,b` | scenarios with shared brains: ask only these people's questions, and file only the notes of the brains they are in |
 | `--file-with m` | the model that files the notes into the brain: a tier (`fast`, `balanced`, `deep`) or an exact model id (default `fast`) |
 | `--answer-with a,b` | the models that answer (default `fast`, the cheapest; add `balanced,deep` to compare models). `none` builds each context exactly as for an answer and scores **retrieval recall** (did every fact the question needs reach the context?) with no answer model: free with `--from-brain`. Brain arm only, not mixed with models |
 | `--arms a,b` | `brain`, `replay` or both (default both) |
 | `--repeat n` | times each question is asked of each model, 1 to 10 (default 3) |
 | `--order o` | replay order: `oldest-first` (default) or `newest-first` |
 | `--window n` | replay: a transcript above about n tokens is not sent (default 150000) |
-| `--context-chars n` | brain: the most characters of facts sent with a question, 1,000 to 200,000 (default: the product's, 12,000) |
-| `--check-chars n` | brain: the same for a check, the Pulse, Coming up and Long range (default: the product's, 12,000). The report gives the size of the contexts sent, questions and checks apart (B4) |
+| `--context-chars n` | brain: the most characters of facts sent with a question, 1,000 to 200,000 (default: the product's, 60,000) |
+| `--check-chars n` | brain: the same for a check, the Pulse, Coming up and Long range (default: the product's, 60,000). The report gives the size of the contexts sent, questions and checks apart (B4) |
 | `--pad n,m` | filler notes mixed into each scenario, one number or a list such as `0,100,300` (default 0) |
 | `--seed-facts n,m` | facts written straight into each brain with no model, before and between the scenario's notes, to test a big brain at no cost: one number or a list such as `0,500,2000` (default 0). A third look like the scenarios' facts (other events, people, riders); none holds a question's answer. The brain arm runs once per size, the replay arm at size 0 only. Cannot be a list together with `--pad` |
 | `--seed n` | seed for the filler and the seeded facts, so a run can be repeated (default 1) |
@@ -56,6 +57,7 @@ The draft has the **words that were typed** as dated notes (older facts from bef
 | `scenario.mjs` | the scenario format, the loader and the validator (every problem listed at once) |
 | `text.mjs`, `score.mjs` | the scoring rules: normalisation, whole-word phrase matching, stale phrases and the cues that excuse them |
 | `brain-arm.mjs` | the brain arm: the real stack in memory, notes filed at their dates, questions as status requests, and the diagnostic |
+| `shared-arm.mjs` | the brain arm for a scenario with shared brains and several people (R-030): notes filed by their writer to their brain, entries linked, questions asked as their person |
 | `replay-arm.mjs` | the replay arm: the same capability, shown every raw note |
 | `replay.mjs`, `built-pieces.mjs` | one scenario run through the brain arm with a running commentary (the graph after each note, where each needed fact stands, what each answer was shown), for the explorer's Replay tab; and the built product pieces both the command and that tab load |
 | `pad.mjs` | the seeded filler |

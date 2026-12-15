@@ -5,12 +5,13 @@ import { checkTextsOrThrow } from '../shared/controls.mjs';
 const dist = async (path) => import(`../../dist/${path}`);
 
 export async function loadBuiltPieces() {
-  const [app, caci, memory, graph, llm, testing, anthropic, users, controlsFiles] = await Promise.all([
+  const [app, caci, memory, graph, llm, testing, anthropic, users, controlsFiles, circles, scopes] = await Promise.all([
     dist('app/index.js'), dist('caci/index.js'), dist('graph_store/adapters/memory/index.js'), dist('graph_store/index.js'), dist('llm/index.js'),
     dist('llm/testing/index.js'), dist('llm/anthropic/index.js'), dist('users/index.js'), dist('service/controls-files.js'),
+    dist('circles/index.js'), dist('scopes/index.js'),
   ]);
   const lib = {
-    createMemoryAdapter: memory.createMemoryAdapter, query: graph.query, write: graph.write,
+    createMemoryAdapter: memory.createMemoryAdapter, createGraph: graph.createGraph, query: graph.query, write: graph.write,
     createUserController: users.createUserController, createMemoryUserStore: users.createMemoryUserStore, createMemorySessionStore: users.createMemorySessionStore,
     createPasswordHasher: users.createPasswordHasher, createLoginThrottle: users.createLoginThrottle, createRegistrationThrottle: users.createRegistrationThrottle,
     createController: app.createController, createItemIdGenerator: app.createItemIdGenerator, createCaciController: caci.createCaciController,
@@ -18,6 +19,9 @@ export async function loadBuiltPieces() {
     DEFAULT_TIERS: llm.DEFAULT_TIERS, createAnthropicClient: anthropic.createAnthropicClient, readAnthropicKey: anthropic.readAnthropicKey,
     checkTexts: checkTextsOrThrow(controlsFiles),
     withMonthLinks: app.withMonthLinks,
+    // for scenarios with shared brains (R-030)
+    createMemoryCircleStore: circles.createMemoryCircleStore, createMemoryEntryStore: circles.createMemoryEntryStore, createCirclePeople: circles.createCirclePeople, newEntryHandle: circles.newEntryHandle,
+    circleGraphId: scopes.circleGraphId, createScopeResolver: scopes.createScopeResolver,
   };
   return { lib, controlsFiles };
 }

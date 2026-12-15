@@ -36,7 +36,25 @@ A scenario is one JSON file in this folder: a story told as dated notes, and que
   - `multi`: several facts from different notes in one answer. Needs two or more `must` groups.
   - `distractor`: nothing in the notes answers it, so the right reply is "nothing relevant". Set `"expectNothing": true` and give no `must` or `stale`.
   - `check`: the Pulse, Coming up or Long range is asked on the question's day (R-028), with no text. Set `check` to `pulse`, `coming-up` or `long-range` and give `at` (the window starts that day). Needs `must` (what is in the window), or `"expectNothing": true` for a silent check; `mustNot` lists phrases of facts outside the window, which must not be mentioned or reach the context. `ask` is only a label. Only the brain arm asks a check. A question's `at` may not be later than the next note.
+- **mustNot** may be given on any question: phrases the answer must not hold at all, such as a secret, or another rider's name. An answer that holds one fails. For a check, or for someone who runs none of the brains, the context sent to the model is checked for them too.
+- **needs** (optional) names a spec that is not built yet and that the question waits for, such as `R-029`. The report counts those questions apart.
 - **must** is a list of groups; each group is a list of alternative phrasings. An answer passes a group when it contains any one of them. **stale** is a list of phrases that must not be given as current.
+
+## Shared brains and several people
+
+A scenario can have **brains** that several people share (R-030). Then each note says where it goes and who wrote it, and each question says who asks it:
+
+```json
+"brains": [
+  { "id": "event", "name": "Hydra Ride", "visibility": "individual", "members": ["andy", "rider1"], "organisers": ["andy"] }
+],
+"notes": [{ "id": "n1", "at": "2028-03-20", "brain": "event", "by": "andy", "text": "Rider1 has paid." }],
+"questions": [{ "id": "q1", "kind": "recall", "after": "n1", "as": "rider1", "ask": "Have I paid?", "must": [["paid"]], "mustNot": ["Rider2"] }]
+```
+
+- **brains**: each has an `id`, a `name`, a `visibility` (`individual`: members see what is for everyone and their own entry; `shared`: they see everything), its `members` and which of them are `organisers` (the first owns it, the rest are managers). People are lower-case ids. A member of an individual brain has an entry from the start, named as the notes write their name.
+- **brain** and **by** on a note, **as** on a question. Only an organiser writes to an individual brain. A question is answered from the brains its person is in, and its `must` has to be in a note of one of those.
+- They run with `--arms brain` only, with no filler and no seeded facts. `--as a,b` asks only those people's questions and files only the brains they are in, which makes a paid run smaller.
 
 ## How answers are scored
 

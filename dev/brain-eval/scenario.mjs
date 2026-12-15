@@ -11,9 +11,14 @@ export const MAX_NOTE_CHARS = 8000;
 export const MAX_ASK_CHARS = 500;
 const ID = /^[a-z0-9][a-z0-9-]{0,63}$/;
 const ISO = /^\d{4}-\d{2}-\d{2}(?:T\d{2}:\d{2}(?::\d{2})?Z?)?$/;
-export const SCENARIO_FIELDS = ['id', 'title', 'description', 'notes', 'questions'];
-export const NOTE_FIELDS = ['id', 'at', 'text'];
-export const QUESTION_FIELDS = ['id', 'kind', 'after', 'ask', 'at', 'must', 'stale', 'expectNothing', 'why', 'check', 'mustNot'];
+export const SCENARIO_FIELDS = ['id', 'title', 'description', 'brains', 'notes', 'questions'];
+export const NOTE_FIELDS = ['id', 'at', 'text', 'brain', 'by'];
+export const BRAIN_FIELDS = ['id', 'name', 'visibility', 'members', 'organisers'];
+export const VISIBILITIES = Object.freeze(['individual', 'shared']);
+export const QUESTION_FIELDS = ['id', 'kind', 'after', 'ask', 'at', 'must', 'stale', 'expectNothing', 'why', 'check', 'mustNot', 'as', 'needs'];
+
+const PERSON = /^[a-z0-9][a-z0-9-]{2,29}$/; // what a username may be
+const SPEC = /^R-\d{3}$/;
 
 const isObject = (v) => typeof v === 'object' && v !== null && !Array.isArray(v);
 
@@ -46,6 +51,29 @@ export function validateScenario(s) {
   if (!Array.isArray(s.questions) || s.questions.length === 0) p(name, 'questions must be a non-empty list (a draft made by export-brain has none: add some)');
   if (!Array.isArray(s.notes) || !Array.isArray(s.questions)) return problems;
 
+  // shared brains and the people in them (R-030): with them, every note says where it goes and who wrote it, and every question who asks
+  const shared = s.brains !== undefined;
+  const brains = new Map();
+  if (shared && (!Array.isArray(s.brains) || s.brains.length === 0)) p(name, 'brains must be a non-empty list');
+  else if (shared) s.brains.forEach((b, i) => {
+    const where = `${name} brain ${i + 1}${isObject(b) && typeof b.id === 'string' ? ` ("${b.id}")` : ''}`;
+    if (!isObject(b)) return p(where, 'must be an object');
+    for (const key of Object.keys(b)) if (!BRAIN_FIELDS.includes(key)) p(where, `unknown field "${key}"`);
+    if (typeof b.id !== 'string' || !ID.test(b.id)) p(where, 'id must be lowercase letters, digits and hyphens');
+    else if (brains.has(b.id)) p(where, 'duplicate brain id');
+    if (typeof b.name !== 'string' || b.name.trim() === '') p(where, 'name must be non-empty text');
+    if (!VISIBILITIES.includes(b.visibility)) p(where, `visibility must be one of ${VISIBILITIES.join(', ')}`);
+    const lists = {};
+    for (const key of ['members', 'organisers']) {
+      lists[key] = Array.isArray(b[key]) ? b[key] : [];
+      if (lists[key].length === 0 || lists[key].some((x) => typeof x !== 'string' || !PERSON.test(x)) || new Set(lists[key]).size !== lists[key].length) p(where, `${key} must be a non-empty list of different people's ids (3 to 30 lowercase letters, digits and hyphens)`);
+    }
+    for (const o of lists.organisers) if (!lists.members.includes(o)) p(where, `the organiser "${o}" is not one of its members`);
+    if (typeof b.id === 'string' && !brains.has(b.id)) brains.set(b.id, { ...lists, individual: b.visibility === 'individual' });
+  });
+  /** Whether this person may read this note: they are in its brain. (Which of its facts they are shown is for the product to decide.) */
+  const reads = (person, n) => !shared || brains.get(n?.brain)?.members.includes(person) === true;
+
   const noteIds = new Map();
   let last = -Infinity;
   s.notes.forEach((n, i) => {
@@ -63,6 +91,13 @@ export function validateScenario(s) {
     }
     if (typeof n.text !== 'string' || n.text.trim() === '') p(where, 'text must be non-empty text');
     else if ([...n.text].length > MAX_NOTE_CHARS) p(where, `text is over ${MAX_NOTE_CHARS} characters`);
+    if (!shared) {
+      for (const key of ['brain', 'by']) if (n[key] !== undefined) p(where, `${key} is for scenarios with brains only`);
+    } else {
+      const brain = brains.get(n.brain);
+      if (brain === undefined) p(where, 'brain must be the id of one of the scenario\'s brains');
+      else if (!(brain.individual ? brain.organisers : brain.members).includes(n.by)) p(where, brain.individual ? 'by must be one of the brain\'s organisers (only they add notes where members see only their own entries)' : 'by must be one of the brain\'s members');
+    }
   });
 
   const questionIds = new Set();
@@ -83,9 +118,11 @@ export function validateScenario(s) {
       if (q.at === undefined) p(where, 'a check question needs at (the day the check is asked; its window starts then)');
     } else if (q.check !== undefined) p(where, 'check is for check questions only');
     if (q.mustNot !== undefined) {
-      if (q.kind !== 'check') p(where, 'mustNot is for check questions only');
       if (!Array.isArray(q.mustNot) || q.mustNot.length === 0 || q.mustNot.some((a) => typeof a !== 'string' || tokens(a).length === 0)) p(where, 'mustNot must be a non-empty list of non-empty phrases');
     }
+    if (q.needs !== undefined && (typeof q.needs !== 'string' || !SPEC.test(q.needs))) p(where, 'needs must be the id of the spec the question waits for, like R-029');
+    if (!shared && q.as !== undefined) p(where, 'as is for scenarios with brains only');
+    if (shared && ![...brains.values()].some((b) => b.members.includes(q.as))) p(where, 'as must be a member of at least one of the brains');
     const checkpoint = typeof q.after === 'string' ? noteIds.get(q.after) : undefined;
     if (checkpoint === undefined) p(where, 'after must be the id of a note');
     if (q.at !== undefined) {
@@ -125,19 +162,24 @@ export function validateScenario(s) {
       if (q.kind === 'multi' && groups.length < 2) p(where, 'a multi question needs at least two must groups');
     }
 
+    // what must be left out was really said, to anyone: a secret is one only if somebody wrote it down
+    if (checkpoint !== undefined && Array.isArray(q.mustNot)) {
+      const said = s.notes.slice(0, checkpoint + 1).map((n) => (typeof n?.text === 'string' ? tokens(n.text) : []));
+      for (const phrase of q.mustNot) if (typeof phrase === 'string' && tokens(phrase).length > 0 && !said.some((t) => containsPhrase(t, tokens(phrase)))) p(where, `the mustNot phrase ${JSON.stringify(phrase)} is in no note at or before the checkpoint, so leaving it out tests nothing`);
+    }
+
     // answerable, and the override is real
     if (checkpoint !== undefined && groups.length > 0) {
-      const noteTokens = s.notes.slice(0, checkpoint + 1).map((n) => (typeof n?.text === 'string' ? tokens(n.text) : []));
+      const said = s.notes.slice(0, checkpoint + 1).map((n) => (typeof n?.text === 'string' ? tokens(n.text) : []));
+      // what the person who asks could know: the notes of the brains they are in
+      const noteTokens = said.map((t, i) => (reads(q.as, s.notes[i]) ? t : []));
       const firstHolding = (phrase) => noteTokens.findIndex((t) => containsPhrase(t, tokens(phrase)));
       const firsts = [];
       groups.forEach((g, gi) => {
         const holders = g.map(firstHolding).filter((x) => x >= 0);
-        if (holders.length === 0) p(where, `must group ${gi + 1} (${JSON.stringify(g[0])}...) is in no note at or before the checkpoint, so the question cannot be answered`);
+        if (holders.length === 0) p(where, `must group ${gi + 1} (${JSON.stringify(g[0])}...) is in no note ${shared ? 'they can read ' : ''}at or before the checkpoint, so the question cannot be answered`);
         else firsts.push(Math.min(...holders));
       });
-      if (Array.isArray(q.mustNot)) for (const phrase of q.mustNot) {
-        if (typeof phrase === 'string' && tokens(phrase).length > 0 && firstHolding(phrase) < 0) p(where, `the mustNot phrase ${JSON.stringify(phrase)} is in no note at or before the checkpoint, so leaving it out tests nothing`);
-      }
       if (q.kind === 'override' && Array.isArray(stale) && firsts.length === groups.length) {
         const newest = Math.max(...firsts);
         for (const phrase of stale) {
@@ -150,6 +192,34 @@ export function validateScenario(s) {
     }
   });
   return problems;
+}
+
+/** Whether this person runs every brain they are in, so that nothing in what they can read is kept from them. */
+export const organisersOnly = (scenario, person) => scenario.brains.every((b) => !b.members.includes(person) || b.organisers.includes(person));
+
+/** A person's name as the notes write it ("Rider1" for `rider1`), which is what their entry is called; their id when no note names them. */
+export function entryNameOf(scenario, person) {
+  for (const n of scenario.notes) for (const word of n.text.match(/[\p{L}\p{N}-]+/gu) ?? []) if (word.toLowerCase() === person) return word;
+  return person;
+}
+
+/**
+ * The part of a scenario some people can be asked about (`--as`): the questions they ask, the brains they are in and those brains' notes.
+ * A question asked after a note of another brain is asked after the last note that is kept, still on its own day.
+ */
+export function narrowTo(scenario, people) {
+  const questions = (scenario.brains === undefined ? [] : scenario.questions).filter((q) => people.includes(q.as));
+  if (questions.length === 0) return undefined;
+  const brains = scenario.brains.filter((b) => b.members.some((m) => people.includes(m)));
+  const keep = new Set(brains.map((b) => b.id));
+  const notes = scenario.notes.filter((n) => keep.has(n.brain));
+  const order = new Map(scenario.notes.map((n, i) => [n.id, i]));
+  const moved = questions.flatMap((q) => {
+    if (notes.some((n) => n.id === q.after)) return [q];
+    const before = notes.filter((n) => order.get(n.id) < order.get(q.after)).at(-1);
+    return before === undefined ? [] : [{ ...q, after: before.id, at: new Date(askedAt(scenario, q)).toISOString().slice(0, 19) + 'Z' }];
+  });
+  return { ...scenario, brains, notes, questions: moved };
 }
 
 /** Reads every `.json` file in a folder as a scenario. Returns `{ ok: true, scenarios }` or `{ ok: false, problems }`. */

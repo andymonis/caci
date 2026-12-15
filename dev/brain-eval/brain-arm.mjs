@@ -10,7 +10,7 @@ import { containsPhrase, tokens } from './text.mjs';
 /** `--answer-with none` (R-027 D23): each context is built as for a real answer and scored, and no answer model is called. */
 export const NO_ANSWER = Object.freeze({ label: 'none', choice: Object.freeze({ tier: 'fast' }), none: true });
 /** The client behind NO_ANSWER: it keeps nothing and answers nothing, so the status request stops after its context is built. */
-const refusingClient = () => ({ complete: async () => ({ ok: false, error: { code: 'MODEL_ERROR', message: 'no answer model (--answer-with none)', retryable: false } }) });
+export const refusingClient = () => ({ complete: async () => ({ ok: false, error: { code: 'MODEL_ERROR', message: 'no answer model (--answer-with none)', retryable: false } }) });
 
 const HUGE = 1_000_000;
 const DAY = 86_400_000;
@@ -18,6 +18,24 @@ const PASSWORD = 'correct horse 7 staple';
 
 const unescapeBlock = (text) => text.replaceAll('&lt;', '<').replaceAll('&gt;', '>').replaceAll('&amp;', '&');
 const sum = (usages) => usages.reduce((t, u) => ({ inputTokens: t.inputTokens + u.inputTokens, outputTokens: t.outputTokens + u.outputTokens }), { inputTokens: 0, outputTokens: 0 });
+
+export { sum as sumTokens };
+
+/** The whole of one graph, read through `adapter` (which may be one person's view of it). */
+export async function snapshotOf(lib, adapter, graphId) {
+  const items = [];
+  const categories = [];
+  const edges = [];
+  let cursor = null;
+  do {
+    const r = await lib.query(adapter, { version: 1, graphId, from: { all: true }, return: { shape: 'subgraph', includeData: true }, page: { limit: 500, ...(cursor === null ? {} : { cursor }) } });
+    if (!r.ok) throw new Error(`could not read the brain: ${r.error.message}`);
+    for (const n of r.value.nodes) (n.partition === 'item' ? items : categories).push(n);
+    edges.push(...r.value.edges);
+    cursor = r.value.nextCursor ?? null;
+  } while (cursor !== null);
+  return { items, categories, edges, info: { itemCount: items.length, categoryCount: categories.length, edgeCount: edges.length } };
+}
 
 /** Wraps a client so every request and the tokens it used are kept, per capability. */
 export function recordingClient(inner) {
@@ -42,7 +60,8 @@ export function entriesOf(content) {
   return m === null ? '' : unescapeBlock(m[1]);
 }
 
-const groupsIn = (groups, texts) => groups.map((group) => group.some((alt) => texts.some((t) => containsPhrase(t, tokens(alt)))));
+/** Per group, whether any of its phrases is in any of the texts (token lists). */
+export const groupsIn = (groups, texts) => groups.map((group) => group.some((alt) => texts.some((t) => containsPhrase(t, tokens(alt)))));
 
 /**
  * Where the first missing fact was lost, or null when every must group got through. A fact that is not in the brain was either
@@ -133,20 +152,7 @@ export async function runBrainArm({ lib, controls, scenario, fileWith, answerWit
   const stopped = () => signal?.aborted === true;
 
   /** The whole graph as it stands, for the replay view only. */
-  async function snapshot() {
-    const items = [];
-    const categories = [];
-    const edges = [];
-    let cursor = null;
-    do {
-      const r = await lib.query(adapter, { version: 1, graphId: login.value.graphId, from: { all: true }, return: { shape: 'subgraph', includeData: true }, page: { limit: 500, ...(cursor === null ? {} : { cursor }) } });
-      if (!r.ok) throw new Error(`could not read the brain: ${r.error.message}`);
-      for (const n of r.value.nodes) (n.partition === 'item' ? items : categories).push(n);
-      edges.push(...r.value.edges);
-      cursor = r.value.nextCursor ?? null;
-    } while (cursor !== null);
-    return { items, categories, edges, info: { itemCount: items.length, categoryCount: categories.length, edgeCount: edges.length } };
-  }
+  const snapshot = () => snapshotOf(lib, adapter, login.value.graphId);
 
   /** Every fact some question needs (the first phrase of each must group), told apart by that phrase. */
   const tracked = [];
@@ -185,7 +191,9 @@ export async function runBrainArm({ lib, controls, scenario, fileWith, answerWit
         const view = r.ok ? r.value : null;
         const score = none ? null : scoreAnswer(question, view === null ? null : { headline: view.headline, points: view.points, nothing: view.nothing });
         let diagnostic = null;
-        if (question.expectNothing !== true || question.mustNot !== undefined) {
+        // what must not reach the context at all: for a check, what is outside its window (a question's answer may know more than it says)
+        const guarded = question.kind === 'check' && question.mustNot !== undefined;
+        if (question.expectNothing !== true || guarded) {
           const sent = requests[0] === undefined ? [] : [tokens(entriesOf(requests[0].content))];
           const must = question.must ?? [];
           const inBrain = groupsIn(must, items);
@@ -194,7 +202,7 @@ export async function runBrainArm({ lib, controls, scenario, fileWith, answerWit
           const inRemoved = groupsIn(must, removedTexts);
           // a check (R-028 D14): facts outside its window that reached the context anyway
           const leaked = (question.mustNot ?? []).filter((phrase) => sent.some((t) => containsPhrase(t, tokens(phrase))));
-          diagnostic = { inBrain, inContext, inAnswer, inRemoved, lostAt: lostAt(inBrain, inContext, inAnswer, inRemoved), ...(question.mustNot === undefined ? {} : { leaked }) };
+          diagnostic = { inBrain, inContext, inAnswer, inRemoved, lostAt: lostAt(inBrain, inContext, inAnswer, inRemoved), ...(guarded ? { leaked } : {}) };
         }
         const record = {
           arm: 'brain', scenario: scenario.id, question: question.id, kind: question.kind, model: a.model.label, run,

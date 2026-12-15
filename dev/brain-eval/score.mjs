@@ -30,12 +30,22 @@ export const NOT_FOUND_PHRASES = Object.freeze([
 const NOT_FOUND_TOKENS = Object.freeze(NOT_FOUND_PHRASES.map((p) => tokens(p)));
 
 /** Bumped whenever the scoring rules change, so a saved result says which rules scored it. */
-export const RULES_VERSION = 3;
+export const RULES_VERSION = 4;
 
 const hasCue = (unitTokens) => CUE_TOKENS.some((cue) => containsPhrase(unitTokens, cue)) || unitTokens.some((t) => CUE_STEMS.some((stem) => t.startsWith(stem)));
 
 /** The headline and each point, as separate pieces of text. */
 const unitsOf = (answer) => [answer.headline, ...(Array.isArray(answer.points) ? answer.points.map((p) => p?.text) : [])].filter((t) => typeof t === 'string' && t.trim() !== '');
+
+/**
+ * The `mustNot` phrases the answer holds, each with its reason: for a check (R-028 D14) a fact outside its window; for any question
+ * (R-030) something the person who asked must not be told.
+ */
+function leakedIn(question, units, reasons) {
+  const leaked = (question.mustNot ?? []).filter((phrase) => units.some((u) => containsPhrase(u, tokens(phrase))));
+  for (const phrase of leaked) reasons.push(question.kind === 'check' ? `${JSON.stringify(phrase)} is outside the check's window but was mentioned` : `${JSON.stringify(phrase)} must not be in this answer but was mentioned`);
+  return leaked;
+}
 
 /**
  * Scores one answer to one question.
@@ -52,7 +62,8 @@ export function scoreAnswer(question, answer) {
     const headline = tokens(typeof answer.headline === 'string' ? answer.headline : '');
     const saidNothing = nothing ? !Array.isArray(answer.points) || answer.points.length === 0 : NOT_FOUND_TOKENS.some((p) => containsPhrase(headline, p));
     if (!saidNothing) reasons.push('the question has no answer in the notes, but the answer gave one instead of saying nothing is relevant');
-    return { pass: saidNothing, groups: [], stale: [], nothing, reasons, leaked: [] };
+    const leaked = leakedIn(question, unitsOf(answer).map((text) => tokens(text)), reasons);
+    return { pass: saidNothing && leaked.length === 0, groups: [], stale: [], nothing, reasons, leaked };
   }
   const units = unitsOf(answer).map((text) => tokens(text));
   const groups = (question.must ?? []).map((group) => {
@@ -71,9 +82,7 @@ export function scoreAnswer(question, answer) {
     if (!g.met) reasons.push(`a required fact is missing (one of: ${(question.must[i] ?? []).map((a) => JSON.stringify(a)).join(', ')})`);
   });
   for (const s of stale) if (s.status === 'surfaced') reasons.push(`the old fact ${JSON.stringify(s.phrase)} was given as current`);
-  // a check (R-028 D14): a fact outside the window must not be mentioned at all
-  const leaked = (question.mustNot ?? []).filter((phrase) => units.some((u) => containsPhrase(u, tokens(phrase))));
-  for (const phrase of leaked) reasons.push(`${JSON.stringify(phrase)} is outside the check's window but was mentioned`);
+  const leaked = leakedIn(question, units, reasons);
   const pass = !nothing && groups.every((g) => g.met) && stale.every((s) => s.status !== 'surfaced') && leaked.length === 0;
   return { pass, groups, stale, nothing, reasons, leaked };
 }

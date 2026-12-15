@@ -4,6 +4,7 @@ import { parseArgs, resolveModels, USAGE } from './args.mjs';
 import { compareRuns } from './compare.mjs';
 import { rescoreRun } from './rescore.mjs';
 import { RULES_VERSION } from './score.mjs';
+import { narrowTo } from './scenario.mjs';
 import { padScenario } from './pad.mjs';
 import { seedFacts } from './seed-facts.mjs';
 import { formatReport, summarise } from './report.mjs';
@@ -18,7 +19,7 @@ export function statusLimitsOf(args) {
 
 export const hashOf = (scenario) => createHash('sha256').update(JSON.stringify(scenario)).digest('hex').slice(0, 16);
 /** What a saved brain depends on (R-027 D22): the scenario's id and notes, so adding or changing a question keeps its saved brains usable. */
-export const notesHashOf = (scenario) => hashOf({ id: scenario.id, notes: scenario.notes });
+export const notesHashOf = (scenario) => hashOf({ id: scenario.id, notes: scenario.notes, ...(scenario.brains === undefined ? {} : { brains: scenario.brains }) });
 
 /**
  * @param io.argv  arguments after the command
@@ -69,6 +70,13 @@ export async function main(io) {
     stderr(`The scenarios have problems:\n${loaded.problems.map((p) => `  - ${p}`).join('\n')}\n`);
     return 2;
   }
+  if (args.as !== undefined) {
+    loaded.scenarios = loaded.scenarios.map((s) => narrowTo(s, args.as)).filter((s) => s !== undefined);
+    if (loaded.scenarios.length === 0) {
+      stderr(`No scenario has a question asked by ${args.as.join(' or ')} (--as needs scenarios with brains).\n`);
+      return 2;
+    }
+  }
   if (args.rescore !== undefined) {
     let saved;
     try {
@@ -103,6 +111,12 @@ export async function main(io) {
       return 2;
     }
     scenarios = scenarios.filter((s) => args.only.includes(s.id));
+  }
+
+  const withBrains = scenarios.filter((s) => s.brains !== undefined).map((s) => s.id);
+  if (withBrains.length > 0 && (args.arms.includes('replay') || [...args.pad, ...args.seedFacts].some((n) => n > 0))) {
+    stderr(`${withBrains.join(', ')}: a scenario with shared brains runs with --arms brain only, and without --pad or --seed-facts.\n`);
+    return 2;
   }
 
   let controls = io.defaultControls;
@@ -176,6 +190,7 @@ export async function main(io) {
           ...(saved !== undefined ? [`Brains: rebuilt from ${args.fromBrain} (filed ${saved.savedAt ?? 'at an unknown time'} with ${saved.fileWith ?? 'an unknown model'}); nothing is filed.`] : []),
           ...(args.saveBrain !== undefined ? [`The filed brains will be saved to ${args.saveBrain}.`] : []),
           ...(args.arms.includes('brain') && saved === undefined ? [args.noReplace ? 'Filing: every note is added, none replaces an older one (--no-replace).' : 'Filing: a note that changes an older one may replace it, as the product does.'] : []),
+          ...(args.as === undefined ? [] : [`Only what ${args.as.join(', ')} ask, and only the brains they are in.`]),
           `Arms: ${args.arms.join(', ')}; each question asked ${args.repeat} time${args.repeat === 1 ? '' : 's'} of each answering model.`,
           `Planned: about ${plan.total} real calls (${plan.filing} filing, ${plan.brain} brain answers, ${plan.replay} replay answers).`,
           ...(args.arms.includes('brain') ? [`  files with ${fileWith.label} = ${resolved[fileWith.label]}`] : []),
@@ -204,7 +219,7 @@ export async function main(io) {
 
   const stamp = new Date(startedAt).toISOString().replace(/[:.]/g, '-');
   const json = {
-    kind: 'brain-eval', rulesVersion: RULES_VERSION, startedAt: new Date(startedAt).toISOString(), mode, controls: args.controls ?? null, repeat: args.repeat, arms: args.arms, order: args.order, windowTokens: args.window, pads: args.pad, seedFacts: args.seedFacts, seed: args.seed, replace: !args.noReplace, contextChars: args.contextChars ?? null, checkChars: args.checkChars ?? null,
+    kind: 'brain-eval', rulesVersion: RULES_VERSION, startedAt: new Date(startedAt).toISOString(), mode, controls: args.controls ?? null, repeat: args.repeat, arms: args.arms, ...(args.as === undefined ? {} : { as: args.as }), order: args.order, windowTokens: args.window, pads: args.pad, seedFacts: args.seedFacts, seed: args.seed, replace: !args.noReplace, contextChars: args.contextChars ?? null, checkChars: args.checkChars ?? null,
     fileWith: fileWith.label, answerWith: answerWith.map((m) => m.label), models: resolved, aborted,
     scenarios: scenarios.map((s) => ({ id: s.id, hash: hashOf(s), notes: s.notes.length, questions: s.questions.map((q) => ({ id: q.id, kind: q.kind })) })),
     summary: summarise(results), filing, results,

@@ -138,7 +138,6 @@ describe('must and stale', () => {
     ['a check with neither must nor expectNothing', change((s) => s.questions.push({ id: 'c', kind: 'check', check: 'pulse', after: 'n3', at: '2026-03-03', ask: 'x', mustNot: ['Tablet A'] })), 'or expectNothing for a silent check'],
     ['a silent check with a must', change((s) => s.questions.push({ id: 'c', kind: 'check', check: 'pulse', after: 'n3', at: '2026-03-03', ask: 'x', expectNothing: true, must: [['Tablet B']] })), 'a silent check has no must or stale'],
     ['check on a recall question', change((s) => (s.questions[1].check = 'pulse')), 'check is for check questions only'],
-    ['mustNot on a recall question', change((s) => (s.questions[1].mustNot = ['Tablet A'])), 'mustNot is for check questions only'],
     ['an empty mustNot', change((s) => s.questions.push({ id: 'c', kind: 'check', check: 'pulse', after: 'n3', at: '2026-03-03', ask: 'x', must: [['Tablet B']], mustNot: [] })), 'mustNot must be a non-empty list'],
     ['a mustNot phrase in no note', change((s) => s.questions.push({ id: 'c', kind: 'check', check: 'pulse', after: 'n3', at: '2026-03-03', ask: 'x', must: [['Tablet B']], mustNot: ['Tablet Z'] })), 'leaving it out tests nothing'],
     ['a question asked after the next note', change((s) => (s.questions[1].at = '2026-04-01')), 'at is later than the next note'],

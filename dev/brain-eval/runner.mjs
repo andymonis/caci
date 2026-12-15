@@ -2,6 +2,7 @@
 import { runBrainArm } from './brain-arm.mjs';
 import { padScenario } from './pad.mjs';
 import { runReplayArm } from './replay-arm.mjs';
+import { runSharedArm } from './shared-arm.mjs';
 import { seedFacts } from './seed-facts.mjs';
 import { savedEntry } from './saved-brain.mjs';
 
@@ -35,7 +36,7 @@ export async function runEval({ lib, controls, scenarios, arms, fileWith, answer
         if (arms.includes('brain')) {
           const entry = saved === undefined ? undefined : savedEntry(saved, original.id, pad, size);
           if (saved !== undefined && entry === undefined) throw new Error(`no saved brain for ${original.id} (filler ${pad}, seeded ${size})`);
-          const r = await runBrainArm({ lib, controls, scenario, fileWith, answerWith, makeClient, repeat, replace, seedFacts: entry === undefined ? seedFacts(scenario, size, seed) : [], record, statusLimits, ...(entry === undefined ? {} : { saved: entry }), signal, onResult: collect });
+          const r = scenario.brains !== undefined ? await runSharedArm({ lib, controls, scenario, fileWith, answerWith, makeClient, repeat, replace, record, statusLimits, ...(entry === undefined ? {} : { saved: entry }), signal, onResult: collect }) : await runBrainArm({ lib, controls, scenario, fileWith, answerWith, makeClient, repeat, replace, seedFacts: entry === undefined ? seedFacts(scenario, size, seed) : [], record, statusLimits, ...(entry === undefined ? {} : { saved: entry }), signal, onResult: collect });
           filing.push(...r.filing.map((f) => ({ scenario: scenario.id, pad, seedFacts: size, ...f })));
           if (record && !r.aborted) brains.push({ scenario: original.id, pad, seedFacts: size, filing: r.filing, steps: r.steps });
         }

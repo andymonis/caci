@@ -165,7 +165,7 @@ describe('the phrasings real models used to explain a change (first real run, 20
   it('the stems and phrases are lists the README can name', () => {
     expect(CUE_STEMS).toContain('replac');
     expect(CUE_STEMS).toContain('origin');
-    expect(RULES_VERSION).toBe(3);
+    expect(RULES_VERSION).toBe(4);
   });
   it('a stem inside a longer unrelated word in another point does not excuse it', () => {
     const s = scoreAnswer(appt, answer('Tablets', 'Appointment is 10 March.', 'The movie night is 12 March.'));
@@ -226,6 +226,6 @@ describe('rules version 3: wordings from the Opus answers of 2026-12-10', () => 
     expect(scoreAnswer(weather, { headline: 'It will be sunny.', points: [], nothing: false }).pass).toBe(false);
   });
   it('the rules version says these rules scored it', () => {
-    expect(RULES_VERSION).toBe(3);
+    expect(RULES_VERSION).toBe(4);
   });
 });

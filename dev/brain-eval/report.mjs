@@ -146,6 +146,13 @@ function section({ results: all, filing, meta }) {
     return [arm, model, c.n, pct(c.passRate), pct(c.staleSurfacedRate), pct(c.supersededRate), c.errors + (c.overWindow ? ` (${c.overWindow} over window)` : ''), `${c.tokens.inputTokens}/${c.tokens.outputTokens}`];
   })]));
 
+  // questions that wait for a spec not built yet (R-030 T-426): counted apart, so what is built is not judged by them
+  const waiting = unique(results.map((r) => r.needs).filter((x) => x !== undefined)).sort();
+  if (waiting.length > 0) {
+    const count = (mine) => `${mine.filter((r) => r.pass).length} of ${mine.length} pass`;
+    out.push('', `Questions that wait for a spec that is not built: ${waiting.map((w) => `${w}, ${count(results.filter((r) => r.needs === w))}`).join('; ')}. Every other question: ${count(results.filter((r) => r.needs === undefined))}.`);
+  }
+
   out.push('', 'By kind of question (pass rate)');
   out.push(table([['arm', 'model', ...s.kinds], ...Object.entries(s.cells).map(([key, c]) => {
     const [arm, model] = key.split('|');
@@ -179,7 +186,7 @@ function section({ results: all, filing, meta }) {
   const qkeys = unique(results.map((r) => `${r.scenario}/${r.question}`));
   out.push(table([['question', 'kind', ...labels.map((l) => l.replace('|', ' '))], ...qkeys.map((qk) => {
     const mine = results.filter((r) => `${r.scenario}/${r.question}` === qk);
-    return [qk, mine[0].kind, ...labels.map((l) => {
+    return [`${qk}${mine[0].as === undefined ? '' : ` (${mine[0].as})`}${mine[0].needs === undefined ? '' : `, needs ${mine[0].needs}`}`, mine[0].kind, ...labels.map((l) => {
       const [arm, model] = l.split('|');
       const cell = mine.filter((r) => r.arm === arm && r.model === model);
       return cell.length === 0 ? '-' : `${cell.filter((r) => r.pass).length}/${cell.length}`;
@@ -209,9 +216,15 @@ function retrievalSection(all, out) {
     }
   }
   // checks (R-028 D14): a fact outside the window that reached the context is a miss too
+  leakLines(brain.filter((r) => r.kind === 'check'), 'Checks whose context held a fact outside their window', out);
+  // a person who runs no brain (R-030): something that is not for them reached the model
+  leakLines(brain.filter((r) => r.kind !== 'check'), 'Questions whose context held something that is not for the person who asked', out);
+}
+
+function leakLines(brain, title, out) {
   const leaks = unique(brain.filter((r) => r.diagnostic?.leaked?.length > 0).map((r) => `${r.scenario}/${r.question}`));
   if (leaks.length > 0) {
-    out.push(`  Checks whose context held a fact outside their window (${leaks.length}):`);
+    out.push(`  ${title} (${leaks.length}):`);
     for (const qk of leaks) {
       const mine = brain.filter((r) => `${r.scenario}/${r.question}` === qk);
       out.push(`    ${qk}: ${unique(mine.flatMap((r) => r.diagnostic?.leaked ?? [])).map((x) => JSON.stringify(x)).join(', ')} in ${mine.filter((r) => r.diagnostic?.leaked?.length > 0).length} of ${mine.length}`);
@@ -228,6 +241,11 @@ function filingLines(filing, results, out) {
     const counts = replacementCounts(filing, results);
     if (counts !== null) out.push(`Replacing: ${counts.notes} notes replaced ${counts.removed} older notes and left ${counts.tidied} empty categories to be tidied; ${counts.wrong} failed answers lost their fact to a deletion (see "replace" above).`);
   }
+  const marked = filing.filter((f) => f.audiences?.length > 0);
+  if (marked.length > 0) {
+    out.push('', `Who each fact was marked for, in the brains whose members see only their own entries (${marked.reduce((n, f) => n + f.audiences.length, 0)} facts; check them against the notes)`);
+    for (const f of marked) for (const a of f.audiences) out.push(`  ${f.note}  ${a.for}: ${a.text}`);
+  }
 }
 
 function failureLines(results, out) {
@@ -236,7 +254,7 @@ function failureLines(results, out) {
     out.push('', `Failures (${failures.length}${failures.length > 20 ? ', first 20' : ''})`);
     for (const f of failures.slice(0, 20)) {
       const said = f.error !== null ? `error ${f.error.code ?? f.error.source}` : f.overWindow ? 'not sent: over the window' : f.answer === null ? 'no answer' : JSON.stringify([f.answer.headline, ...f.answer.points]).slice(0, 300);
-      out.push(`  ${f.arm} ${f.model} ${f.scenario}/${f.question}${f.run > 1 ? ` #${f.run}` : ''}: ${f.score.reasons.join('; ') || 'failed'}`, `      ${said}`);
+      out.push(`  ${f.arm} ${f.model} ${f.scenario}/${f.question}${f.run > 1 ? ` #${f.run}` : ''}: ${f.score.reasons.join('; ') || 'failed'}${f.diagnostic?.keptBack?.some(Boolean) ? ' (it is in the brain, marked as not for them)' : ''}${f.needs === undefined ? '' : ` [needs ${f.needs}]`}`, `      ${said}`);
     }
   }
 }

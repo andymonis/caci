@@ -20,6 +20,7 @@ request) and replay (every raw note shown to the model in time order). Scores ea
 
   --scenarios DIR    the folder of scenario files. Default: dev/brain-eval/scenarios
   --only a,b         run only these scenario ids
+  --as a,b           scenarios with shared brains: ask only these people's questions, and file only the brains they are in
   --file-with m      the model that files the notes into the brain (a tier or an exact model id). Default: ${DEFAULT_FILE_WITH}
   --answer-with a,b  the models that answer the questions. Default: ${DEFAULT_ANSWER_WITH.join(',')}. "none" builds and scores each
                      context (retrieval recall) and asks no model: with the brain arm only, and not with other models
@@ -48,14 +49,14 @@ request) and replay (every raw note shown to the model in time order). Scores ea
 
 A real run needs ANTHROPIC_API_KEY, costs money, and sends the scenarios' notes to Anthropic. Use invented text only.`;
 
-const FLAGS_WITH_VALUE = ['--scenarios', '--only', '--file-with', '--answer-with', '--arms', '--repeat', '--order', '--pad', '--seed-facts', '--seed', '--save-brain', '--from-brain', '--window', '--context-chars', '--check-chars', '--controls', '--rescore', '--out'];
+const FLAGS_WITH_VALUE = ['--scenarios', '--only', '--as', '--file-with', '--answer-with', '--arms', '--repeat', '--order', '--pad', '--seed-facts', '--seed', '--save-brain', '--from-brain', '--window', '--context-chars', '--check-chars', '--controls', '--rescore', '--out'];
 const FLAGS = ['--demo', '--yes', '--help', '--force', '--no-replace'];
 const list = (text) => text.split(',').map((s) => s.trim()).filter(Boolean);
 
 /** `{ ok: true, value }` or `{ ok: false, message }`. */
 export function parseArgs(argv) {
   const value = {
-    scenarios: undefined, only: undefined, fileWith: DEFAULT_FILE_WITH, answerWith: [...DEFAULT_ANSWER_WITH], arms: [...ARMS], repeat: DEFAULT_REPEAT,
+    scenarios: undefined, only: undefined, as: undefined, fileWith: DEFAULT_FILE_WITH, answerWith: [...DEFAULT_ANSWER_WITH], arms: [...ARMS], repeat: DEFAULT_REPEAT,
     order: ORDERS[0], pad: [0], seedFacts: [0], seed: 1, saveBrain: undefined, fromBrain: undefined, window: DEFAULT_WINDOW_TOKENS, contextChars: undefined, checkChars: undefined, controls: undefined, compare: undefined, rescore: undefined, force: false, demo: false, yes: false, noReplace: false, out: 'brain-eval-results', help: false,
   };
   for (let i = 0; i < argv.length; i++) {
@@ -84,6 +85,10 @@ export function parseArgs(argv) {
       const only = [...new Set(list(next))];
       if (only.length === 0) return { ok: false, message: '--only needs at least one scenario id' };
       value.only = only;
+    } else if (arg === '--as') {
+      const people = [...new Set(list(next))];
+      if (people.length === 0) return { ok: false, message: '--as needs at least one person' };
+      value.as = people;
     } else if (arg === '--file-with') {
       const one = list(next);
       if (one.length !== 1) return { ok: false, message: '--file-with takes exactly one model' };
