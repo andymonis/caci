@@ -1,4 +1,5 @@
 import type { Mutation, Op } from '../graph_store/index.js';
+import { audienceKey } from './audience.js';
 import { wordsOf, type Candidate, type EarlierFact } from './candidates.js';
 
 // Conflicts (R-027 D5, D14): a new note that would overwrite a confirmed fact, or bring back a value the brain has already
@@ -13,6 +14,8 @@ export interface ProposedFact {
   readonly title: string;
   readonly summary: string;
   readonly key?: string;
+  /** Who the fact is for (R-030), as `audienceKey` says it; absent for organisers and in a brain without audiences. */
+  readonly audience?: string;
 }
 
 export interface Conflict {
@@ -52,7 +55,8 @@ export function proposedFacts(mutation: Mutation): ProposedFact[] {
     if (op.op !== 'upsertNode' || op.partition !== 'item') continue;
     const d = (op.data ?? {}) as Record<string, unknown>;
     if (d['state'] === 'superseded') continue;
-    out.push({ id: op.id, title: typeof d['title'] === 'string' ? d['title'] : '', summary: typeof d['summary'] === 'string' ? d['summary'] : '', ...(typeof d['key'] === 'string' ? { key: d['key'] } : {}) });
+    const audience = audienceKey(d);
+    out.push({ id: op.id, title: typeof d['title'] === 'string' ? d['title'] : '', summary: typeof d['summary'] === 'string' ? d['summary'] : '', ...(typeof d['key'] === 'string' ? { key: d['key'] } : {}), ...(audience === undefined ? {} : { audience }) });
   }
   return out;
 }
@@ -68,15 +72,18 @@ export function findConflicts(input: { readonly facts: readonly ProposedFact[]; 
   const taken = new Set<string>();
   for (const current of input.replaced) {
     if (current.confirmed !== true || taken.has(current.id)) continue;
-    const proposed = input.facts.find((f) => sameKey(f.key, current.key)) ?? (input.facts[0] as ProposedFact);
+    // only facts for the same people can be about the same thing (R-030 D11); without audiences that is every fact
+    const same = input.facts.filter((f) => f.audience === current.audience);
+    const proposed = same.find((f) => sameKey(f.key, current.key)) ?? same[0];
+    if (proposed === undefined) continue;
     out.push({ kind: 'confirmed', current, proposed });
     taken.add(current.id);
   }
   for (const proposed of input.facts) {
-    const current = input.candidates.find((c) => sameKey(c.key, proposed.key));
+    const current = input.candidates.find((c) => c.audience === proposed.audience && sameKey(c.key, proposed.key));
     if (current === undefined || taken.has(current.id)) continue;
     if (sameValue(current.summary, proposed.summary, proposed.key)) continue;
-    if (!input.history.some((h) => sameKey(h.key, proposed.key) && sameValue(h.summary, proposed.summary, proposed.key))) continue;
+    if (!input.history.some((h) => h.audience === proposed.audience && sameKey(h.key, proposed.key) && sameValue(h.summary, proposed.summary, proposed.key))) continue;
     out.push({ kind: 'restates', current, proposed });
     taken.add(current.id);
   }

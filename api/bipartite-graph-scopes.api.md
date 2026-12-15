@@ -99,6 +99,8 @@ export interface ResolvedScope {
     readonly scope: Scope;
     // (undocumented)
     readonly userId: string;
+    // Warning: (ae-forgotten-export) The symbol "CircleVisibility" needs to be exported by the entry point index.d.ts
+    readonly visibility?: CircleVisibility;
     readonly whole: boolean;
 }
 

@@ -144,6 +144,19 @@ export interface CirclePatch {
 }
 
 // @public
+export interface CirclePeople {
+    // (undocumented)
+    readonly entries: ReadonlyArray<{
+        readonly handle: string;
+        readonly name: string;
+    }>;
+    readonly members: ReadonlyArray<{
+        readonly name: string;
+        readonly handles: readonly string[];
+    }>;
+}
+
+// @public
 export interface CircleRecord {
     readonly createdAt: number;
     // (undocumented)
@@ -276,6 +289,13 @@ export interface CreateCircleLimits {
     // (undocumented)
     readonly maxCirclesPerUser: number;
 }
+
+// @public
+export function createCirclePeople(init: {
+    readonly circles: Pick<CircleStore, 'listMembers'>;
+    readonly entries: Pick<EntryStore, 'list'>;
+    readonly directory: Pick<UserStore, 'get'>;
+}): (circleId: string) => Promise<CirclePeople>;
 
 // @public
 export interface CreatedJoinLink {

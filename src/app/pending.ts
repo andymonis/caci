@@ -1,6 +1,7 @@
 import { err, ok, type Mutation, type Result } from '../graph_store/index.js';
 import type { TokenUsage } from '../llm/index.js';
 import { appError, type AppError } from './errors.js';
+import type { FactAudienceChoice } from './audience.js';
 import type { Conflict } from './conflicts.js';
 import type { ProposalSummary } from './summary.js';
 
@@ -28,6 +29,8 @@ export interface PendingProposal {
    */
   readonly conflicts?: readonly Conflict[];
   readonly withNew?: { readonly mutation: Mutation; readonly summary: ProposalSummary };
+  /** Who each new fact is for (R-030 D13), in the order of the facts. Absent in a brain whose members see everything. */
+  readonly audiences?: readonly FactAudienceChoice[];
   readonly createdAt: number;
   /** After this moment (in the controller's clock) the proposal can no longer be approved. */
   readonly expiresAt: number;

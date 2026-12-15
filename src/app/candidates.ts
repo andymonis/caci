@@ -1,4 +1,5 @@
 import { err, ok, query, type GraphError, type GraphOptions, type JsonObject, type Query, type Result, type StorageAdapter } from '../graph_store/index.js';
+import { audienceKey } from './audience.js';
 import { isCurrentFact } from './fact-state.js';
 
 // Candidate items (R-014 D7): the existing items of ONE scope that a new note may be replacing. Found by the controller, not the
@@ -14,6 +15,8 @@ export interface Candidate {
   readonly key?: string;
   /** True when the fact was marked confirmed (R-027 D8): replacing it is a conflict to ask about (D14). Not shown to the model. */
   readonly confirmed?: true;
+  /** Who the fact is for (R-030), as `audienceKey` says it; absent for organisers and in a brain without audiences. Not shown to the model. */
+  readonly audience?: string;
 }
 
 /** A superseded fact that has a key (R-027 D14 b): an earlier value of that key, which a new note must not quietly bring back. */
@@ -21,6 +24,7 @@ export interface EarlierFact {
   readonly id: string;
   readonly key: string;
   readonly summary: string;
+  readonly audience?: string;
 }
 
 export interface CandidateOptions {
@@ -84,7 +88,8 @@ export function madeAt(id: string, data: JsonObject | undefined): number {
   return 0;
 }
 
-interface Scored extends Omit<Candidate, 'confirmed'> {
+interface Scored extends Omit<Candidate, 'confirmed' | 'audience'> {
+  readonly audience: string | undefined;
   readonly confirmed: boolean;
   readonly shared: number;
   /** 1 when every word of the item's stored key is in the note (R-015 D5), else 0. */
@@ -92,11 +97,11 @@ interface Scored extends Omit<Candidate, 'confirmed'> {
   readonly at: number;
 }
 
-/** The text of an item that is matched: its title and summary, and any other text it holds (but not who made it). */
+/** The text of an item that is matched: its title and summary, and any other text it holds (but not who made it or who it is for). */
 function matchText(data: JsonObject | undefined): string {
   if (data === undefined) return '';
   return Object.entries(data)
-    .filter(([key, value]) => key !== 'contributedBy' && typeof value === 'string')
+    .filter(([key, value]) => key !== 'contributedBy' && key !== 'audience' && key !== 'entry' && typeof value === 'string')
     .map(([, value]) => value as string)
     .join(' ');
 }
@@ -134,6 +139,7 @@ export function rankCandidates(note: string, items: Iterable<ItemRow>, options: 
       shared,
       at: madeAt(item.id, item.data),
       confirmed: item.data?.['confirmed'] === true,
+      audience: audienceKey(item.data),
     });
   }
   scored.sort((a, b) => b.keyHit - a.keyHit || b.shared - a.shared || b.at - a.at || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
@@ -143,7 +149,7 @@ export function rankCandidates(note: string, items: Iterable<ItemRow>, options: 
     const size = [...s.title].length + [...s.summary].length + [...(s.key ?? '')].length;
     if (used + size > maxChars) break;
     used += size;
-    out.push({ id: s.id, title: s.title, summary: s.summary, ...(s.key === undefined ? {} : { key: s.key }), ...(s.confirmed ? { confirmed: true as const } : {}) });
+    out.push({ id: s.id, title: s.title, summary: s.summary, ...(s.key === undefined ? {} : { key: s.key }), ...(s.confirmed ? { confirmed: true as const } : {}), ...(s.audience === undefined ? {} : { audience: s.audience }) });
   }
   return out;
 }
@@ -194,7 +200,8 @@ export async function readCandidatesAndHistory(adapter: StorageAdapter, graphId:
   const history: EarlierFact[] = [];
   for (const row of rows) {
     if (isCurrentFact(row.data) || typeof row.data?.key !== 'string' || typeof row.data?.summary !== 'string') continue;
-    history.push({ id: row.id, key: clip(row.data.key, KEY_CLIP), summary: clip(row.data.summary, SUMMARY_CLIP) });
+    const audience = audienceKey(row.data);
+    history.push({ id: row.id, key: clip(row.data.key, KEY_CLIP), summary: clip(row.data.summary, SUMMARY_CLIP), ...(audience === undefined ? {} : { audience }) });
   }
   return ok({ candidates: rankCandidates(note, rows, options), history, counts });
 }

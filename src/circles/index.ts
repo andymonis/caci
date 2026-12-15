@@ -21,3 +21,5 @@ export { compareEntries, createMemoryEntryStore, DEFAULT_HANDLE_WORD, ENTRY_HAND
 export type { Entry, EntryStore } from './entries.js';
 export { createEntryController } from './entry-controller.js';
 export type { EntryController, EntryControllerInit, EntryView } from './entry-controller.js';
+export { createCirclePeople } from './people.js';
+export type { CirclePeople } from './people.js';

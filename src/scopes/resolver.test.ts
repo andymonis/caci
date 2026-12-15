@@ -51,7 +51,7 @@ describe.each(['memory', 'sqlite'] as const)('resolving a scope over the %s circ
     const { w, r } = make(kind);
     const c = await w.circle(1, 'ann', [['bob', 'member']]);
     const got = await r.resolve(w.token('bob'), circle(c), 'capture');
-    expect(got).toEqual({ ok: true, value: { userId: w.id('bob'), scope: { kind: 'circle', circleId: c }, graphId: `circle-${c}`, provenance: { kind: 'circle', circleId: c, circleName: 'Circle 1' }, role: 'member', whole: true, reader: expect.any(Function) } });
+    expect(got).toEqual({ ok: true, value: { userId: w.id('bob'), scope: { kind: 'circle', circleId: c }, graphId: `circle-${c}`, provenance: { kind: 'circle', circleId: c, circleName: 'Circle 1' }, role: 'member', visibility: 'shared', whole: true, reader: expect.any(Function) } });
     expect(Object.isFrozen((got as { value: object }).value)).toBe(true);
   });
 
@@ -190,8 +190,8 @@ describe.each(['memory', 'sqlite'] as const)('the scopes a person may read, over
       ok: true,
       value: [
         { userId: w.id('bob'), scope: { kind: 'personal' }, graphId: `user-${w.id('bob')}`, provenance: { kind: 'personal' }, whole: true, reader: expect.any(Function) },
-        { userId: w.id('bob'), scope: { kind: 'circle', circleId: cid(1) }, graphId: `circle-${cid(1)}`, provenance: { kind: 'circle', circleId: cid(1), circleName: 'Circle 1' }, role: 'owner', whole: true, reader: expect.any(Function) },
-        { userId: w.id('bob'), scope: { kind: 'circle', circleId: cid(3) }, graphId: `circle-${cid(3)}`, provenance: { kind: 'circle', circleId: cid(3), circleName: 'Circle 3' }, role: 'observer', whole: true, reader: expect.any(Function) },
+        { userId: w.id('bob'), scope: { kind: 'circle', circleId: cid(1) }, graphId: `circle-${cid(1)}`, provenance: { kind: 'circle', circleId: cid(1), circleName: 'Circle 1' }, role: 'owner', visibility: 'shared', whole: true, reader: expect.any(Function) },
+        { userId: w.id('bob'), scope: { kind: 'circle', circleId: cid(3) }, graphId: `circle-${cid(3)}`, provenance: { kind: 'circle', circleId: cid(3), circleName: 'Circle 3' }, role: 'observer', visibility: 'shared', whole: true, reader: expect.any(Function) },
       ],
     });
     const v = (got as { value: readonly object[] }).value;

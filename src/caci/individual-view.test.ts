@@ -299,3 +299,83 @@ describe('only organisers file into an individual brain (R-030 D10)', () => {
     expect(await w.caci.propose(w.tokens.dan, { ...NOTE, scope: scopeOf(id) })).toMatchObject({ ok: false, error: { error: { code: 'NOT_FOUND', message: 'no such circle' } } });
   });
 });
+
+describe('a note filed by an organiser reaches the people it is for (R-030 D8, D11, D13)', () => {
+  const setUp = async () => {
+    const { w, id } = await ride(SHOWN);
+    const uid = (name: string) => (w.graphIds[name] as string).slice('user-'.length);
+    await w.entries.create({ circleId: id, handle: 'entry_rider1', name: 'Rider1', userId: uid('cat'), createdAt: 1 });
+    await w.entries.create({ circleId: id, handle: 'entry_rider2', name: 'Rider2', createdAt: 1 });
+    const file = async (text: string) => {
+      const made = await w.caci.propose(w.tokens.ann, { text, scope: scopeOf(id) });
+      if (!made.ok) throw new Error(JSON.stringify(made.error));
+      return made.value;
+    };
+    const texts = async (who: string) => {
+      const r = await w.caci.searchFacts(w.tokens[who], { text: 'Rider1 Rider2 Rider9 paid taken ride bring', scope: scopeOf(id), limit: 50 });
+      return r.ok ? r.value.items.map((i) => i.summary) : [];
+    };
+    return { w, id, file, texts };
+  };
+
+  it('each person sees their own payment, everyone the details, and only the organisers the money', async () => {
+    const { w, file, texts } = await setUp();
+    const made = await file('Rider1 and Rider2 have entered and paid. Please bring a spare tube. 70 pounds taken.');
+    expect(made.audiences).toEqual([
+      { fact: 1, title: expect.any(String), summary: 'Rider1 has entered and paid.', audience: 'entry', entry: { handle: 'entry_rider1', name: 'Rider1' } },
+      { fact: 2, title: expect.any(String), summary: 'Rider2 has entered and paid.', audience: 'entry', entry: { handle: 'entry_rider2', name: 'Rider2' } },
+      { fact: 3, title: expect.any(String), summary: 'Please bring a spare tube.', audience: 'everyone' },
+      { fact: 4, title: expect.any(String), summary: '70 pounds taken.', audience: 'organisers' },
+    ]);
+    expect(made.text).toContain('Rider1 has entered and paid.: Rider1 and the organisers');
+    expect((await w.caci.approve(w.tokens.ann, made.id)).ok).toBe(true);
+    const cat = await texts('cat');
+    expect(cat).toContain('Rider1 has entered and paid.');
+    expect(cat).toContain('Please bring a spare tube.');
+    expect(JSON.stringify(cat)).not.toMatch(/Rider2|taken/);
+    expect(JSON.stringify(await texts('dan'))).not.toMatch(/Rider1|Rider2|taken/);
+    expect(JSON.stringify(await texts('bob'))).toMatch(/Rider2.*/);
+    expect(await texts('bob')).toContain('70 pounds taken.');
+  });
+
+  it('a name with no entry, and a detail that names a member, stay with the organisers (IV-AC-04)', async () => {
+    const { w, file, texts } = await setUp();
+    const unknown = await file('Rider9 has paid.');
+    expect(unknown.audiences?.[0]).toMatchObject({ audience: 'organisers', unknownName: 'Rider9' });
+    const naming = await file('Please bring cakes with cat to the ride.');
+    expect(naming.audiences?.[0]).toMatchObject({ audience: 'organisers', names: ['cat'] });
+    for (const p of [unknown, naming]) expect((await w.caci.approve(w.tokens.ann, p.id)).ok).toBe(true);
+    for (const who of ['cat', 'dan']) expect(JSON.stringify(await texts(who))).not.toMatch(/Rider9|cakes/);
+    expect(JSON.stringify(await texts('ann'))).toMatch(/Rider9/);
+  });
+
+  it('the model is sent the note and what the brain holds, and neither the handles nor the people', async () => {
+    const { w, file } = await setUp();
+    const before = w.modelCalls.length;
+    await file('Please bring a spare tube.');
+    const sent = JSON.stringify(w.modelCalls.slice(before));
+    for (const secret of ['entry_rider1', 'Rider1', 'Rider2', '"cat"']) expect(sent, secret).not.toContain(secret);
+  });
+
+  it('when the names cannot be read nothing is filed and the model is not asked', async () => {
+    const { w, id } = await ride(SHOWN);
+    const list = w.entries.list;
+    w.entries.list = async () => { throw new Error('/secret'); };
+    const before = w.modelCalls.length;
+    const r = await w.caci.propose(w.tokens.ann, { text: 'x y z', scope: scopeOf(id) });
+    expect(r.ok).toBe(false);
+    expect(JSON.stringify(r)).not.toContain('secret');
+    expect(w.modelCalls.length).toBe(before);
+    w.entries.list = list;
+    expect((await w.caci.propose(w.tokens.ann, { text: 'x y z', scope: scopeOf(id) })).ok).toBe(true);
+  });
+
+  it('in a shared circle and in one\'s own brain nothing is marked', async () => {
+    const { w, id } = await ride(SHOWN, 'shared');
+    for (const scope of [scopeOf(id), undefined]) {
+      const made = await w.caci.propose(w.tokens.ann, { text: 'Rider1 and Rider2 have paid.', ...(scope === undefined ? {} : { scope }) });
+      expect(made.ok && 'audiences' in made.value).toBe(false);
+      expect(JSON.stringify(made)).not.toContain('audience');
+    }
+  });
+});

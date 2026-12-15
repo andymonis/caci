@@ -40,6 +40,12 @@ export interface Approved {
     readonly written: WriteOutput;
 }
 
+// @public (undocumented)
+export type Audience = 'everyone' | 'entry' | 'organisers';
+
+// @public
+export function audienceKey(data: unknown): string | undefined;
+
 // @public
 export interface AudioInput {
     // (undocumented)
@@ -52,6 +58,7 @@ export interface AudioInput {
 
 // @public
 export interface Candidate {
+    readonly audience?: string;
     readonly confirmed?: true;
     // (undocumented)
     readonly id: string;
@@ -68,6 +75,11 @@ export interface CandidateOptions {
     readonly maxChars?: number;
     readonly maxRead?: number;
 }
+
+// Warning: (ae-forgotten-export) The symbol "Mutation" needs to be exported by the entry point index.d.ts
+//
+// @public
+export function chooseAudiences(mutation: Mutation, said: ReadonlyMap<string, string>, people: FilingPeople, categoryNames: ReadonlyMap<string, string>): FactAudienceChoice[];
 
 // @public (undocumented)
 export interface Conflict {
@@ -156,6 +168,9 @@ export const DEFAULT_CONTROLLER_OPTIONS: Readonly<{
 }>;
 
 // @public
+export function describeAudiences(choices: readonly FactAudienceChoice[], titleOf: (item: string) => string): string;
+
+// @public
 export function describeConflicts(conflicts: readonly Conflict[]): string;
 
 // @public
@@ -163,6 +178,8 @@ export function describeSummary(summary: ProposalSummary): string;
 
 // @public
 export interface EarlierFact {
+    // (undocumented)
+    readonly audience?: string;
     // (undocumented)
     readonly id: string;
     // (undocumented)
@@ -177,6 +194,27 @@ export interface ExistingNodes {
     readonly categories: readonly string[];
     // (undocumented)
     readonly items: readonly string[];
+}
+
+// @public
+export interface FactAudienceChoice {
+    // (undocumented)
+    readonly audience: Audience;
+    readonly entry?: string;
+    readonly entryName?: string;
+    readonly item: string;
+    readonly names?: readonly string[];
+    readonly unknownName?: string;
+}
+
+// @public
+export interface FilingPeople {
+    // (undocumented)
+    readonly entries: ReadonlyArray<{
+        readonly handle: string;
+        readonly name: string;
+    }>;
+    readonly members: readonly NamedPerson[];
 }
 
 // @public
@@ -236,8 +274,6 @@ export interface ItemRow {
     readonly id: string;
 }
 
-// Warning: (ae-forgotten-export) The symbol "Mutation" needs to be exported by the entry point index.d.ts
-//
 // @public
 export function keepCurrent(mutation: Mutation, conflicts: readonly Conflict[]): Mutation;
 
@@ -251,6 +287,13 @@ export interface Link {
 
 // @public
 export function madeAt(id: string, data: JsonObject | undefined): number;
+
+// @public
+export interface NamedPerson {
+    readonly handles: readonly string[];
+    // (undocumented)
+    readonly name: string;
+}
 
 // @public
 export function normaliseInput(input: unknown, normalisers?: Normalisers): Promise<Result<string, AppError>>;
@@ -275,6 +318,7 @@ export function parseInput(value: unknown): Result<Input, AppError>;
 export interface PendingProposal {
     // (undocumented)
     readonly attempts: 1 | 2;
+    readonly audiences?: readonly FactAudienceChoice[];
     readonly conflicts?: readonly Conflict[];
     readonly context: {
         readonly categoriesRead: number;
@@ -310,6 +354,9 @@ export interface PendingProposal {
 }
 
 // @public
+export function peopleNamed(text: string, people: readonly NamedPerson[]): NamedPerson[];
+
+// @public
 export interface ProposalSummary {
     readonly facts: readonly AddedFact[];
     // (undocumented)
@@ -326,6 +373,7 @@ export interface ProposalSummary {
 
 // @public
 export interface ProposedFact {
+    readonly audience?: string;
     // (undocumented)
     readonly id: string;
     // (undocumented)
@@ -343,6 +391,7 @@ export function proposedFacts(mutation: Mutation): ProposedFact[];
 export interface ProposeOptions {
     // Warning: (ae-forgotten-export) The symbol "CategoriseOptions" needs to be exported by the entry point index.d.ts
     readonly categorise?: CategoriseOptions;
+    readonly people?: FilingPeople;
     readonly stamp?: {
         readonly contributedBy: string;
     };
@@ -399,6 +448,12 @@ export function sameValue(a: string, b: string, key: string | undefined): boolea
 export function summarise(mutation: Mutation, existing: ExistingNodes, offered?: readonly RemovedItem[]): Result<ProposalSummary, AppError>;
 
 // @public
+export function takeFor(mutation: Mutation): {
+    readonly mutation: Mutation;
+    readonly said: ReadonlyMap<string, string>;
+};
+
+// @public
 export interface TextInput {
     // (undocumented)
     readonly kind: 'text';
@@ -415,6 +470,9 @@ export interface TidiedCategory {
 }
 
 // @public
+export function withAudiences(mutation: Mutation, choices: readonly FactAudienceChoice[]): Mutation;
+
+// @public
 export function withMonthLinks(mutation: Mutation): Mutation;
 
 // @public
@@ -422,8 +480,8 @@ export function wordsOf(text: string): Set<string>;
 
 // Warnings were encountered during analysis:
 //
-// dist/app/controller.d.ts:14:5 - (ae-forgotten-export) The symbol "GraphError" needs to be exported by the entry point index.d.ts
-// dist/app/controller.d.ts:17:5 - (ae-forgotten-export) The symbol "LlmError" needs to be exported by the entry point index.d.ts
+// dist/app/controller.d.ts:15:5 - (ae-forgotten-export) The symbol "GraphError" needs to be exported by the entry point index.d.ts
+// dist/app/controller.d.ts:18:5 - (ae-forgotten-export) The symbol "LlmError" needs to be exported by the entry point index.d.ts
 
 // (No @packageDocumentation comment for this package)
 

@@ -1,4 +1,4 @@
-import { isCurrentFact, isMonthOp, type ConflictChoice, type ControllerError, type Controller, type PendingProposal, type ProposalSummary } from '../app/index.js';
+import { isCurrentFact, isMonthOp, type ConflictChoice, type ControllerError, type Controller, type PendingProposal, type ProposalSummary, type FactAudienceChoice, type FilingPeople } from '../app/index.js';
 import { err, ok, type JsonValue, type Result, type StorageAdapter } from '../graph_store/index.js';
 import { createRegistrationThrottle as createWindowLimiter, type Authenticated, type UserController } from '../users/index.js';
 import { parseScope, PERSONAL, WHOLE, type Provenance, type ResolvedScope, type ScopeResolver, type ScopesError, type Scope } from '../scopes/index.js';
@@ -66,6 +66,11 @@ export interface CaciControllerInit {
   readonly usage?: UsageRecorder;
   /** What a check (a pulse, coming-up or long-range) is recorded as: `check` for the apps, `agent-check` for an agent's pulse (R-024 D9). Default `check`. */
   readonly checkCapability?: 'check' | 'agent-check';
+  /**
+   * Who takes part in a circle (R-030 D11, D13), asked when a note is filed into one whose members see only their own entries, so that each
+   * fact can be marked with who it is for. Never sent to a model. Without it, or when it fails, nothing can be filed into such a circle.
+   */
+  readonly people?: (circleId: string) => Promise<FilingPeople>;
   /** The vocabulary of verbs a person can apply to a fact (R-025 D9), read by the service from `controls/verbs.json`. Without it the verb operations are not available. */
   readonly verbs?: Verbs;
   /** Each person's private record of the facts they have dealt with (R-025 D16). Without it the verb operations are not available. */
@@ -92,6 +97,22 @@ export interface ProposalView {
    * the brain's value; `{ choices: [{ conflict, use: "new" }] }` writes the note's. Absent when there are none.
    */
   readonly conflicts?: readonly ConflictView[];
+  /** Who will see each new fact (R-030 D13), numbered from 1 in the order of the note. Only for a circle whose members see only their own entries. */
+  readonly audiences?: readonly AudienceView[];
+}
+
+/** Who one new fact is for, as the organiser sees it before approving. */
+export interface AudienceView {
+  readonly fact: number;
+  readonly title: string;
+  readonly summary: string;
+  readonly audience: 'everyone' | 'entry' | 'organisers';
+  /** For `entry`: whose. */
+  readonly entry?: { readonly handle: string; readonly name: string };
+  /** The note names this person and no entry has the name, so the fact is for organisers unless an entry is made. */
+  readonly unknownName?: string;
+  /** The fact is held back to organisers because it names these people. */
+  readonly names?: readonly string[];
 }
 
 /** One conflict as a person sees it. */
@@ -342,6 +363,21 @@ export function viewOf(proposal: PendingProposal, mode: 'demo' | 'anthropic', sc
     ...(proposal.conflicts === undefined || proposal.conflicts.length === 0
       ? {}
       : { conflicts: Object.freeze(proposal.conflicts.map((c, i) => Object.freeze({ conflict: i + 1, kind: c.kind, current: Object.freeze({ title: c.current.title, summary: c.current.summary }), proposed: Object.freeze({ title: c.proposed.title, summary: c.proposed.summary }) }))) }),
+    ...(proposal.audiences === undefined ? {} : { audiences: Object.freeze(proposal.audiences.map((c, i) => audienceView(proposal, c, i + 1))) }),
+  });
+}
+
+function audienceView(proposal: PendingProposal, c: FactAudienceChoice, fact: number): AudienceView {
+  // a fact that a conflict leaves out is not in the summary, but it is in the proposal as the note made it
+  const added = [...proposal.summary.facts, ...(proposal.withNew?.summary.facts ?? [])].find((f) => f.id === c.item);
+  return Object.freeze({
+    fact,
+    title: added?.title ?? '',
+    summary: added?.summary ?? '',
+    audience: c.audience,
+    ...(c.audience === 'entry' && c.entry !== undefined ? { entry: Object.freeze({ handle: c.entry, name: c.entryName ?? c.entry }) } : {}),
+    ...(c.unknownName === undefined ? {} : { unknownName: c.unknownName }),
+    ...(c.names === undefined ? {} : { names: c.names }),
   });
 }
 
@@ -1101,12 +1137,22 @@ export function createCaciController(init: CaciControllerInit): CaciController {
       // where the note will be written is decided here, once, and bound to the proposal: a circle needs a current member who may capture
       let graphId = me.value.graphId;
       let circle: Held['circle'];
+      let people: FilingPeople | undefined;
       if (parsed.value.kind === 'circle') {
         if (scopes === undefined) return err(noCircle());
         const resolved = await scopes.resolve(token, parsed.value, 'capture');
         if (!resolved.ok) return err((resolved.error.code === 'NOT_FOUND' ? await readsOnly(token, parsed.value) : undefined) ?? scopeProblem(resolved.error));
         graphId = resolved.value.graphId;
         circle = Object.freeze({ scope: resolved.value.scope, graphId, provenance: resolved.value.provenance });
+        if (resolved.value.visibility !== 'shared') {
+          // read before the model is asked: without the names nothing could be checked, so nothing is filed (R-030 D8)
+          if (init.people === undefined) return err(storage());
+          try {
+            people = await init.people(parsed.value.circleId);
+          } catch {
+            return err(storage());
+          }
+        }
       }
 
       const now = clock();
@@ -1125,7 +1171,7 @@ export function createCaciController(init: CaciControllerInit): CaciController {
       reserved.set(reservation, userId);
       const usageScope: UsageScope = circle === undefined ? { kind: 'personal' } : { kind: 'circle', circleId: (circle.provenance as { circleId: string }).circleId };
       const call = init.usage?.begin({ userId, capability: 'categorise', scope: usageScope });
-      const proposeOptions = { ...(circle === undefined ? {} : { stamp: { contributedBy: userId } }), ...(call === undefined ? {} : { categorise: { trace: call.trace } }), ...(typeof input.timeZone === 'string' ? { timeZone: input.timeZone } : {}) };
+      const proposeOptions = { ...(circle === undefined ? {} : { stamp: { contributedBy: userId } }), ...(people === undefined ? {} : { people }), ...(call === undefined ? {} : { categorise: { trace: call.trace } }), ...(typeof input.timeZone === 'string' ? { timeZone: input.timeZone } : {}) };
       try {
         let made;
         try {

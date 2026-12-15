@@ -1,4 +1,4 @@
-import type { CircleRole, CircleStore, EntryStore } from '../circles/index.js';
+import type { CircleRole, CircleStore, CircleVisibility, EntryStore } from '../circles/index.js';
 import { isUserId, userGraphId, type Authenticated, type UserController } from '../users/index.js';
 import { err, ok, scopesError, type ScopesError, type ScopesResult } from './errors.js';
 import type { StorageAdapter } from '../graph_store/index.js';
@@ -19,6 +19,8 @@ export interface ResolvedScope {
   readonly provenance: Provenance;
   /** The person's role in the circle (`undefined` for a personal scope). */
   readonly role?: CircleRole;
+  /** Who sees what in the circle (`undefined` for a personal scope). Anything that is not plainly `shared` is to be treated as `individual`. */
+  readonly visibility?: CircleVisibility;
   /**
    * Whether the person is shown everything in this brain (R-030 D9): their own, a `shared` circle's, or any circle they are an owner or
    * manager of. Where it is false, what is written about the brain as a whole (its change log) is not for them either (D17).
@@ -120,7 +122,7 @@ export function createScopeResolver(init: ScopeResolverInit): ScopeResolver {
         const page = await store.listCirclesOf(person.value, { limit: PAGE, cursor });
         for (const s of page.items) {
           if (out.length >= maxScopes) return err(scopesError('LIMIT_REACHED', `you are in more circles than can be combined in one view (at most ${maxScopes - 1}): choose one circle`));
-          out.push(Object.freeze({ userId: person.value, scope: Object.freeze({ kind: 'circle' as const, circleId: s.circle.id }), graphId: circleGraphId(s.circle.id), provenance: Object.freeze({ kind: 'circle' as const, circleId: s.circle.id, circleName: s.circle.name }), role: s.role, ...readingAs(await viewerOf(s.circle.id, person.value, s.circle.visibility, s.role), circleGraphId(s.circle.id)) }));
+          out.push(Object.freeze({ userId: person.value, scope: Object.freeze({ kind: 'circle' as const, circleId: s.circle.id }), graphId: circleGraphId(s.circle.id), provenance: Object.freeze({ kind: 'circle' as const, circleId: s.circle.id, circleName: s.circle.name }), role: s.role, visibility: s.circle.visibility, ...readingAs(await viewerOf(s.circle.id, person.value, s.circle.visibility, s.role), circleGraphId(s.circle.id)) }));
         }
         if (page.nextCursor === null) break;
         if (seen.has(page.nextCursor)) return err(storage());
@@ -155,7 +157,7 @@ export function createScopeResolver(init: ScopeResolverInit): ScopeResolver {
         if (membership === undefined || !authoriseBrain(membership.role, action)) return err(scopesError('NOT_FOUND', NO_CIRCLE));
         const circle = await store.getCircle(scope.circleId);
         if (circle === undefined || (action === 'capture' && circle.visibility !== 'shared' && !isOrganiser(membership.role))) return err(scopesError('NOT_FOUND', NO_CIRCLE));
-        return ok(Object.freeze({ userId: person.value, scope, graphId, provenance: Object.freeze({ kind: 'circle' as const, circleId: scope.circleId, circleName: circle.name }), role: membership.role, ...readingAs(await viewerOf(scope.circleId, person.value, circle.visibility, membership.role), graphId) }));
+        return ok(Object.freeze({ userId: person.value, scope, graphId, provenance: Object.freeze({ kind: 'circle' as const, circleId: scope.circleId, circleName: circle.name }), role: membership.role, visibility: circle.visibility, ...readingAs(await viewerOf(scope.circleId, person.value, circle.visibility, membership.role), graphId) }));
       } catch {
         return err(storage());
       }

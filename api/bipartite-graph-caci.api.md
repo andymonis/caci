@@ -20,6 +20,24 @@ export interface ApprovedView {
     }[];
 }
 
+// @public
+export interface AudienceView {
+    // (undocumented)
+    readonly audience: 'everyone' | 'entry' | 'organisers';
+    readonly entry?: {
+        readonly handle: string;
+        readonly name: string;
+    };
+    // (undocumented)
+    readonly fact: number;
+    readonly names?: readonly string[];
+    // (undocumented)
+    readonly summary: string;
+    // (undocumented)
+    readonly title: string;
+    readonly unknownName?: string;
+}
+
 // @public (undocumented)
 export interface BrainLimits {
     readonly maxConcurrentReads?: number;
@@ -120,6 +138,8 @@ export interface CaciControllerInit {
     readonly mode?: 'demo' | 'anthropic';
     readonly onLedgerFailure?: (message: string) => void;
     readonly onResolutionFailure?: (message: string) => void;
+    // Warning: (ae-forgotten-export) The symbol "FilingPeople" needs to be exported by the entry point index.d.ts
+    readonly people?: (circleId: string) => Promise<FilingPeople>;
     readonly pulseText?: string;
     // Warning: (ae-forgotten-export) The symbol "ResolutionStore" needs to be exported by the entry point index.d.ts
     readonly resolutions?: ResolutionStore;
@@ -459,6 +479,7 @@ export function parseVerbs(text: string): Result<Verbs, readonly string[]>;
 
 // @public
 export interface ProposalView {
+    readonly audiences?: readonly AudienceView[];
     readonly conflicts?: readonly ConflictView[];
     // (undocumented)
     readonly createdAt: number;

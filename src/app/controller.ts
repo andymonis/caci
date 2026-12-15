@@ -1,11 +1,12 @@
 import { err, ok, parseMutation, query, write, type GraphError, type GraphOptions, type JsonValue, type Mutation, type Result, type StorageAdapter, type WriteOutput } from '../graph_store/index.js';
 import { isDay, isMonthCategoryId, isTimeZone, localDay, type CategoriseOptions, type Llm, type LlmError } from '../llm/index.js';
 import { readCandidatesAndHistory, wordsOf, type Candidate, type CandidateOptions, type EarlierFact } from './candidates.js';
+import { audienceKey, chooseAudiences, describeAudiences, takeFor, withAudiences, type FactAudienceChoice, type FilingPeople } from './audience.js';
 import { describeConflicts, findConflicts, keepCurrent, proposedFacts } from './conflicts.js';
 import { appError, type AppError } from './errors.js';
 import { createItemIdGenerator, type ItemIdGenerator } from './ids.js';
 import { normaliseInput, type Normalisers } from './normalise.js';
-import { createPendingStore, type PendingProposal } from './pending.js';
+import { createPendingStore, type NewProposal, type PendingProposal } from './pending.js';
 import { readCategories, readExisting } from './read-graph.js';
 import { describeSummary, summarise } from './summary.js';
 import { withMonthLinks } from './month-links.js';
@@ -52,6 +53,11 @@ export interface ProposeOptions {
    * names, on any node, is removed first, so the model cannot set, replace or forge them.
    */
   readonly stamp?: { readonly contributedBy: string };
+  /**
+   * Given for a brain whose members see only their own entries (R-030): who takes part, so that each fact can be marked with who it is for.
+   * The names are used here only and never sent to the model. Left out, no fact is marked and nothing is different.
+   */
+  readonly people?: FilingPeople;
   /** The person's time zone (an IANA name the caller has checked), for today's date in the prompt (R-028 D5). Default UTC. */
   readonly timeZone?: string;
 }
@@ -143,6 +149,15 @@ const app = (error: AppError): Result<never, ControllerError> => err({ source: '
 const graph = (error: GraphError): Result<never, ControllerError> => err({ source: 'graph', error });
 const positive = (value: unknown): value is number => typeof value === 'number' && Number.isSafeInteger(value) && value >= 1;
 
+/** What the model answered, with what the controller found, before any of it is marked, replaced or dated. */
+interface Draft extends Pick<NewProposal, 'id' | 'graphId' | 'itemId' | 'note' | 'rationale' | 'usage' | 'model' | 'attempts' | 'context'> {
+  readonly asserted: boolean;
+  readonly mutation: Mutation;
+  readonly replaced: readonly Candidate[];
+  readonly candidates: readonly Candidate[];
+  readonly history: readonly EarlierFact[];
+}
+
 /** The ids of the items and categories a mutation touches, each once. */
 function touched(mutation: Mutation): { items: string[]; categories: string[] } {
   const items = new Set<string>();
@@ -187,6 +202,88 @@ export function createController(init: ControllerInit): Controller {
       return { ...op, data: op.partition === 'item' ? { ...data, contributedBy, contributedAt: at } : data } as typeof op;
     });
     return { ...mutation, ops } as Mutation;
+  }
+
+  /**
+   * The preview of a draft: the facts marked with who they are for, what they replace, their months and the conflicts. It depends only on
+   * the draft, the audiences and the graph, so it can be made again when a person changes who a fact is for, without asking the model.
+   */
+  async function assemble(draft: Draft, audiences: readonly FactAudienceChoice[] | undefined): Promise<Result<NewProposal, ControllerError>> {
+    const { graphId, asserted, candidates, history } = draft;
+    let mutation = audiences === undefined ? draft.mutation : withAudiences(draft.mutation, audiences);
+    // The model named numbers; the ids come from what the controller found, and the changes to them are built here, never by
+    // the model (the guard has already checked that each number is one of those shown, and that none is repeated). Since R-027
+    // (D9) a replaced fact is kept, marked superseded, in the same atomic write: by the new fact with its key, else the first.
+    // With audiences (R-030 D11) a fact replaces only one for the same people; the rest stay as they are, and the preview says so.
+    const newFacts = mutation.ops.filter((op): op is Extract<typeof op, { op: 'upsertNode' }> => op.op === 'upsertNode' && op.partition === 'item');
+    const forSame = (c: Candidate) => newFacts.filter((f) => audienceKey(f.data) === c.audience);
+    const replaced = draft.replaced.filter((c) => forSame(c).length > 0);
+    const keptApart = draft.replaced.filter((c) => forSame(c).length === 0);
+    if (replaced.length > 0) {
+      const keyOf = (data: unknown): string | undefined => (typeof data === 'object' && data !== null && typeof (data as { key?: unknown }).key === 'string' ? (data as { key: string }).key : undefined);
+      const at = now();
+      const supersede = replaced.map((c) => ({
+        op: 'upsertNode' as const,
+        partition: 'item' as const,
+        id: c.id,
+        mode: 'merge' as const,
+        data: { state: 'superseded', supersededBy: (c.key === undefined ? undefined : forSame(c).find((f) => keyOf(f.data) === c.key)?.id) ?? (forSame(c)[0] as { id: string }).id, supersededAt: at },
+      }));
+      const checked = parseMutation({ ...mutation, ops: [...mutation.ops, ...supersede] }, graphOptions);
+      if (!checked.ok) return graph(checked.error);
+      mutation = checked.value;
+    }
+    // R-028 D7: each dated fact is linked to its months by this code, in the same write; the conflict versions below keep or
+    // drop those links with their fact
+    if (mutation.ops.some((op) => op.op === 'upsertNode' && op.partition === 'item')) {
+      const dated = withMonthLinks(mutation);
+      if (dated !== mutation) {
+        const checked = parseMutation(dated, graphOptions);
+        if (!checked.ok) return graph(checked.error);
+        mutation = checked.value;
+      }
+    }
+    const existing = await readExisting(adapter, graphId, touched(mutation), graphOptions);
+    if (!existing.ok) return graph(existing.error);
+    const summary = summarise(mutation, existing.value, replaced);
+    if (!summary.ok) return app(summary.error);
+
+    // R-027 D5, D14, D15: a note that would overwrite a confirmed fact or bring back a superseded value is held two ways; the
+    // default keeps the current fact, and the person may choose the new one when approving
+    const conflicts = findConflicts({ facts: proposedFacts(mutation), replaced, candidates, history, asserted });
+    let chosen = { mutation, summary: summary.value };
+    if (conflicts.length > 0) {
+      const kept = keepCurrent(mutation, conflicts);
+      const keptSummary = summarise(kept, existing.value, replaced);
+      if (!keptSummary.ok) return app(keptSummary.error);
+      chosen = { mutation: kept, summary: keptSummary.value };
+    }
+
+    const titleOf = (item: string): string => {
+      const data = newFacts.find((f) => f.id === item)?.data as Record<string, unknown> | undefined;
+      return typeof data?.['title'] === 'string' && data['title'].trim() !== '' ? data['title'].replace(/\p{Cc}/gu, ' ').replace(/\s+/g, ' ').trim() : item;
+    };
+    return ok({
+      id: draft.id,
+      graphId,
+      itemId: draft.itemId,
+      note: draft.note,
+      mutation: chosen.mutation,
+      ...(draft.rationale === undefined ? {} : { rationale: draft.rationale }),
+      summary: chosen.summary,
+      text:
+        describeSummary(chosen.summary) +
+        (asserted ? '\nMarked as confirmed (!): its facts replace what they replace without asking.' : '') +
+        (audiences === undefined ? '' : `\n${describeAudiences(audiences, titleOf)}`) +
+        (keptApart.length === 0 ? '' : `\nNot replaced, because they are for other people than the new facts:\n${keptApart.map((c) => `  - ${c.summary.replace(/\s+/g, ' ').trim() || c.id}`).join('\n')}`) +
+        (conflicts.length === 0 ? '' : `\n${describeConflicts(conflicts)}`),
+      ...(conflicts.length === 0 ? {} : { conflicts: Object.freeze(conflicts), withNew: Object.freeze({ mutation, summary: summary.value }) }),
+      ...(audiences === undefined ? {} : { audiences: Object.freeze(audiences.map((c) => Object.freeze({ ...c }))) }),
+      usage: draft.usage,
+      model: draft.model,
+      attempts: draft.attempts,
+      context: draft.context,
+    });
   }
 
   async function propose(graphId: string, input: unknown, options?: ProposeOptions): Promise<Result<PendingProposal, ControllerError>> {
@@ -240,7 +337,7 @@ export function createController(init: ControllerInit): Controller {
       const id = proposalIds();
       const itemId = itemIds();
       const proposed = await llm.categorise(
-        { text: forModel, graphId, itemId, requestId: id, categories: shownCategories, existing: candidates.map((c) => ({ title: c.title, summary: c.summary, ...(c.key === undefined ? {} : { key: c.key }) })), ...todayOf(now(), options?.timeZone) },
+        { text: forModel, graphId, itemId, requestId: id, categories: shownCategories, existing: candidates.map((c) => ({ title: c.title, summary: c.summary, ...(c.key === undefined ? {} : { key: c.key }) })), ...todayOf(now(), options?.timeZone), ...(options?.people === undefined ? {} : { audiences: true }) },
         options?.categorise,
       );
       if (!proposed.ok) return err({ source: 'llm', error: proposed.error });
@@ -248,66 +345,25 @@ export function createController(init: ControllerInit): Controller {
       const { rationale, usage, model, attempts } = proposed.value;
       let mutation = options?.stamp === undefined ? proposed.value.mutation : stamped(proposed.value.mutation, options.stamp.contributedBy, now());
       if (asserted) mutation = { ...mutation, ops: mutation.ops.map((op) => (op.op === 'upsertNode' && op.partition === 'item' ? { ...op, data: { ...((op.data ?? {}) as Record<string, JsonValue>), confirmed: true } } : op)) } as Mutation;
-      // The model named numbers; the ids come from what the controller found, and the changes to them are built here, never by
-      // the model (the guard has already checked that each number is one of those shown, and that none is repeated). Since R-027
-      // (D9) a replaced fact is kept, marked superseded, in the same atomic write: by the new fact with its key, else the first.
-      const replaced = proposed.value.replaces.map((n) => candidates[n - 1] as Candidate);
-      if (replaced.length > 0) {
-        const newFacts = mutation.ops.filter((op): op is Extract<typeof op, { op: 'upsertNode' }> => op.op === 'upsertNode' && op.partition === 'item');
-        const keyOf = (data: unknown): string | undefined => (typeof data === 'object' && data !== null && typeof (data as { key?: unknown }).key === 'string' ? (data as { key: string }).key : undefined);
-        const at = now();
-        const supersede = replaced.map((c) => ({
-          op: 'upsertNode' as const,
-          partition: 'item' as const,
-          id: c.id,
-          mode: 'merge' as const,
-          data: { state: 'superseded', supersededBy: (c.key === undefined ? undefined : newFacts.find((f) => keyOf(f.data) === c.key)?.id) ?? itemId, supersededAt: at },
-        }));
-        const checked = parseMutation({ ...mutation, ops: [...mutation.ops, ...supersede] }, graphOptions);
-        if (!checked.ok) return graph(checked.error);
-        mutation = checked.value;
+      let audiences: FactAudienceChoice[] | undefined;
+      if (options?.people !== undefined) {
+        const taken = takeFor(mutation);
+        // a category that is there already keeps its name: renaming it could put a name in front of everyone who sees a fact in it
+        const there = new Set(read.value.categories.map((c) => c.id));
+        mutation = { ...taken.mutation, ops: taken.mutation.ops.filter((op) => !(op.op === 'upsertNode' && op.partition === 'category' && there.has(op.id))) };
+        audiences = chooseAudiences(mutation, taken.said, options.people, new Map(read.value.categories.map((c) => [c.id, typeof c.data?.['name'] === 'string' ? c.data['name'] : ''])));
       }
-      // R-028 D7: each dated fact is linked to its months by this code, in the same write; the conflict versions below keep or
-      // drop those links with their fact
-      if (mutation.ops.some((op) => op.op === 'upsertNode' && op.partition === 'item')) {
-        const dated = withMonthLinks(mutation);
-        if (dated !== mutation) {
-          const checked = parseMutation(dated, graphOptions);
-          if (!checked.ok) return graph(checked.error);
-          mutation = checked.value;
-        }
-      }
-      const existing = await readExisting(adapter, graphId, touched(mutation), graphOptions);
-      if (!existing.ok) return graph(existing.error);
-      const summary = summarise(mutation, existing.value, replaced);
-      if (!summary.ok) return app(summary.error);
-
-      // R-027 D5, D14, D15: a note that would overwrite a confirmed fact or bring back a superseded value is held two ways; the
-      // default keeps the current fact, and the person may choose the new one when approving
-      const conflicts = findConflicts({ facts: proposedFacts(mutation), replaced, candidates, history, asserted });
-      let chosen = { mutation, summary: summary.value };
-      if (conflicts.length > 0) {
-        const kept = keepCurrent(mutation, conflicts);
-        const keptSummary = summarise(kept, existing.value, replaced);
-        if (!keptSummary.ok) return app(keptSummary.error);
-        chosen = { mutation: kept, summary: keptSummary.value };
-      }
-
-      const held = store.add({
-        id,
-        graphId,
-        itemId,
+      const draft: Draft = {
+        id, graphId, itemId, asserted, mutation, candidates, history,
         note: note.value,
-        mutation: chosen.mutation,
+        replaced: proposed.value.replaces.map((n) => candidates[n - 1] as Candidate),
         ...(rationale === undefined ? {} : { rationale }),
-        summary: chosen.summary,
-        text: describeSummary(chosen.summary) + (asserted ? '\nMarked as confirmed (!): its facts replace what they replace without asking.' : '') + (conflicts.length === 0 ? '' : `\n${describeConflicts(conflicts)}`),
-        ...(conflicts.length === 0 ? {} : { conflicts: Object.freeze(conflicts), withNew: Object.freeze({ mutation, summary: summary.value }) }),
-        usage,
-        model,
-        attempts,
+        usage, model, attempts,
         context: { categoriesRead: shownCategories.length, capped: categoriesCapped },
-      });
+      };
+      const built = await assemble(draft, audiences);
+      if (!built.ok) return built;
+      const held = store.add(built.value);
       return held.ok ? ok(held.value) : app(held.error);
     } catch {
       return app(appError('UNEXPECTED', 'propose failed unexpectedly'));
