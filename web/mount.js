@@ -11,6 +11,7 @@ import { mountJoinLinksPage, mountMyRequestsPage } from './join-links-page.js';
 import { mountLedgerPage } from './ledger-page.js';
 import { mountCapturePage } from './capture-page.js';
 import { mountStatusPage } from './status-page.js';
+import { createEntriesClient } from './entries-client.js';
 import { createNotesClient } from './notes-client.js';
 import { mountCirclePage } from './circle-page.js';
 import { mountSharePage } from './share-page.js';
@@ -48,7 +49,7 @@ export function mount(document, fetchFn, env = NO_ENV) {
   const notesClient = createNotesClient({ fetchFn });
   const brainPage = mountBrainPage(document, { client: notesClient, onSignedOut: recheck });
   const ledgerPage = mountLedgerPage(document, { ledger: createLedgerClient({ fetchFn }), notes: notesClient, onSignedOut: recheck });
-  const capturePage = mountCapturePage(document, { client: notesClient, onWritten: () => brainPage.markStale(), onSignedOut: recheck });
+  const capturePage = mountCapturePage(document, { client: notesClient, entries: createEntriesClient({ fetchFn }), onWritten: () => brainPage.markStale(), onSignedOut: recheck });
   const statusPage = mountStatusPage(document, { client: notesClient, onSignedOut: recheck });
   const sharingClient = createSharingClient({ fetchFn });
   const sharePage = mountSharePage(document, { sharing: sharingClient, circles: circlesClient, notes: notesClient, onSignedOut: recheck });

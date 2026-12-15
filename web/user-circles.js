@@ -6,7 +6,7 @@
 
 import { mountCircleChat } from './circle-chat-page.js';
 
-export function mountUserCircles(document, notes, { go, recheck }, ledger, facts) {
+export function mountUserCircles(document, notes, { go, recheck }, ledger, facts, entries) {
   const $ = (id) => {
     const element = document.getElementById(id);
     if (!element) throw new Error(`the page has no element "${id}"`);
@@ -17,7 +17,7 @@ export function mountUserCircles(document, notes, { go, recheck }, ledger, facts
   const notice = $('circle-notice');
   const view = $('view-circle');
   const heading = $('circle-heading');
-  const chat = mountCircleChat(document, notes, recheck, ledger, facts);
+  const chat = mountCircleChat(document, notes, recheck, ledger, facts, entries);
 
   let epoch = 0; // each screen change takes a number; only the latest one is allowed to draw
   let circles = []; // [{ circleId, circleName, role, canCapture }] as the service last said
@@ -49,7 +49,7 @@ export function mountUserCircles(document, notes, { go, recheck }, ledger, facts
   async function refresh() {
     const r = await notes.scopes();
     if (!r.ok) return false;
-    circles = r.value.items.filter((s) => s.scope.kind === 'circle').map((s) => Object.freeze({ circleId: s.scope.circleId, circleName: s.scope.circleName, role: s.role, canCapture: s.canCapture }));
+    circles = r.value.items.filter((s) => s.scope.kind === 'circle').map((s) => Object.freeze({ circleId: s.scope.circleId, circleName: s.scope.circleName, role: s.role, canCapture: s.canCapture, individual: s.visibility === 'individual' }));
     return true;
   }
 

@@ -120,14 +120,26 @@ export function createCaptureSession({ client, onSignedOut, onWritten, timeZone 
 
     /**
      * Write the current proposal. A refused write keeps it; a gone or expired one ends it in words. `choices` picks the note's
-     * value for conflicts (R-027 D15); without it the brain's values are kept.
+     * value for conflicts (R-027 D15); without it the brain's values are kept. `audiences` says who a fact is for (R-030 D13): when
+     * that changes what the note does, nothing is written and the proposal here becomes the new preview (`changed`).
      */
-    approve(choices) {
+    approve(choices, audiences) {
       if (proposal === null) return Promise.resolve({ ok: false, kind: 'nothing-pending', message: 'There is nothing to approve.' });
       const held = proposal;
       return exclusive(async (mine) => {
-        const r = Array.isArray(choices) && choices.length > 0 ? await client.approve(held.id, choices) : await client.approve(held.id);
+        const some = (list) => Array.isArray(list) && list.length > 0;
+        const r = some(audiences) ? await client.approve(held.id, choices, audiences) : some(choices) ? await client.approve(held.id, choices) : await client.approve(held.id);
         if (mine !== epoch) return DROPPED;
+        if (!r.ok && r.error.kind === 'changed') {
+          const again = await client.getProposal(held.id);
+          if (mine !== epoch) return DROPPED;
+          if (again.ok) proposal = again.value;
+          else if (again.error.kind === 'not-found' || again.error.kind === 'expired') {
+            proposal = null;
+            outcome = gone(again.error);
+          }
+          return again.ok ? failed(r.error) : failed(again.error);
+        }
         if (!r.ok) {
           if (r.error.kind === 'not-found' || r.error.kind === 'expired') {
             proposal = null;

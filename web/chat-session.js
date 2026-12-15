@@ -9,6 +9,8 @@
 // - A note is proposed AND approved in one go (no preview, no Undo, D5) and the thread says which brain it was recorded against,
 //   the facts recorded and any fact replaced (D6). Any problem, refusal or failure records nothing, says why in the service's
 //   words, and rejects the proposal so no place is held.
+// - **A circle whose members see only their own entries** (R-030 D13) is the exception: there Send makes a preview that says who will see
+//   each fact, held here as `pending`, and nothing is recorded until `approvePending`; `discardPending` drops it.
 // - One request at a time. The thread is in memory only: `reset()` (sign-out, leaving) clears it and drops late answers.
 // - **Verbs** (R-025): text beginning with `/` is a command and is never filed or asked (D17): `/pay 2` applies the verb `pay` to the
 //   fact behind point 2 of the last answer, `/pay` alone to a one-point answer, `/pay 2.1` to the first of several facts a point cites.
@@ -62,7 +64,9 @@ export function createChatSession({ notes, ledger, facts, onSignedOut, timeZone 
   let verbs = { status: 'unknown', items: Object.freeze([]) };
   /** Points already dealt with, as `messageId:lineIndex:factIndex`: in memory with the answer, gone with it. */
   const resolved = new Set();
-  const place = circle === undefined ? undefined : Object.freeze({ circleId: circle.circleId, circleName: circle.circleName, canCapture: circle.canCapture === true });
+  /** The note waiting for its person to say who will see each fact (R-030 D13): the service's proposal, or nothing. */
+  let pending = null;
+  const place = circle === undefined ? undefined : Object.freeze({ circleId: circle.circleId, circleName: circle.circleName, canCapture: circle.canCapture === true, individual: circle.individual === true });
   const listeners = new Set();
 
   const snapshot = () =>
@@ -73,7 +77,8 @@ export function createChatSession({ notes, ledger, facts, onSignedOut, timeZone 
       resolved: Object.freeze([...resolved]),
       busy,
       circle: place,
-      canSend: mode.status === 'known' && !busy && (place === undefined || place.canCapture),
+      pending,
+      canSend: mode.status === 'known' && !busy && pending === null && (place === undefined || place.canCapture),
       canAsk: mode.status === 'known' && !busy,
     });
   function notify() {
@@ -125,7 +130,7 @@ export function createChatSession({ notes, ledger, facts, onSignedOut, timeZone 
     return undefined;
   };
 
-  async function file(text, scope, mine, label) {
+  async function file(text, scope, mine, label, preview = false) {
     // R-028 D5: the browser's zone goes with the note, so the model knows the note's own date
     const made = await notes.propose(text, scope.kind === 'personal' ? undefined : { kind: 'circle', circleId: scope.circleId }, timeZone());
     if (mine !== epoch) return DROPPED;
@@ -141,6 +146,10 @@ export function createChatSession({ notes, ledger, facts, onSignedOut, timeZone 
       say('cacci', 'error', 'Not recorded: the filing did not fit what is already there. Try again.');
       return Object.freeze({ ok: false, kind: 'refused', message: 'Not recorded' });
     }
+    if (preview) {
+      pending = proposal;
+      return Object.freeze({ ok: true, preview: true });
+    }
     const done = await notes.approve(proposal.id);
     if (mine !== epoch) return DROPPED;
     if (!done.ok) {
@@ -151,6 +160,12 @@ export function createChatSession({ notes, ledger, facts, onSignedOut, timeZone 
       say('cacci', 'error', `Not recorded: ${words(done.error)}`);
       return Object.freeze({ ok: false, kind: done.error.kind, message: done.error.message });
     }
+    recorded(proposal, label);
+    return Object.freeze({ ok: true });
+  }
+
+  /** Says in the thread what a written proposal recorded, replaced and kept. */
+  function recorded(proposal, label) {
     // R-028 D12: a dated fact says the date the model read, after a middle dot
     const facts = proposal.summary.facts.map((f) => `${f.summary === '' ? f.title : f.title === '' ? f.summary : `${f.title}: ${f.summary}`}${typeof f.date === 'string' && f.date !== '' ? ` · ${f.date}` : ''}`);
     const replaced = proposal.summary.removed.map((r) => `Replaced: ${r.summary === '' ? r.title : r.title === '' ? r.summary : `${r.title}: ${r.summary}`}`);
@@ -161,7 +176,6 @@ export function createChatSession({ notes, ledger, facts, onSignedOut, timeZone 
       `Not used: ${said(c.proposed)}${c.kind === 'restates' ? ' (an earlier value)' : ''}. To use it, send the update again starting with !`,
     ]);
     say('cacci', 'recorded', label, { lines: [...facts, ...replaced, ...kept] });
-    return Object.freeze({ ok: true });
   }
 
   /** Puts a status answer (or its failure) in the thread. */
@@ -291,6 +305,7 @@ export function createChatSession({ notes, ledger, facts, onSignedOut, timeZone 
       epoch += 1;
       busy = false;
       messages = [];
+      pending = null;
       resolved.clear();
       verbs = { status: 'unknown', items: Object.freeze([]) };
       mode = { status: 'unknown', value: null, error: null };
@@ -318,11 +333,59 @@ export function createChatSession({ notes, ledger, facts, onSignedOut, timeZone 
       if (isCommand(text)) return exclusive(() => command(text));
       if (mode.status !== 'known') return NOT_READY;
       if (place !== undefined && !place.canCapture) return READ_ONLY;
+      if (pending !== null) return Object.freeze({ ok: false, kind: 'invalid', message: 'Approve or discard the last update first.' });
       const problem = noteProblem(text);
       if (problem !== undefined) return Object.freeze({ ok: false, kind: 'invalid', message: problem });
       const note = text.trim();
       say('me', 'text', note);
-      return exclusive((mine) => (place === undefined ? file(note, PERSONAL, mine, RECORDED_PERSONAL) : file(note, { kind: 'circle', circleId: place.circleId }, mine, recordedCircle(place.circleName))));
+      return exclusive((mine) => (place === undefined ? file(note, PERSONAL, mine, RECORDED_PERSONAL) : file(note, { kind: 'circle', circleId: place.circleId }, mine, recordedCircle(place.circleName), place.individual)));
+    },
+    /**
+     * Records the note that is waiting, with who is to see each fact where that was changed (R-030 D13). When that changes what the note
+     * does, nothing is recorded, the preview here is the new one, and the answer's kind is `changed`. Any other failure keeps it waiting,
+     * unless the service no longer has it.
+     */
+    async approvePending(audiences) {
+      if (busy) return BUSY;
+      if (pending === null) return Object.freeze({ ok: false, kind: 'invalid', message: 'There is nothing to approve.' });
+      const held = pending;
+      return exclusive(async (mine) => {
+        let done = await notes.approve(held.id, [], audiences);
+        if (mine !== epoch) return DROPPED;
+        if (done.ok) {
+          pending = null;
+          recorded({ ...held, summary: done.value.summary }, recordedCircle(place?.circleName));
+          return Object.freeze({ ok: true });
+        }
+        if (done.error.kind === 'changed') {
+          const again = await notes.getProposal(held.id);
+          if (mine !== epoch) return DROPPED;
+          if (again.ok) {
+            pending = again.value;
+            return Object.freeze({ ok: false, kind: 'changed', message: done.error.message });
+          }
+          done = again;
+        }
+        signedOut(done.error);
+        if (done.error.kind === 'not-found' || done.error.kind === 'expired' || done.error.kind === 'signed-out') {
+          pending = null;
+          say('cacci', 'error', `Not recorded: ${words(done.error)}`);
+        }
+        return Object.freeze({ ok: false, kind: done.error.kind, message: words(done.error) });
+      });
+    },
+    /** Drops the note that is waiting. Nothing is recorded. */
+    async discardPending() {
+      if (busy) return BUSY;
+      if (pending === null) return Object.freeze({ ok: true });
+      const held = pending;
+      return exclusive(async (mine) => {
+        await notes.reject(held.id); // if that fails the service forgets it by itself in a few minutes
+        if (mine !== epoch) return DROPPED;
+        pending = null;
+        say('cacci', 'error', 'Discarded: nothing was recorded.');
+        return Object.freeze({ ok: true });
+      });
     },
     /** A question from the person (Home only: a circle's screen has the Pulse instead). */
     async ask(text) {

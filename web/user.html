@@ -151,6 +151,22 @@
           <button type="button" id="circle-coming-up" class="secondary">Coming up</button>
           <button type="button" id="circle-long-range" class="secondary">Long range</button>
         </form>
+
+        <section id="circle-preview" aria-labelledby="circle-preview-heading" hidden>
+          <h3 id="circle-preview-heading" tabindex="-1">Who will see this?</h3>
+          <p id="circle-preview-hint" class="note"></p>
+          <ul id="circle-preview-facts" class="plain"></ul>
+          <ul id="circle-preview-lines" class="plain" hidden></ul>
+          <p id="circle-preview-error" class="error" role="alert" tabindex="-1" hidden></p>
+          <p>
+            <button type="button" id="circle-preview-approve">Approve and record</button>
+            <button type="button" id="circle-preview-discard" class="secondary">Discard</button>
+          </p>
+        </section>
+
+        <template id="audience-row-template"><li><p data-slot="text"></p><select data-slot="who"></select><p data-slot="why" class="hint"></p></li></template>
+        <template id="option-template"><option></option></template>
+        <template id="preview-line-template"><li><span data-slot="text"></span></li></template>
       </section>
 
       <section id="view-join" hidden>

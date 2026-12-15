@@ -282,3 +282,112 @@ describe('a circle screen\'s chat', () => {
     expect(svc.keys()).toContain('POST /api/login');
   });
 });
+
+describe('Send in a circle whose members see only their own entries (R-030 D13)', () => {
+  const ORGANISER = { role: 'owner', visibility: 'individual', scope: { kind: 'circle', circleId: C1, circleName: 'Ride' }, canCapture: true };
+  const IN = { kind: 'circle', circleId: C1, circleName: 'Ride' };
+  const A = (fact, audience, extra = {}) => ({ fact, title: '', summary: `Fact ${fact}`, audience, ...extra });
+  const held = (audiences, extra = {}) => ({ ...proposal, scope: IN, audiences, ...extra });
+  const P = '/api/capture/proposals/prop-aaa-1';
+  const ENTRIES = { status: 200, body: { items: [{ handle: 'entry_aaaaaa', name: 'Rider1', createdAt: 1 }] } };
+  const open = async (audiences, over = {}) => {
+    const s = await start({ 'GET /api/brain/scopes': undefined, 'POST /api/capture/propose': { status: 201, body: { proposal: held(audiences) } }, [`GET /api/circles/${C1}/entries`]: ENTRIES, ...over }, '#/');
+    s.svc.state.scopes = [OWN, ORGANISER];
+    s.addr.go(`#/circle/${C1}`);
+    await settle();
+    return s;
+  };
+  const approvals = (svc) => svc.bodies(`POST ${P}/approve`);
+  const who = (page, i) => page.el('circle-preview-facts').children[i].querySelector('[data-slot="who"]');
+
+  it('records nothing until it is approved: it shows who will see each fact, takes the focus, and holds the box', async () => {
+    const { page, svc } = await open([A(1, 'entry', { entry: { handle: 'entry_aaaaaa', name: 'Rider1' } }), A(2, 'everyone')]);
+    expect(page.el('circle-visible').textContent).toContain('After Send you check who will see each fact');
+    expect(page.el('circle-preview').hidden).toBe(true);
+    await send(page, 'Rider1 has paid');
+    expect(page.el('circle-preview').hidden).toBe(false);
+    expect(page.focused().id).toBe('circle-preview-heading');
+    expect(approvals(svc)).toEqual([]);
+    expect([who(page, 0).value, who(page, 1).value]).toEqual(['entry:entry_aaaaaa', 'everyone']);
+    expect(page.el('circle-update-text').disabled).toBe(true);
+    expect(page.el('circle-update-send').disabled).toBe(true);
+    page.el('circle-preview-approve').fire('click');
+    await settle();
+    expect(approvals(svc)).toEqual([undefined]);
+    expect(page.el('circle-preview').hidden).toBe(true);
+    expect(thread(page).at(-1).text).toBe('Recorded against the circle "Ride"');
+    expect(page.focused().id).toBe('circle-update-text');
+  });
+
+  it('sends what was changed, and discarding sends a reject and records nothing', async () => {
+    const { page, svc } = await open([A(1, 'organisers', { unknownName: 'Rider9' }), A(2, 'everyone')]);
+    await send(page, 'Rider9 has paid');
+    for (const [i, value] of [[0, 'new'], [1, 'entry:entry_aaaaaa']]) { who(page, i).value = value; who(page, i).fire('change'); }
+    page.el('circle-preview-approve').fire('click');
+    await settle();
+    expect(approvals(svc)).toEqual([{ audiences: [{ fact: 1, audience: 'entry', name: 'Rider9' }, { fact: 2, audience: 'entry', entry: 'entry_aaaaaa' }] }]);
+    await send(page, 'again');
+    page.el('circle-preview-discard').fire('click');
+    await settle();
+    expect(svc.keys()).toContain(`POST ${P}/reject`);
+    expect(approvals(svc)).toHaveLength(1);
+    expect(page.el('circle-preview').hidden).toBe(true);
+    expect(thread(page).at(-1).text).toBe('Discarded: nothing was recorded.');
+  });
+
+  it('a change that alters what is replaced shows the new preview, with nothing carried over, and waits for another approval', async () => {
+    let n = 0;
+    const again = held([A(1, 'everyone')], { summary: { ...SUMMARY, removed: [{ id: 'o', title: 'Old', summary: 'Old price' }] } });
+    const { page, svc } = await open([A(1, 'organisers', { names: ['Ann'] })], {
+      [`POST ${P}/approve`]: () => (++n === 1 ? { status: 409, body: { error: { code: 'PREVIEW_CHANGED', message: 'read again' } } } : { status: 200, body: { written: { id: 'prop-aaa-1', applied: 1, summary: SUMMARY } } }),
+      [`GET ${P}`]: { status: 200, body: { proposal: again } },
+    });
+    await send(page, 'x');
+    who(page, 0).value = 'everyone';
+    who(page, 0).fire('change');
+    page.el('circle-preview-approve').fire('click');
+    await settle();
+    expect(page.el('circle-preview').hidden).toBe(false);
+    expect(page.el('circle-preview-error').textContent).toContain('Nothing has been written: read it again');
+    expect(page.focused().id).toBe('circle-preview-heading');
+    expect(page.el('circle-preview-lines').children[0].querySelector('[data-slot="text"]').textContent).toContain('This note replaces: Old');
+    page.el('circle-preview-approve').fire('click');
+    await settle();
+    expect(approvals(svc)).toEqual([{ audiences: [{ fact: 1, audience: 'everyone' }] }, undefined]);
+    expect(page.el('circle-preview').hidden).toBe(true);
+  });
+
+  it('a refusal keeps it waiting with the words beside it; a proposal that is gone ends it', async () => {
+    let status = 429;
+    const { page } = await open([A(1, 'everyone')], { [`POST ${P}/approve`]: () => (status === 429 ? { status, body: { error: { code: 'LIMIT_REACHED', message: 'a circle may have at most 500 entries' } } } : { status: 410, body: { error: { code: 'EXPIRED', message: 'x' } } }) });
+    await send(page, 'x');
+    page.el('circle-preview-approve').fire('click');
+    await settle();
+    expect(page.el('circle-preview-error').textContent).toContain('at most 500 entries');
+    expect(page.el('circle-preview').hidden).toBe(false);
+    status = 410;
+    page.el('circle-preview-approve').fire('click');
+    await settle();
+    expect(page.el('circle-preview').hidden).toBe(true);
+    expect(thread(page).at(-1).text).toContain('Not recorded');
+  });
+
+  it('a shared circle files at once, as before', async () => {
+    const { page, svc } = await start();
+    await send(page, 'Bins on Thursday');
+    expect(approvals(svc)).toEqual([undefined]);
+    expect(page.el('circle-preview').hidden).toBe(true);
+  });
+
+  it('a member has no Send, and is told why in words', async () => {
+    const { page, svc, addr } = await open([]);
+    svc.state.scopes = [OWN, { ...ORGANISER, role: 'member', canCapture: false }];
+    addr.go('#/');
+    await settle();
+    addr.go(`#/circle/${C1}`);
+    await settle();
+    expect(page.el('circle-update-send').disabled).toBe(true);
+    expect(page.el('circle-readonly').textContent).toBe('Only the organisers add updates here.');
+    expect(page.el('circle-visible').textContent).toContain('Other members do not see yours');
+  });
+});

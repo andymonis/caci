@@ -628,3 +628,48 @@ describe('conflicts (R-027 D14, D15)', () => {
     expect(page.el('capture-conflicts-hint').hidden).toBe(true);
   });
 });
+
+describe('who will see each fact, in the preview (R-030 D13)', () => {
+  const C = 'c0000000000000001';
+  const scope = { kind: 'circle', circleId: C, circleName: 'Ride' };
+  const audiences = [{ fact: 1, title: 'A', summary: 'Rider9 has paid', audience: 'organisers', unknownName: 'Rider9' }, { fact: 2, title: 'B', summary: 'Start at 9', audience: 'everyone' }];
+  const entries = { [`GET /api/circles/${C}/entries`]: { status: 200, body: { items: [{ handle: 'entry_aaaaaa', name: 'Rider1', createdAt: 1 }] } } };
+  const who = (page, i) => rows(page, 'capture-audiences')[i].querySelector('[data-slot="who"]');
+  const change = (page, i, value) => { who(page, i).value = value; who(page, i).fire('change'); };
+
+  it('each fact has its choice, the entries are offered, and only what was changed is sent', async () => {
+    const { page, svc } = await start({ 'POST /api/capture/propose': proposed({ scope, audiences }), [`POST /api/capture/proposals/${P}/approve`]: written, ...entries });
+    await propose(page);
+    expect(page.el('capture-audiences-hint').hidden).toBe(false);
+    expect(page.el('capture-preview-scope-notice').textContent).toContain('members see only their own entries');
+    expect(rows(page, 'capture-audiences').map(text)).toEqual(['Rider9 has paid', 'Start at 9']);
+    expect(who(page, 1).children.map((o) => o.value)).toEqual(['everyone', 'organisers', 'entry:entry_aaaaaa']);
+    change(page, 0, 'new');
+    page.el('capture-approve').fire('click');
+    await settle();
+    expect(svc.calls.find((c) => c.key.endsWith('/approve')).body).toEqual({ audiences: [{ fact: 1, audience: 'entry', name: 'Rider9' }] });
+  });
+
+  it('a changed preview is shown in place of the old one, from its heading, with nothing written or carried over', async () => {
+    const { page, svc } = await start({ 'POST /api/capture/propose': proposed({ scope, audiences }), [`POST /api/capture/proposals/${P}/approve`]: refuse(409, 'PREVIEW_CHANGED', 'read again'), [`GET /api/capture/proposals/${P}`]: { status: 200, body: { proposal: PROPOSAL({ scope, text: 'The new preview', audiences: [{ ...audiences[1], fact: 1 }] }) } }, ...entries });
+    await propose(page);
+    change(page, 1, 'organisers');
+    page.el('capture-approve').fire('click');
+    await settle();
+    expect(page.el('capture-text').textContent).toBe('The new preview');
+    expect(page.el('capture-action-error').textContent).toContain('Nothing has been written');
+    expect(page.focused().id).toBe('capture-preview-heading');
+    expect(who(page, 0).value).toBe('everyone');
+    page.el('capture-approve').fire('click');
+    await settle();
+    expect(svc.calls.filter((c) => c.key.endsWith('/approve')).at(-1).body).toBeUndefined();
+  });
+
+  it('a note for anywhere else shows none of it', async () => {
+    const { page, svc } = await start({ 'POST /api/capture/propose': proposed() });
+    await propose(page);
+    expect(page.el('capture-audiences').hidden).toBe(true);
+    expect(page.el('capture-audiences-hint').hidden).toBe(true);
+    expect(svc.keys().filter((k) => k.includes('/entries'))).toEqual([]);
+  });
+});

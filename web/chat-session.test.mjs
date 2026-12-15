@@ -112,7 +112,7 @@ describe('on a circle\'s screen', () => {
     expect(texts(s)).toEqual(['me:text:Bins on Thursday', `cacci:recorded:${recordedCircle('Parent care')}`]);
     expect(recordedCircle('Parent care')).toBe('Recorded against the circle "Parent care"');
     expect(recordedCircle('')).toBe('Recorded against the circle "this circle"');
-    expect(s.getState().circle).toEqual(CIRCLE);
+    expect(s.getState().circle).toEqual({ ...CIRCLE, individual: false });
   });
   it('a read-only circle refuses Send and sends nothing, but the Pulse still works', async () => {
     const { s, calls } = await inCircle({}, WATCH);
@@ -610,3 +610,4 @@ describe('the checks against the real service (demo model)', () => {
     expect(b).toMatchObject({ text: 'Nothing needs your attention in the next month.', lines: [] });
   });
 });
+ 

@@ -3,11 +3,12 @@
 // attributes, values and the focus; list rows come from `<template>` elements; the model's output and the
 // person's note are only ever text.
 
+import { AUDIENCE_HINT, audienceRows, changedAudiences, PREVIEW_CHANGED } from './audience-view.js';
 import { createCaptureSession } from './capture-session.js';
 import { conflictChoiceText, conflictText, CONFLICTS_HINT, countText, expiresText, modeNotice, noteLines, opText, outcomeText, previewNotice, problemLines, readOnlyLine, replaceLines, factLines, dateLines, scopeLine, scopeNotice, withWait } from './capture-view.js';
 import { createScopeSession, PERSONAL_LABEL } from './scope-session.js';
 
-export function mountCapturePage(document, { client, onWritten, onSignedOut }) {
+export function mountCapturePage(document, { client, entries, onWritten, onSignedOut }) {
   const $ = (id) => {
     const element = document.getElementById(id);
     if (!element) throw new Error(`the page has no element "${id}"`);
@@ -53,7 +54,19 @@ export function mountCapturePage(document, { client, onWritten, onSignedOut }) {
   const conflictsHint = $('capture-conflicts-hint');
   const conflictsList = $('capture-conflicts');
   // R-027 D15: which conflicts of the shown proposal the person chose the note's value for; the default keeps the brain's
-  const choice = { proposalId: null, useNew: new Set() };
+  const choice = { proposal: null, useNew: new Set(), audiences: new Map() };
+  // R-030 D13: who will see each fact, for a circle whose members see only their own entries
+  const audiencesHint = $('capture-audiences-hint');
+  const audiencesList = $('capture-audiences');
+  const audienceTemplate = $('audience-row-template');
+  let people = { circleId: null, items: [] }; // the entries on offer, of the circle of the shown proposal
+  async function loadPeople(circleId) {
+    people = { circleId, items: [] };
+    const r = await entries?.list(circleId);
+    if (r?.ok !== true || people.circleId !== circleId) return; // without them the choices are everyone, the organisers and what the fact has now
+    people = { circleId, items: r.value.items };
+    render(session.getState());
+  }
 
   const rowOf = (template, value) => {
     const row = template.content.firstElementChild.cloneNode(true);
@@ -120,10 +133,18 @@ export function mountCapturePage(document, { client, onWritten, onSignedOut }) {
       expires.textContent = expiresText(proposal.expiresAt);
       approve.disabled = state.busy;
       reject.disabled = state.busy;
-      if (choice.proposalId !== proposal.id) {
-        choice.proposalId = proposal.id;
+      if (choice.proposal !== proposal) {
+        // another proposal, or this one with its preview made again: what was chosen for the last one is not carried over
+        choice.proposal = proposal;
         choice.useNew = new Set();
+        choice.audiences = new Map();
       }
+      const audiences = Array.isArray(proposal.audiences) ? proposal.audiences : [];
+      if (audiences.length > 0 && people.circleId !== proposal.scope?.circleId) void loadPeople(proposal.scope?.circleId);
+      audiencesHint.hidden = audiences.length === 0;
+      audiencesHint.textContent = audiences.length === 0 ? '' : AUDIENCE_HINT;
+      audiencesList.hidden = audiences.length === 0;
+      audiencesList.replaceChildren(...audienceRows({ rowTemplate: audienceTemplate, optionTemplate: scopeOptionTemplate, audiences, entries: people.items, chosen: choice.audiences, busy: state.busy, onChange: (fact, value) => void choice.audiences.set(fact, value) }));
       const conflicts = Array.isArray(proposal.conflicts) ? proposal.conflicts : [];
       conflictsHint.hidden = conflicts.length === 0;
       conflictsHint.textContent = conflicts.length === 0 ? '' : CONFLICTS_HINT;
@@ -149,6 +170,10 @@ export function mountCapturePage(document, { client, onWritten, onSignedOut }) {
       conflictsList.replaceChildren();
       conflictsList.hidden = true;
       conflictsHint.hidden = true;
+      audiencesList.replaceChildren();
+      audiencesList.hidden = true;
+      audiencesHint.hidden = true;
+      people = { circleId: null, items: [] };
     }
 
     outcomeSection.hidden = !(state.phase === 'done' && state.outcome !== null);
@@ -186,7 +211,7 @@ export function mountCapturePage(document, { client, onWritten, onSignedOut }) {
 
   approve.addEventListener('click', async () => {
     setError(actionError, '');
-    const r = await session.approve([...choice.useNew].sort((a, b) => a - b).map((n) => ({ conflict: n, use: 'new' })));
+    const r = await session.approve([...choice.useNew].sort((a, b) => a - b).map((n) => ({ conflict: n, use: 'new' })), changedAudiences(choice.proposal?.audiences ?? [], choice.audiences));
     if (r.ok) {
       note.value = '';
       outcomeHeading.focus();
@@ -195,6 +220,11 @@ export function mountCapturePage(document, { client, onWritten, onSignedOut }) {
     if (quiet(r)) return;
     if (session.getState().proposal === null) {
       outcomeHeading.focus(); // gone or expired: the outcome says so
+      return;
+    }
+    if (r.kind === 'changed') {
+      setError(actionError, PREVIEW_CHANGED);
+      previewHeading.focus(); // the preview is another one now: it is read from the top
       return;
     }
     setError(actionError, withWait(r.message, r.retryAfterSeconds));

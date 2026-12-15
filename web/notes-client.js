@@ -128,7 +128,21 @@ function proposalOf(json) {
   }
   const conflicts = p.conflicts === undefined ? undefined : conflictsOf(p.conflicts);
   if (p.conflicts !== undefined && conflicts === undefined) return undefined;
-  return Object.freeze({ id: p.id, createdAt: p.createdAt, expiresAt: p.expiresAt, mode: p.mode, text: p.text, summary, operations: Object.freeze(operations), ...(p.rationale === undefined || p.rationale === '' ? {} : { rationale: p.rationale }), ...(scope === undefined ? {} : { scope }), ...(conflicts === undefined ? {} : { conflicts }) });
+  const audiences = p.audiences === undefined ? undefined : audiencesOf(p.audiences);
+  if (p.audiences !== undefined && audiences === undefined) return undefined;
+  return Object.freeze({ id: p.id, createdAt: p.createdAt, expiresAt: p.expiresAt, mode: p.mode, text: p.text, summary, operations: Object.freeze(operations), ...(p.rationale === undefined || p.rationale === '' ? {} : { rationale: p.rationale }), ...(scope === undefined ? {} : { scope }), ...(conflicts === undefined ? {} : { conflicts }), ...(audiences === undefined ? {} : { audiences }) });
+}
+
+/** Who will see each new fact (R-030 D13), numbered from 1: only for a circle whose members see only their own entries. */
+function audiencesOf(list) {
+  if (!Array.isArray(list) || list.length > 50) return undefined;
+  const out = [];
+  for (const [i, a] of list.entries()) {
+    if (!isObject(a) || a.fact !== i + 1 || typeof a.title !== 'string' || typeof a.summary !== 'string' || !['everyone', 'entry', 'organisers'].includes(a.audience) || !optionalName(a.unknownName) || !(a.names === undefined || strings(a.names))) return undefined;
+    if ((a.audience === 'entry') !== (isObject(a.entry) && typeof a.entry.handle === 'string' && typeof a.entry.name === 'string')) return undefined;
+    out.push(Object.freeze({ fact: a.fact, title: a.title, summary: a.summary, audience: a.audience, ...(a.audience === 'entry' ? { entry: Object.freeze({ handle: a.entry.handle, name: a.entry.name }) } : {}), ...(a.unknownName === undefined ? {} : { unknownName: a.unknownName }), ...(a.names === undefined ? {} : { names: Object.freeze([...a.names]) }) }));
+  }
+  return Object.freeze(out);
 }
 
 /** A proposal's conflicts (R-027 D14): numbered from 1, each what the brain holds and what the note says, as text. */
@@ -207,6 +221,7 @@ function errorFor(what, fields, status, json, retryAfter) {
     return { kind: 'not-found', what: circle ? 'circle' : what, message: circle ? NO_CIRCLE : NOT_FOUND[what] };
   }
   if (status === 410) return { kind: 'expired', what: 'proposal', message: GONE_PROPOSAL };
+  if (status === 409 && error.code === 'PREVIEW_CHANGED') return { kind: 'changed', message: cleanMessage(error.message, 'The preview has changed: read it again, then approve.') };
   if (status === 409) return { kind: 'refused', message: cleanMessage(error.message, 'This proposal can no longer be applied.') };
   if (status === 422) {
     const named = typeof error.field === 'string' && error.field.startsWith('scope.') ? 'scope' : error.field;
@@ -332,6 +347,7 @@ const mineItemOf = (json) => {
   return Object.freeze({ scope, item, categories: Object.freeze(categories), ...(json.moreCategories === true ? { moreCategories: true } : {}) });
 };
 
+const filled = (list) => Array.isArray(list) && list.length > 0;
 const badScope = () => fail({ kind: 'invalid', field: 'scope', message: 'Choose your own notes or one of your circles.' });
 
 export function createNotesClient({ fetchFn }) {
@@ -402,8 +418,8 @@ export function createNotesClient({ fetchFn }) {
       return call({ method: 'POST', path: () => '/api/status', body: { check: name, ...(personal ? { scope: Object.freeze({ kind: 'personal' }) } : target === undefined ? {} : { scope: target }), ...(zone === undefined ? {} : { timeZone: zone }) }, parse: statusOf, what: 'status', fields: ['check', 'scope', 'timeZone'] });
     },
     getProposal: (id) => call({ method: 'GET', proposal: [id], path: (p) => `/api/capture/proposals/${p}`, parse: proposalOf }),
-    /** Writes a proposal; `choices` (R-027 D15), when given, picks the note's value for conflicts: `[{ conflict, use: 'new' | 'current' }]`. */
-    approve: (id, choices) => call({ method: 'POST', proposal: [id], path: (p) => `/api/capture/proposals/${p}/approve`, ...(Array.isArray(choices) && choices.length > 0 ? { body: { choices } } : {}), parse: writtenOf, fields: ['choices'] }),
+    /** Writes a proposal; `choices` (R-027 D15), when given, picks the note's value for conflicts: `[{ conflict, use: 'new' | 'current' }]`. `audiences` (R-030 D13) says who a fact is for: `[{ fact, audience, entry? or name? }]`. */
+    approve: (id, choices, audiences) => call({ method: 'POST', proposal: [id], path: (p) => `/api/capture/proposals/${p}/approve`, ...(filled(choices) || filled(audiences) ? { body: { ...(filled(choices) ? { choices } : {}), ...(filled(audiences) ? { audiences } : {}) } } : {}), parse: writtenOf, fields: ['choices', 'audiences'] }),
     reject: (id) => call({ method: 'POST', proposal: [id], path: (p) => `/api/capture/proposals/${p}/reject`, parse: () => true }),
     categories: (page) => call({ method: 'GET', path: () => '/api/graph/categories', parse: pageOf(categoryOf), page, what: 'category', fields: ['limit', 'cursor'] }),
     categoryItems: (id, page) => call({ method: 'GET', path: () => '/api/graph/category', parse: categoryItemsOf, page, node: [id], what: 'category', fields: ['limit', 'cursor', 'id'] }),

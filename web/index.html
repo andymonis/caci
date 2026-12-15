@@ -444,6 +444,8 @@
           <ul id="capture-ops" class="plain"></ul>
           <p id="capture-rationale" class="hint"></p>
           <ul id="capture-lines" class="plain"></ul>
+          <p id="capture-audiences-hint" class="notice" hidden></p>
+          <ul id="capture-audiences" class="plain" hidden></ul>
           <p id="capture-conflicts-hint" class="notice" hidden></p>
           <ul id="capture-conflicts" class="plain" hidden></ul>
           <p id="capture-expires" class="hint"></p>
@@ -562,6 +564,10 @@
 
     <template id="capture-line-template">
       <li><span data-slot="text"></span></li>
+    </template>
+
+    <template id="audience-row-template">
+      <li><span data-slot="text"></span> <select data-slot="who"></select> <span data-slot="why" class="hint"></span></li>
     </template>
 
     <template id="capture-conflict-template">

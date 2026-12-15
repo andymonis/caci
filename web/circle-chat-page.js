@@ -4,10 +4,12 @@
 // focus; thread rows come from the same `<template>` elements as Home; anything anyone wrote is text.
 
 import { createChatSession } from './chat-session.js';
-import { chatModeNotice, CIRCLE_READ_ONLY, CIRCLE_VISIBLE } from './chat-view.js';
+import { AUDIENCE_HINT, audienceRows, changedAudiences, PREVIEW_CHANGED } from './audience-view.js';
+import { conflictText, dateLines, replaceLines } from './capture-view.js';
+import { chatModeNotice, CIRCLE_ORGANISERS_ADD, CIRCLE_READ_ONLY, CIRCLE_VISIBLE, CIRCLE_VISIBLE_MEMBER, CIRCLE_VISIBLE_ORGANISER } from './chat-view.js';
 import { createThreadDrawer } from './thread-view.js';
 
-export function mountCircleChat(document, notes, onSignedOut, ledger, facts) {
+export function mountCircleChat(document, notes, onSignedOut, ledger, facts, entries) {
   const $ = (id) => {
     const element = document.getElementById(id);
     if (!element) throw new Error(`the page has no element "${id}"`);
@@ -25,6 +27,57 @@ export function mountCircleChat(document, notes, onSignedOut, ledger, facts) {
   const pulse = $('circle-pulse');
   const comingUp = $('circle-coming-up');
   const longRange = $('circle-long-range');
+  // R-030 D13: the note waiting for someone to say who will see each fact
+  const preview = { section: $('circle-preview'), heading: $('circle-preview-heading'), hint: $('circle-preview-hint'), facts: $('circle-preview-facts'), lines: $('circle-preview-lines'), error: $('circle-preview-error'), approve: $('circle-preview-approve'), discard: $('circle-preview-discard') };
+  const audienceTemplate = $('audience-row-template');
+  const optionTemplate = $('option-template');
+  const previewLineTemplate = $('preview-line-template');
+  let shown = null; // the proposal the choices below are about
+  let chosen = new Map();
+  let people = { circleId: null, items: [] };
+  async function loadPeople(circleId) {
+    people = { circleId, items: [] };
+    const r = await entries?.list(circleId);
+    if (r?.ok !== true || people.circleId !== circleId || active === undefined) return;
+    people = { circleId, items: r.value.items };
+    render(active.getState());
+  }
+  function renderPreview(state) {
+    const p = state.pending;
+    preview.section.hidden = p === null;
+    if (p === null) {
+      shown = null;
+      chosen = new Map();
+      people = { circleId: null, items: [] };
+      preview.facts.replaceChildren();
+      preview.lines.replaceChildren();
+      setPreviewError('');
+      return;
+    }
+    if (shown !== p) {
+      shown = p;
+      chosen = new Map();
+    }
+    const audiences = p.audiences ?? [];
+    if (people.circleId !== state.circle.circleId) void loadPeople(state.circle.circleId);
+    preview.hint.textContent = AUDIENCE_HINT;
+    preview.facts.replaceChildren(...audienceRows({ rowTemplate: audienceTemplate, optionTemplate, audiences, entries: people.items, chosen, busy: state.busy, onChange: (fact, value) => void chosen.set(fact, value) }));
+    const lines = [...dateLines(p.summary), ...replaceLines(p.summary), ...(p.conflicts ?? []).map((c) => `${conflictText(c)} Approving keeps what the brain holds; to use this note's, discard it and send it again starting with !`)];
+    preview.lines.replaceChildren(
+      ...lines.map((line) => {
+        const row = previewLineTemplate.content.firstElementChild.cloneNode(true);
+        row.querySelector('[data-slot="text"]').textContent = line;
+        return row;
+      }),
+    );
+    preview.lines.hidden = lines.length === 0;
+    preview.approve.disabled = state.busy;
+    preview.discard.disabled = state.busy;
+  }
+  const setPreviewError = (message) => {
+    preview.error.textContent = message;
+    preview.error.hidden = message === '';
+  };
   const showSource = async (id, index) => {
     if (active === undefined) return;
     const result = await active.showSource(id, index);
@@ -51,23 +104,25 @@ export function mountCircleChat(document, notes, onSignedOut, ledger, facts) {
   function sessionFor(circle) {
     const have = sessions.get(circle.circleId);
     // a renamed circle, or a changed right, starts a fresh thread: the words and the buttons must follow the service
-    if (have && have.name === circle.circleName && have.canCapture === circle.canCapture && have.role === circle.role) return have.session;
-    const session = createChatSession({ notes, ledger, facts, onSignedOut, circle: { circleId: circle.circleId, circleName: circle.circleName, canCapture: circle.canCapture } });
-    sessions.set(circle.circleId, { session, name: circle.circleName, canCapture: circle.canCapture, role: circle.role });
+    if (have && have.name === circle.circleName && have.canCapture === circle.canCapture && have.role === circle.role && have.individual === circle.individual) return have.session;
+    const session = createChatSession({ notes, ledger, facts, onSignedOut, circle: { circleId: circle.circleId, circleName: circle.circleName, canCapture: circle.canCapture, individual: circle.individual } });
+    sessions.set(circle.circleId, { session, name: circle.circleName, canCapture: circle.canCapture, role: circle.role, individual: circle.individual });
     return session;
   }
 
   function render(state) {
     modelNotice.textContent = chatModeNotice(state.mode);
-    visible.textContent = CIRCLE_VISIBLE;
     const canAdd = state.circle !== undefined && state.circle.canCapture;
-    readOnly.textContent = canAdd ? '' : CIRCLE_READ_ONLY;
+    const individual = state.circle?.individual === true;
+    visible.textContent = !individual ? CIRCLE_VISIBLE : canAdd ? CIRCLE_VISIBLE_ORGANISER : CIRCLE_VISIBLE_MEMBER;
+    readOnly.textContent = canAdd ? '' : individual ? CIRCLE_ORGANISERS_ADD : CIRCLE_READ_ONLY;
     readOnly.hidden = canAdd;
     modeError.textContent = state.mode.status === 'error' && typeof state.mode.error === 'string' ? state.mode.error : '';
     modeError.hidden = modeError.textContent === '';
     retry.hidden = state.mode.status !== 'error';
     drawer.draw(state.messages, state.busy, verbsFor(state));
-    text.disabled = !canAdd;
+    renderPreview(state);
+    text.disabled = !canAdd || state.pending !== null;
     send.disabled = !state.canSend;
     pulse.disabled = !state.canAsk;
     comingUp.disabled = !state.canAsk;
@@ -82,11 +137,30 @@ export function mountCircleChat(document, notes, onSignedOut, ledger, facts) {
     const result = await active.send(text.value);
     if (result.ok) {
       text.value = '';
-      text.focus();
+      if (result.preview === true) preview.heading.focus();
+      else text.focus();
     } else if (result.kind === 'invalid' || result.kind === 'mode-unknown' || result.kind === 'read-only') {
       setError(result.message);
       text.focus();
     }
+  });
+  preview.approve.addEventListener('click', async () => {
+    if (active === undefined) return;
+    setPreviewError('');
+    const result = await active.approvePending(changedAudiences(shown?.audiences ?? [], chosen));
+    if (result.ok) text.focus();
+    else if (result.kind === 'changed') {
+      setPreviewError(PREVIEW_CHANGED);
+      preview.heading.focus(); // it is another preview now: it is read from the top
+    } else if (active?.getState().pending !== null && result.kind !== 'busy' && result.kind !== 'dropped') {
+      setPreviewError(result.message);
+      preview.error.focus();
+    }
+  });
+  preview.discard.addEventListener('click', async () => {
+    if (active === undefined) return;
+    await active.discardPending();
+    text.focus();
   });
   pulse.addEventListener('click', async () => {
     if (active === undefined) return;
