@@ -102,6 +102,13 @@ export interface Controller {
    * value for any of them, by number from 1. A bad choice is `INVALID_INPUT` and leaves the proposal pending.
    */
   approve(proposalId: string, choices?: readonly ConflictChoice[]): Promise<Result<Approved, ControllerError>>;
+  /** What `approve` would refuse about these choices, without taking or writing anything; `undefined` when they are acceptable. */
+  checkChoices(proposalId: string, choices: readonly ConflictChoice[]): AppError | undefined;
+  /**
+   * Changes who some new facts of a pending proposal are for (R-030 D13) and makes its preview again, from what the model answered before:
+   * what is replaced and what conflicts depends on it. The proposal keeps its id and its expiry. **Writes nothing** and asks no model.
+   */
+  revise(proposalId: string, audiences: readonly FactAudienceChoice[]): Promise<Result<PendingProposal, ControllerError>>;
   /** Discards a pending proposal without writing anything. */
   reject(proposalId: string): Result<PendingProposal, ControllerError>;
   /** A held proposal, unless it is unknown or has expired. */
@@ -190,6 +197,8 @@ export function createController(init: ControllerInit): Controller {
   const proposalIds = init.proposalIds ?? createItemIdGenerator({ now, prefix: 'prop' });
   const store = createPendingStore({ now, ttlMs: settings.ttlMs, maxPending: settings.maxPending });
   const { adapter, llm, graphOptions } = init;
+  /** What each held proposal was made from, for as long as the proposal itself is held. */
+  const drafts = new WeakMap<PendingProposal, Draft>();
   const candidateOptions = init.candidates === false ? undefined : (init.candidates ?? {});
 
   /** The mutation with the two contribution fields removed from every upsert and then set on every item (fact) this proposal creates. */
@@ -364,9 +373,32 @@ export function createController(init: ControllerInit): Controller {
       const built = await assemble(draft, audiences);
       if (!built.ok) return built;
       const held = store.add(built.value);
-      return held.ok ? ok(held.value) : app(held.error);
+      if (!held.ok) return app(held.error);
+      drafts.set(held.value, draft);
+      return ok(held.value);
     } catch {
       return app(appError('UNEXPECTED', 'propose failed unexpectedly'));
+    }
+  }
+
+  async function revise(proposalId: string, changes: readonly FactAudienceChoice[]): Promise<Result<PendingProposal, ControllerError>> {
+    try {
+      const proposal = store.get(proposalId);
+      const draft = proposal === undefined ? undefined : drafts.get(proposal);
+      if (proposal === undefined || draft === undefined) return app(appError('PROPOSAL_NOT_FOUND', `no pending proposal ${proposalId}: it is unknown, or it was already approved or rejected`));
+      const current = proposal.audiences;
+      if (current === undefined) return app(appError('INVALID_INPUT', 'everyone who can read this brain sees every fact in it'));
+      const changed = new Map(changes.map((c) => [c.item, c]));
+      if ([...changed.keys()].some((item) => !current.some((c) => c.item === item))) return app(appError('INVALID_INPUT', 'that is not one of the new facts'));
+      const built = await assemble(draft, current.map((c) => changed.get(c.item) ?? c));
+      if (!built.ok) return built;
+      if (store.get(proposalId) !== proposal) return app(appError('PROPOSAL_NOT_FOUND', `no pending proposal ${proposalId}: it was approved, rejected or changed at the same moment`));
+      const next: PendingProposal = Object.freeze({ ...built.value, createdAt: proposal.createdAt, expiresAt: proposal.expiresAt });
+      store.restore(next);
+      drafts.set(next, draft);
+      return ok(next);
+    } catch {
+      return app(appError('UNEXPECTED', 'the proposal could not be changed; it is as it was'));
     }
   }
 
@@ -548,5 +580,10 @@ export function createController(init: ControllerInit): Controller {
     return ok(out);
   }
 
-  return Object.freeze({ propose, approve, reject, get: (proposalId: string) => store.get(proposalId), remove });
+  const refusal = (proposalId: string, choices: readonly ConflictChoice[]): AppError | undefined => {
+    const proposal = store.get(proposalId);
+    return proposal === undefined ? undefined : checkChoices(proposal, choices);
+  };
+
+  return Object.freeze({ propose, approve, checkChoices: refusal, revise, reject, get: (proposalId: string) => store.get(proposalId), remove });
 }

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { withMonthLinks } from '../app/index.js';
-import { write } from '../graph_store/index.js';
+import { query, write } from '../graph_store/index.js';
 import { circleGraphId } from '../scopes/index.js';
 import { world, type World } from './controller.test-util.js';
 
@@ -377,5 +377,154 @@ describe('a note filed by an organiser reaches the people it is for (R-030 D8, D
       expect(made.ok && 'audiences' in made.value).toBe(false);
       expect(JSON.stringify(made)).not.toContain('audience');
     }
+  });
+});
+
+describe('an organiser says who a fact is for before approving (R-030 D12, D13)', () => {
+  const setUp = async (extra: readonly Fact[] = []) => {
+    const { w, id } = await ride([...SHOWN, ...extra]);
+    const uid = (name: string) => (w.graphIds[name] as string).slice('user-'.length);
+    await w.entries.create({ circleId: id, handle: 'entry_rider1', name: 'Rider1', userId: uid('cat'), createdAt: 1 });
+    const file = async (text: string) => {
+      const made = await w.caci.propose(w.tokens.ann, { text, scope: scopeOf(id) });
+      if (!made.ok) throw new Error(JSON.stringify(made.error));
+      return made.value;
+    };
+    const approve = (proposal: string, input?: unknown) => w.caci.approve(w.tokens.ann, proposal, input);
+    /** Every fact of the brain as `[summary, audience, entry]`, read from the store. */
+    const facts = async () => {
+      const r = await query(w.graphs, { version: 1, graphId: circleGraphId(id), from: { all: true }, filter: { partition: 'item' }, return: { shape: 'nodes', includeData: true }, page: { limit: 100 } });
+      return r.ok && 'nodes' in r.value ? r.value.nodes.map((n) => [n.data?.summary, n.data?.audience, n.data?.entry, n.data?.state]) : [];
+    };
+    const names = async () => (await w.entries.list(id)).map((e) => e.name);
+    return { w, id, file, approve, facts, names };
+  };
+  const code = (r: { ok: boolean; error?: unknown }) => (r.ok ? 'ok' : (r.error as { error: { code: string; field?: string } }).error.code);
+
+  it('a held-back fact can be given to everyone, and any fact to an entry or to the organisers', async () => {
+    const { file, approve, facts } = await setUp();
+    const made = await file('Please bring cakes with cat to the ride. Rider1 has paid. Helmets are needed.');
+    expect(made.audiences?.map((a) => a.audience)).toEqual(['organisers', 'entry', 'everyone']);
+    expect(code(await approve(made.id, { audiences: [{ fact: 1, audience: 'everyone' }, { fact: 2, audience: 'organisers' }, { fact: 3, audience: 'entry', entry: 'entry_rider1' }] }))).toBe('ok');
+    const all = await facts();
+    expect(all).toContainEqual(['Please bring cakes with cat to the ride.', 'everyone', undefined, undefined]);
+    expect(all).toContainEqual(['Rider1 has paid.', 'organisers', undefined, undefined]);
+    expect(all).toContainEqual(['Helmets are needed.', 'entry', 'entry_rider1', undefined]);
+  });
+
+  it('a name with no entry makes one, once for two facts, linked to nobody; without the word of an organiser none is made', async () => {
+    const { w, id, file, approve, facts, names } = await setUp();
+    const left = await file('Rider8 has paid.');
+    expect(code(await approve(left.id))).toBe('ok');
+    expect(await names()).toEqual(['Rider1']);
+    const made = await file('Rider9 has entered. Rider9 has paid.');
+    expect(made.audiences?.map((a) => a.unknownName)).toEqual(['Rider9', 'Rider9']);
+    expect(code(await approve(made.id, { audiences: [{ fact: 1, audience: 'entry', name: 'Rider9' }, { fact: 2, audience: 'entry', name: ' rider9 ' }] }))).toBe('ok');
+    expect(await names()).toEqual(['Rider1', 'Rider9']);
+    const entry = await w.entries.findByName(id, 'Rider9');
+    expect(entry).toEqual({ circleId: id, handle: expect.stringMatching(/^entry_[a-z0-9]{6}$/), name: 'Rider9', createdAt: NOW });
+    const theirs = (await facts()).filter((f) => f[1] === 'entry');
+    expect(theirs).toEqual([['Rider9 has entered.', 'entry', entry?.handle, undefined], ['Rider9 has paid.', 'entry', entry?.handle, undefined]]);
+    const named = await file('Rider1 has cancelled.');
+    expect(code(await approve(named.id, { audiences: [{ fact: 1, audience: 'entry', name: 'RIDER1' }] }))).toBe('ok'); // the name of an entry is that entry
+    expect(await names()).toEqual(['Rider1', 'Rider9']);
+  });
+
+  it('refuses anything that is not exact, and then nothing is written, no entry is made, and it can still be approved', async () => {
+    const { w, file, approve, facts, names } = await setUp();
+    await w.entries.create({ circleId: 'c0000000000000002', handle: 'entry_other1', name: 'Elsewhere', createdAt: 1 });
+    const made = await file('Rider9 has paid.');
+    const before = await facts();
+    const good = { fact: 1, audience: 'entry', name: 'Rider9' };
+    for (const audiences of [
+      'x', [1], [{ fact: 1 }], [{ audience: 'everyone' }], [{ fact: 0, audience: 'everyone' }], [{ fact: 2, audience: 'everyone' }], [{ fact: 1.5, audience: 'everyone' }], [{ fact: 1, audience: 'members' }],
+      [{ fact: 1, audience: 'entry' }], [{ fact: 1, audience: 'entry', entry: 'entry_rider1', name: 'Rider1' }], [{ fact: 1, audience: 'everyone', entry: 'entry_rider1' }], [{ fact: 1, audience: 'entry', entry: 'entry_zzzzzz' }],
+      [{ fact: 1, audience: 'entry', entry: 'entry_other1' }], [{ fact: 1, audience: 'entry', entry: 'nonsense' }], [{ fact: 1, audience: 'entry', name: '' }], [{ fact: 1, audience: 'entry', name: 'everyone' }],
+      [good, { fact: 1, audience: 'everyone' }], [good, { fact: 7, audience: 'everyone' }], [{ ...good, userId: 'u1' }], Array.from({ length: 21 }, (_, i) => ({ fact: i + 1, audience: 'everyone' })),
+    ]) {
+      const r = await approve(made.id, { audiences });
+      expect(r, JSON.stringify(audiences)).toMatchObject({ ok: false, error: { source: 'caci', error: { code: 'INVALID_INPUT', field: 'audiences' } } });
+    }
+    expect(code(await approve(made.id, { audiences: [good], choices: [{ conflict: 1, use: 'new' }] }))).toBe('INVALID_INPUT'); // a bad choice, found before the entry is made
+    expect(code(await approve(made.id, { audience: [] }))).toBe('INVALID_INPUT');
+    expect(await facts()).toEqual(before);
+    expect(await names()).toEqual(['Rider1']);
+    expect(code(await approve(made.id, { audiences: [good] }))).toBe('ok');
+    expect(await names()).toEqual(['Rider1', 'Rider9']);
+  });
+
+  it('when it changes what is replaced, nothing is written until the new preview has been read and approved', async () => {
+    const OLD = { id: at(30), text: 'Parking with cat costs 5 pounds', under: ['parking'], data: { audience: 'everyone', key: 'parking cat' } };
+    const { w, file, approve, facts } = await setUp([OLD]);
+    const made = await file('Parking with cat now costs 6 pounds.');
+    expect(made.audiences?.[0]).toMatchObject({ audience: 'organisers', names: ['cat'] });
+    expect(made.summary.removed).toEqual([]);
+    expect(made.text).toContain('Not replaced');
+    const before = await facts();
+    expect(code(await approve(made.id, { audiences: [{ fact: 1, audience: 'everyone' }] }))).toBe('PREVIEW_CHANGED');
+    expect(await facts()).toEqual(before);
+    const again = await w.caci.get(w.tokens.ann, made.id);
+    expect(again).toMatchObject({ ok: true, value: { id: made.id, expiresAt: made.expiresAt, audiences: [{ audience: 'everyone' }], summary: { removed: [{ id: OLD.id }] } } });
+    expect(code(await approve(made.id))).toBe('ok');
+    const after = await facts();
+    expect(after).toContainEqual(['Parking with cat costs 5 pounds.', 'everyone', undefined, 'superseded']);
+    expect(after).toContainEqual(['Parking with cat now costs 6 pounds.', 'everyone', undefined, undefined]);
+  });
+
+  it('a write that fails can be tried again, and the entry is not made twice', async () => {
+    const { w, id, file, approve, facts, names } = await setUp();
+    const made = await file('Rider9 has paid.');
+    const real = w.graphs.transaction;
+    const broken = w.graphs as { transaction: typeof real };
+    broken.transaction = async (graphId, fn) => real.call(w.graphs, graphId, (tx) => fn({ ...tx, putNodes: async () => { throw new Error('disk full'); } })) as never;
+    expect((await approve(made.id, { audiences: [{ fact: 1, audience: 'entry', name: 'Rider9' }] })).ok).toBe(false);
+    broken.transaction = real;
+    const handle = (await w.entries.findByName(id, 'Rider9'))?.handle;
+    expect(handle).toBeDefined();
+    expect(code(await approve(made.id))).toBe('ok');
+    expect(await names()).toEqual(['Rider1', 'Rider9']);
+    expect(await facts()).toContainEqual(['Rider9 has paid.', 'entry', handle, undefined]);
+  });
+
+  it('when someone else makes an entry with the name first, the fact goes to theirs, after the preview is read again', async () => {
+    const { w, id, file, approve, facts } = await setUp();
+    const made = await file('Rider9 has paid.');
+    const { findByName } = w.entries;
+    w.entries.findByName = async (c, n) => { // they make it between our look and our write
+      const found = await findByName(c, n);
+      w.entries.findByName = findByName;
+      await w.entries.create({ circleId: id, handle: 'entry_theirs', name: 'RIDER9', createdAt: 1 });
+      return found;
+    };
+    expect(code(await approve(made.id, { audiences: [{ fact: 1, audience: 'entry', name: 'Rider9' }] }))).toBe('PREVIEW_CHANGED');
+    expect(await w.caci.get(w.tokens.ann, made.id)).toMatchObject({ ok: true, value: { audiences: [{ entry: { handle: 'entry_theirs', name: 'RIDER9' } }] } });
+    expect(code(await approve(made.id))).toBe('ok');
+    expect(await facts()).toContainEqual(['Rider9 has paid.', 'entry', 'entry_theirs', undefined]);
+    expect((await w.entries.list(id)).length).toBe(2);
+  });
+
+  it('a circle that has all the entries it may have says so, and nothing is written', async () => {
+    const { w, file, approve, facts } = await setUp();
+    const made = await file('Rider9 has paid.');
+    const before = await facts();
+    const { create } = w.entries;
+    w.entries.create = async () => ({ ok: false, error: { code: 'LIMIT_REACHED', message: 'a circle may have at most 500 entries' } });
+    expect(code(await approve(made.id, { audiences: [{ fact: 1, audience: 'entry', name: 'Rider9' }] }))).toBe('LIMIT_REACHED');
+    expect(await facts()).toEqual(before);
+    w.entries.create = create;
+  });
+
+  it('only whoever made the proposal, while still an organiser, may; and it means nothing in a shared circle or one\'s own brain', async () => {
+    const { w, id, file } = await setUp();
+    const made = await file('Rider9 has paid.');
+    for (const who of ['bob', 'cat']) expect(code(await w.caci.approve(w.tokens[who], made.id, { audiences: [{ fact: 1, audience: 'everyone' }] }))).toBe('NOT_FOUND');
+    await w.circleStore.changeRole(id, (w.graphIds.bob as string).slice(5), 'owner');
+    await w.circleStore.changeRole(id, (w.graphIds.ann as string).slice(5), 'member');
+    expect(code(await w.caci.approve(w.tokens.ann, made.id, { audiences: [{ fact: 1, audience: 'entry', name: 'Rider9' }] }))).toBe('FORBIDDEN');
+    expect((await w.entries.list(id)).map((e) => e.name)).toEqual(['Rider1']);
+    const own = await w.caci.propose(w.tokens.ann, { text: 'Bring cakes.' });
+    if (!own.ok) throw new Error('no proposal');
+    expect(await w.caci.approve(w.tokens.ann, own.value.id, { audiences: [{ fact: 1, audience: 'everyone' }] })).toMatchObject({ ok: false, error: { error: { code: 'INVALID_INPUT', field: 'audiences' } } });
+    expect(code(await w.caci.approve(w.tokens.ann, own.value.id))).toBe('ok');
   });
 });

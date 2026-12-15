@@ -177,6 +177,7 @@ export async function startService(config: ServiceConfig, options: ServiceOption
       onLedgerFailure: warn,
       usage,
       people: createCirclePeople({ circles: circleStore, entries: entryStore, directory: users }),
+      entries: entryStore,
       verbs: verbs.value,
       resolutions: resolutionStore,
       onResolutionFailure: warn,

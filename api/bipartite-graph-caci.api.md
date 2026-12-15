@@ -58,7 +58,7 @@ export interface BrainScope {
 }
 
 // @public
-export const CACI_ERROR_CODES: readonly ["UNAUTHENTICATED", "NOT_FOUND", "EXPIRED", "THROTTLED", "TOO_MANY_PENDING", "INVALID_INPUT", "FORBIDDEN", "LIMIT_REACHED"];
+export const CACI_ERROR_CODES: readonly ["UNAUTHENTICATED", "NOT_FOUND", "EXPIRED", "THROTTLED", "TOO_MANY_PENDING", "INVALID_INPUT", "FORBIDDEN", "LIMIT_REACHED", "PREVIEW_CHANGED"];
 
 // @public (undocumented)
 export interface CaciController {
@@ -125,6 +125,8 @@ export interface CaciControllerInit {
             readonly displayName: string;
         } | undefined>;
     };
+    // Warning: (ae-forgotten-export) The symbol "EntryStore" needs to be exported by the entry point index.d.ts
+    readonly entries?: Pick<EntryStore, 'get' | 'findByName' | 'create'>;
     // Warning: (ae-forgotten-export) The symbol "StorageAdapter" needs to be exported by the entry point index.d.ts
     readonly graphAdapter: StorageAdapter;
     // Warning: (ae-forgotten-export) The symbol "LedgerStore" needs to be exported by the entry point index.d.ts

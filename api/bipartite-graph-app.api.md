@@ -103,11 +103,13 @@ export type ConflictKind = 'confirmed' | 'restates';
 // @public (undocumented)
 export interface Controller {
     approve(proposalId: string, choices?: readonly ConflictChoice[]): Promise<Result<Approved, ControllerError>>;
+    checkChoices(proposalId: string, choices: readonly ConflictChoice[]): AppError | undefined;
     get(proposalId: string): PendingProposal | undefined;
     // Warning: (ae-forgotten-export) The symbol "Result" needs to be exported by the entry point index.d.ts
     propose(graphId: string, input: unknown, options?: ProposeOptions): Promise<Result<PendingProposal, ControllerError>>;
     reject(proposalId: string): Result<PendingProposal, ControllerError>;
     remove(graphId: string, itemId: string): Promise<Result<Removed | null, ControllerError>>;
+    revise(proposalId: string, audiences: readonly FactAudienceChoice[]): Promise<Result<PendingProposal, ControllerError>>;
 }
 
 // @public

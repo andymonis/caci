@@ -1,9 +1,11 @@
-import { isCurrentFact, isMonthOp, type ConflictChoice, type ControllerError, type Controller, type PendingProposal, type ProposalSummary, type FactAudienceChoice, type FilingPeople } from '../app/index.js';
+import { isCurrentFact, isMonthOp, type ControllerError, type Controller, type PendingProposal, type ProposalSummary, type FactAudienceChoice, type FilingPeople } from '../app/index.js';
 import { err, ok, type JsonValue, type Result, type StorageAdapter } from '../graph_store/index.js';
 import { createRegistrationThrottle as createWindowLimiter, type Authenticated, type UserController } from '../users/index.js';
+import { entryNameKey, isEntryHandle, newEntryHandle, parseEntryName, type EntryStore } from '../circles/index.js';
 import { parseScope, PERSONAL, WHOLE, type Provenance, type ResolvedScope, type ScopeResolver, type ScopesError, type Scope } from '../scopes/index.js';
 import { createBrain, type BrainLimits, type BrainScope, type MineCategoryItemsPage, type MineCategoryPage, type MineItemDetail, type MineSummary } from './brain.js';
 import { createBrowser, pageOf, type CategoryItemsPage, type CategoryPage, type GraphSummary, type ItemDetail, type PageInput, type Where } from './browse.js';
+import { readApproval, type AudienceInput } from './audience-input.js';
 import { caciError, type CaciError } from './errors.js';
 import type { ResolutionScope, ResolutionStore } from '../resolutions/index.js';
 import { readResolutionsPage, readResolveInput } from './resolve.js';
@@ -71,6 +73,8 @@ export interface CaciControllerInit {
    * fact can be marked with who it is for. Never sent to a model. Without it, or when it fails, nothing can be filed into such a circle.
    */
   readonly people?: (circleId: string) => Promise<FilingPeople>;
+  /** The entries of `individual` circles (R-030 D7), to name one, or make one, while approving a note. */
+  readonly entries?: Pick<EntryStore, 'get' | 'findByName' | 'create'>;
   /** The vocabulary of verbs a person can apply to a fact (R-025 D9), read by the service from `controls/verbs.json`. Without it the verb operations are not available. */
   readonly verbs?: Verbs;
   /** Each person's private record of the facts they have dealt with (R-025 D16). Without it the verb operations are not available. */
@@ -272,7 +276,11 @@ export interface CaciController {
    * Writes the owner's pending proposal to their graph, once. If the write fails nothing is changed and the
    * proposal stays pending, so it can be tried again or rejected. Approving twice, or twice at once, writes once.
    */
-  /** Writes the owner's pending proposal. `input` may be `{ choices: [{ conflict, use }] }` for a proposal with conflicts (R-027 D15). */
+  /**
+   * Writes the owner's pending proposal. `input` may be `{ choices: [{ conflict, use }] }` for a proposal with conflicts (R-027 D15), and
+   * `{ audiences: [{ fact, audience, entry? or name? }] }` to say who a new fact is for (R-030 D13): a `name` no entry has makes one. When
+   * that changes what the note replaces or conflicts with, nothing is written and the answer is `PREVIEW_CHANGED`: `get` gives the new one.
+   */
   approve(token: unknown, proposalId: unknown, input?: unknown): Promise<Result<ApprovedView, CaciError>>;
   /**
    * A short status, in a fixed format, for **the person who asks and nobody else**, from everything they can read
@@ -339,6 +347,8 @@ interface Held {
   readonly expiresAt: number;
   /** Fixed when the proposal is made and never changed: where approving would write (a circle scope only). */
   readonly circle?: { readonly scope: Scope; readonly graphId: string; readonly provenance: Provenance };
+  /** Entries an organiser asked for while approving (R-030 D12), by handle: made in the store just before the facts that point to them are written. */
+  readonly newEntries: Map<string, string>;
 }
 
 const whole = (value: number | undefined, fallback: number, name: string): number => {
@@ -381,25 +391,8 @@ function audienceView(proposal: PendingProposal, c: FactAudienceChoice, fact: nu
   });
 }
 
-/** The approve input (R-027 D15): nothing, or `{ choices: [{ conflict, use }] }`, strict. */
-function readChoices(input: unknown): Result<ConflictChoice[], CaciError> {
-  if (input === undefined || input === null) return ok([]);
-  const bad = (message: string) => err(caciError('INVALID_INPUT', message, { field: 'choices' }));
-  if (typeof input !== 'object' || Array.isArray(input)) return bad('the approval must be an object');
-  for (const key of Object.keys(input)) if (key !== 'choices') return err(caciError('INVALID_INPUT', `unknown field ${JSON.stringify(key)}`, { field: key }));
-  const list = (input as { choices?: unknown }).choices;
-  if (list === undefined) return ok([]);
-  if (!Array.isArray(list) || list.length > 20) return bad('choices must be a list of at most 20 { conflict, use }');
-  const out: ConflictChoice[] = [];
-  for (const c of list) {
-    if (typeof c !== 'object' || c === null || Array.isArray(c)) return bad('each choice must be { conflict, use }');
-    for (const key of Object.keys(c)) if (key !== 'conflict' && key !== 'use') return bad(`unknown field ${JSON.stringify(key)} in a choice`);
-    const { conflict, use } = c as { conflict?: unknown; use?: unknown };
-    if (typeof conflict !== 'number' || (use !== 'new' && use !== 'current')) return bad('each choice must be { conflict: a number, use: "new" or "current" }');
-    out.push({ conflict, use });
-  }
-  return ok(out);
-}
+/** What a person was shown would change in the brain besides the new facts: what is replaced, and what conflicts. */
+const consequences = (p: PendingProposal): string => JSON.stringify([p.summary.removed.map((x) => x.id), (p.conflicts ?? []).map((c) => [c.kind, c.current.id, c.proposed.id])]);
 
 export function createCaciController(init: CaciControllerInit): CaciController {
   const { users, capture, graphAdapter } = init;
@@ -658,6 +651,82 @@ export function createCaciController(init: CaciControllerInit): CaciController {
 
   /** A browse result with the circle it came from (nothing is added for the personal brain). */
   const tag = <T extends object>(value: T, provenance: Provenance | undefined): T => (provenance === undefined ? value : Object.freeze({ ...value, scope: provenance }));
+
+  /**
+   * Changes who the new facts of a held proposal are for (R-030 D13), as the organiser says, and makes its preview again. `undefined` when it
+   * may now be approved. If that changes what the note replaces or what it conflicts with, the person has not seen it yet: nothing is
+   * written, and the answer is `PREVIEW_CHANGED` with the new preview held in place of the old one.
+   */
+  async function changeAudiences(id: string, h: Held, changes: readonly AudienceInput[]): Promise<CaciError | undefined> {
+    const before = capture.get(id);
+    if (before === undefined) return expired();
+    const facts = before.audiences;
+    const circleId = h.circle?.scope.kind === 'circle' ? h.circle.scope.circleId : undefined;
+    const wrong = (message: string): CaciError => caciError('INVALID_INPUT', message, { field: 'audiences' });
+    if (facts === undefined || circleId === undefined) return wrong('everyone who can read this brain sees every fact in it');
+    if (init.entries === undefined) return storage();
+    const next: FactAudienceChoice[] = [];
+    const made = new Map<string, string>(); // asked for in this call, kept only if all of it is good
+    for (const c of changes) {
+      const item = facts[c.fact - 1]?.item;
+      if (item === undefined) return wrong(`fact must be a number from 1 to ${facts.length}`);
+      if (c.audience !== 'entry') {
+        next.push({ item, audience: c.audience });
+        continue;
+      }
+      try {
+        if (c.entry !== undefined) {
+          const entry = isEntryHandle(c.entry) ? await init.entries.get(circleId, c.entry) : undefined;
+          const asked = entry ?? (h.newEntries.has(c.entry) ? { handle: c.entry, name: h.newEntries.get(c.entry) as string } : undefined);
+          if (asked === undefined) return wrong('no such entry in this circle');
+          next.push({ item, audience: 'entry', entry: asked.handle, entryName: asked.name });
+          continue;
+        }
+        const name = parseEntryName(c.name);
+        if (!name.ok) return wrong(name.error.message);
+        const there = await init.entries.findByName(circleId, name.value);
+        const asked = [...h.newEntries, ...made].find(([, n]) => entryNameKey(n) === entryNameKey(name.value));
+        const handle = there?.handle ?? asked?.[0] ?? newEntryHandle();
+        if (there === undefined && asked === undefined) made.set(handle, name.value);
+        next.push({ item, audience: 'entry', entry: handle, entryName: there?.name ?? asked?.[1] ?? name.value });
+      } catch {
+        return storage();
+      }
+    }
+    const after = await capture.revise(id, next);
+    if (!after.ok) return gone(after.error) ?? after.error;
+    for (const [handle, name] of made) h.newEntries.set(handle, name);
+    return consequences(before) === consequences(after.value) ? undefined : caciError('PREVIEW_CHANGED', 'that changes what this note replaces or conflicts with: read the preview again, then approve');
+  }
+
+  /**
+   * Makes the new entries that the facts of a proposal point to, before the facts are written. Doing it again, after a write that failed,
+   * makes none twice. If someone else made an entry with the name meanwhile, the facts are pointed at theirs and the preview made again.
+   */
+  async function makeEntries(id: string, h: Held): Promise<CaciError | undefined> {
+    const circleId = h.circle?.scope.kind === 'circle' ? h.circle.scope.circleId : undefined;
+    const audiences = capture.get(id)?.audiences ?? [];
+    const wanted = [...h.newEntries].filter(([handle]) => audiences.some((a) => a.entry === handle));
+    if (wanted.length === 0 || circleId === undefined || init.entries === undefined) return undefined;
+    try {
+      for (const [handle, name] of wanted) {
+        const result = await init.entries.create({ circleId, handle, name, createdAt: clock() });
+        if (result.ok) continue;
+        if (result.error.code === 'LIMIT_REACHED') return caciError('LIMIT_REACHED', result.error.message);
+        if (result.error.code !== 'CONFLICT') return storage();
+        const holder = await init.entries.findByName(circleId, name);
+        if (holder?.handle === handle) continue; // made by an earlier attempt
+        if (holder === undefined) return storage();
+        h.newEntries.delete(handle);
+        const moved = await capture.revise(id, audiences.filter((a) => a.entry === handle).map((a) => ({ item: a.item, audience: 'entry' as const, entry: holder.handle, entryName: holder.name })));
+        if (!moved.ok) return gone(moved.error) ?? moved.error;
+        return caciError('PREVIEW_CHANGED', 'someone else has just made an entry with that name: read the preview again, then approve');
+      }
+      return undefined;
+    } catch {
+      return storage();
+    }
+  }
 
   /** The capture controller's own refusals for a proposal that is gone, in this controller's words. */
   const gone = (error: ControllerError): CaciError | undefined => {
@@ -1085,11 +1154,20 @@ export function createCaciController(init: CaciControllerInit): CaciController {
     async approve(token, proposalId, input) {
       const mine = await owned(token, proposalId);
       if (!mine.ok) return mine;
-      const choices = readChoices(input);
-      if (!choices.ok) return choices;
+      const given = readApproval(input);
+      if (!given.ok) return given;
       const refused = await stillAllowed(token, mine.value.id, mine.value.held);
       if (refused !== undefined) return err(refused);
-      const done = await capture.approve(mine.value.id, choices.value);
+      if (given.value.audiences.length > 0) {
+        const changed = await changeAudiences(mine.value.id, mine.value.held, given.value.audiences);
+        if (changed !== undefined) return err(changed);
+      }
+      // everything that can be refused is refused before an entry is made
+      const problem = capture.checkChoices(mine.value.id, given.value.choices);
+      if (problem !== undefined) return err(caciError('INVALID_INPUT', problem.message, { field: 'choices' }));
+      const entriesFailed = await makeEntries(mine.value.id, mine.value.held);
+      if (entriesFailed !== undefined) return err(entriesFailed);
+      const done = await capture.approve(mine.value.id, given.value.choices);
       if (!done.ok && done.error.source === 'app' && done.error.error.code === 'INVALID_INPUT') return err(caciError('INVALID_INPUT', done.error.error.message, { field: 'choices' }));
       if (done.ok) {
         held.delete(mine.value.id);
@@ -1181,7 +1259,7 @@ export function createCaciController(init: CaciControllerInit): CaciController {
         }
         reserved.delete(reservation);
         if (!made.ok) return made;
-        held.set(made.value.id, { userId, expiresAt: made.value.expiresAt, ...(circle === undefined ? {} : { circle }) });
+        held.set(made.value.id, { userId, expiresAt: made.value.expiresAt, ...(circle === undefined ? {} : { circle }), newEntries: new Map() });
         return ok(viewOf(made.value, mode, circle?.provenance));
       } catch (cause) {
         reserved.delete(reservation);

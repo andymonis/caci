@@ -48,6 +48,8 @@ export function mapCaciError(error: CaciError, topic: 'note' | 'status' = 'note'
           return fixed(422, 'INVALID_INPUT', e.message, e.field === undefined ? {} : { field: e.field });
         case 'FORBIDDEN':
           return fixed(403, 'FORBIDDEN', e.message); // the controller's own fixed words: only the owner of a brain can remove a fact for everyone
+        case 'PREVIEW_CHANGED':
+          return fixed(409, 'PREVIEW_CHANGED', e.message); // the controller's own fixed words: read the preview again before approving
         case 'LIMIT_REACHED':
           return fixed(429, 'LIMIT_REACHED', e.message); // the controller's own fixed words: the most resolutions a person may hold
       }
