@@ -1,7 +1,7 @@
 import { parseUsername } from '../users/index.js';
 import { circlesError, type CirclesError } from './errors.js';
 import { err, ok, type Result } from './result.js';
-import { CIRCLE_DESCRIPTION_MAX, CIRCLE_NAME_MAX, isCircleRole, JOIN_LABEL_MAX, type CircleRole } from './types.js';
+import { CIRCLE_DESCRIPTION_MAX, CIRCLE_NAME_MAX, isCircleRole, isCircleVisibility, JOIN_LABEL_MAX, type CircleRole, type CircleVisibility } from './types.js';
 
 const invalid = (field: string, message: string): Result<never, CirclesError> => err(circlesError('INVALID_INPUT', message, { field }));
 
@@ -50,19 +50,27 @@ export function parseRole(raw: unknown, field = 'role'): Result<CircleRole, Circ
   return ok(raw);
 }
 
+export function parseVisibility(raw: unknown): Result<CircleVisibility, CirclesError> {
+  if (!isCircleVisibility(raw)) return invalid('visibility', 'visibility must be one of: individual (members see only their own entries), shared (members see everything)');
+  return ok(raw);
+}
+
 export interface CreateCircleInput {
   readonly name: string;
   readonly description?: string;
+  readonly visibility?: CircleVisibility;
 }
-/** `{ name, description? }`, nothing else. */
+/** `{ name, description?, visibility? }`, nothing else. A visibility left out stays left out: the default is the controller's. */
 export function parseCreateCircle(input: unknown): Result<CreateCircleInput, CirclesError> {
-  const body = strict(input, ['name', 'description']);
+  const body = strict(input, ['name', 'description', 'visibility']);
   if (!body.ok) return body;
   const name = parseCircleName(body.value.name);
   if (!name.ok) return name;
   const description = parseCircleDescription(body.value.description);
   if (!description.ok) return description;
-  return ok(Object.freeze({ name: name.value, ...(description.value === undefined ? {} : { description: description.value }) }));
+  const visibility = body.value.visibility === undefined ? undefined : parseVisibility(body.value.visibility);
+  if (visibility?.ok === false) return visibility;
+  return ok(Object.freeze({ name: name.value, ...(description.value === undefined ? {} : { description: description.value }), ...(visibility === undefined ? {} : { visibility: visibility.value }) }));
 }
 
 export interface UpdateCircleInput {

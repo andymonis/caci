@@ -8,6 +8,12 @@ export type BrainAction = 'read' | 'capture';
 const READ = ['owner', 'manager', 'member', 'observer'] as const;
 const CAPTURE = ['owner', 'manager', 'member'] as const;
 
+/**
+ * Whether `role` runs the circle (R-030 D9): owners and managers see every fact of an `individual` brain. Anyone else, and any
+ * value that is not a role, does not.
+ */
+export const isOrganiser = (role: unknown): boolean => role === 'owner' || role === 'manager';
+
 /** Whether a member in `role` may `action` in the circle's brain. Anything not in the table (an unknown role or action, a non-text value) is refused. */
 export function authoriseBrain(role: unknown, action: unknown): boolean {
   if (action === 'read') return (READ as readonly unknown[]).includes(role);

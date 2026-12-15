@@ -4,14 +4,19 @@ import { isWellFormedJoinToken, newCircleId, newInvitationId, newJoinLinkId, new
 import { circlesError, type CirclesError } from './errors.js';
 import { err, ok, type Result } from './result.js';
 import type { CirclePage, CircleStore, CircleSummary, Invitation, JoinLink, JoinRequest, Membership } from './store.js';
-import type { Circle, CircleRole } from './types.js';
+import type { Circle, CircleRole, CircleVisibility } from './types.js';
 import { parseCreateCircle, parseCreateJoinLink, parseInvite, parseJoinToken, parseRoleChange, parseUpdateCircle } from './validate.js';
+
+/** What a new circle is when its maker does not say. `individual` (R-030 D4) once everything that enforces it is built (T-428). */
+const DEFAULT_VISIBILITY: CircleVisibility = 'shared';
 
 /** A circle as a signed-in member sees it: with their own role and how many people are in it. */
 export interface CircleView {
   readonly id: string;
   readonly name: string;
   readonly description?: string;
+  /** Who sees what in its brain (R-030): `individual` or `shared`. */
+  readonly visibility: CircleVisibility;
   readonly createdAt: number;
   readonly updatedAt: number;
   /** The caller's role in it. */
@@ -341,7 +346,7 @@ export function createCircleController(init: CircleControllerInit): CircleContro
   }
 
   const view = (circle: Circle, role: CircleRole, memberCount: number): CircleView =>
-    Object.freeze({ id: circle.id, name: circle.name, ...(circle.description === undefined ? {} : { description: circle.description }), createdAt: circle.createdAt, updatedAt: circle.updatedAt, role, memberCount });
+    Object.freeze({ id: circle.id, name: circle.name, ...(circle.description === undefined ? {} : { description: circle.description }), visibility: circle.visibility, createdAt: circle.createdAt, updatedAt: circle.updatedAt, role, memberCount });
   const summaryView = (s: CircleSummary): CircleView => view(s.circle, s.role, s.memberCount);
 
   function pageOf(request: PageRequest | undefined): Result<CirclePage, CirclesError> {
@@ -362,7 +367,7 @@ export function createCircleController(init: CircleControllerInit): CircleContro
         if (!parsed.ok) return parsed;
         for (let attempt = 0; attempt < ID_ATTEMPTS; attempt++) {
           const createdAt = clock();
-          const made = await store.createCircle({ id: makeId(), name: parsed.value.name, ...(parsed.value.description === undefined ? {} : { description: parsed.value.description }), visibility: 'shared', createdAt }, who.value.id, { maxCirclesPerUser: maxCircles });
+          const made = await store.createCircle({ id: makeId(), name: parsed.value.name, ...(parsed.value.description === undefined ? {} : { description: parsed.value.description }), visibility: parsed.value.visibility ?? DEFAULT_VISIBILITY, createdAt }, who.value.id, { maxCirclesPerUser: maxCircles });
           if (made.ok) return ok(view(made.value, 'owner', 1));
           if (made.error.code !== 'CONFLICT') return made;
         }

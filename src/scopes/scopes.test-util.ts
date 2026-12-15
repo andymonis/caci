@@ -1,5 +1,5 @@
 import { createSqliteCircleStore, type SqliteCircleStore } from '../circles/sqlite/index.js';
-import { createMemoryCircleStore, type CircleRole, type CircleStore } from '../circles/index.js';
+import { createMemoryCircleStore, type CircleRole, type CircleStore, type CircleVisibility } from '../circles/index.js';
 
 export const T0 = 1_700_000_000_000;
 export const LIMITS = { maxCirclesPerUser: 20, maxMembersPerCircle: 50, maxOpenInvitationsPerCircle: 50 };
@@ -15,7 +15,7 @@ export interface World {
   id(name: string): string;
   forget(name: string): void;
   /** Makes a circle owned by `owner` with the others joining in the given roles. */
-  circle(n: number, owner: string, others?: ReadonlyArray<readonly [string, CircleRole]>): Promise<string>;
+  circle(n: number, owner: string, others?: ReadonlyArray<readonly [string, CircleRole]>, visibility?: CircleVisibility): Promise<string>;
   /** Every call the store was asked to make. */
   calls: string[];
   dispose(): void;
@@ -58,8 +58,8 @@ export function world(kind: 'memory' | 'sqlite' = 'memory'): World {
     id: (name) => (people.get(name) as { id: string }).id,
     forget: (name) => void people.delete(name),
     calls,
-    circle: async (n, owner, others = []) => {
-      await inner.createCircle({ id: cid(n), name: `Circle ${n}`, visibility: 'shared', createdAt: T0 }, w.id(owner), LIMITS);
+    circle: async (n, owner, others = [], visibility = 'shared') => {
+      await inner.createCircle({ id: cid(n), name: `Circle ${n}`, visibility, createdAt: T0 }, w.id(owner), LIMITS);
       for (const [name, role] of others) {
         const inviteId = `i${String(++invitations).padStart(16, '0')}`;
         await inner.createInvitation({ id: inviteId, circleId: cid(n), username: name, role, invitedBy: w.id(owner), createdAt: T0, expiresAt: T0 + 1e9 }, LIMITS, T0);

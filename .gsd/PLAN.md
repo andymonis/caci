@@ -357,7 +357,7 @@ Owner (2026-12-15): a rider sees only their own entry and payment, by role plus 
 
 **The setting**
 - [x] T-406 (R-030) Circles store a visibility — acceptance: `CircleRecord` and `Circle` gain `visibility` (`individual` or `shared`); memory and SQLite stores and the conformance suite; `users.db` takes the next free schema version and existing circles become `shared` (a test migrates a real version 13 file; a killed migration leaves 13)
-- [ ] T-407 (R-030) Create with a visibility, closed until the filter exists (after T-406) — acceptance: `create` accepts `visibility`, refuses any other value by name, and still defaults to `shared` until T-428; the circle view shows it; until T-411 the resolver gives a member or observer of an individual circle the one not-found for its brain, while owners and managers read it
+- [x] T-407 (R-030) Create with a visibility, closed until the filter exists (after T-406) — acceptance: `create` accepts `visibility`, refuses any other value by name, and still defaults to `shared` until T-428; the circle view shows it; until T-411 the resolver gives a member or observer of an individual circle the one not-found for its brain, while owners and managers read it
 - [ ] T-408 (R-030) Change it later, and hide the people (after T-407) — acceptance: the owner may change `shared` to `individual`, the reverse is refused (D19); in an individual circle a member's `members` call gives the organisers and themselves only, with counts to match, and a member cannot make a share there (D17); shared circles unchanged; the permission table's tests extended
 
 **The rule and the filter**

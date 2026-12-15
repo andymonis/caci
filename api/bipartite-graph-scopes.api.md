@@ -25,6 +25,9 @@ export function circleIdOfGraph(graphId: string): string | undefined;
 export function createScopeResolver(init: ScopeResolverInit): ScopeResolver;
 
 // @public
+export const isOrganiser: (role: unknown) => boolean;
+
+// @public
 export function parseScope(input: unknown): ScopesResult<Scope>;
 
 // @public (undocumented)

@@ -248,6 +248,7 @@ export interface CircleView {
     readonly role: CircleRole;
     // (undocumented)
     readonly updatedAt: number;
+    readonly visibility: CircleVisibility;
 }
 
 // @public (undocumented)
@@ -262,6 +263,8 @@ export interface CreateCircleInput {
     readonly description?: string;
     // (undocumented)
     readonly name: string;
+    // (undocumented)
+    readonly visibility?: CircleVisibility;
 }
 
 // @public (undocumented)
@@ -725,6 +728,9 @@ export function parseRoleChange(input: unknown): Result<CircleRole, CirclesError
 
 // @public
 export function parseUpdateCircle(input: unknown): Result<UpdateCircleInput, CirclesError>;
+
+// @public (undocumented)
+export function parseVisibility(raw: unknown): Result<CircleVisibility, CirclesError>;
 
 // @public
 export interface RemoveUserOutcome {

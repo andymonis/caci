@@ -7,7 +7,7 @@ export type { CirclesError, CirclesErrorCode } from './errors.js';
 export { CIRCLE_DESCRIPTION_MAX, CIRCLE_NAME_MAX, CIRCLE_ROLES, CIRCLE_VISIBILITIES, isCircleRole, isCircleVisibility } from './types.js';
 export type { Circle, CircleRole, CircleVisibility } from './types.js';
 export { CIRCLE_ID_PATTERN, INVITATION_ID_PATTERN, isCircleId, isInvitationId, isJoinLinkId, isJoinRequestId, isWellFormedJoinToken, JOIN_LINK_ID_PATTERN, JOIN_REQUEST_ID_PATTERN, JOIN_TOKEN_PREFIX, newCircleId, newInvitationId, newJoinLinkId, newJoinRequestId, newJoinToken } from './ids.js';
-export { MAX_JOIN_LINK_DAYS, MAX_JOIN_LINK_USES, parseCircleDescription, parseCircleName, parseCreateCircle, parseCreateJoinLink, parseInvite, parseJoinToken, parseRole, parseRoleChange, parseUpdateCircle } from './validate.js';
+export { MAX_JOIN_LINK_DAYS, MAX_JOIN_LINK_USES, parseCircleDescription, parseCircleName, parseCreateCircle, parseCreateJoinLink, parseInvite, parseJoinToken, parseRole, parseRoleChange, parseUpdateCircle, parseVisibility } from './validate.js';
 export type { CreateCircleInput, CreateJoinLinkInput, InviteInput, UpdateCircleInput } from './validate.js';
 export { authorise, CIRCLE_ACTIONS } from './authorise.js';
 export type { AuthoriseContext, CircleAction } from './authorise.js';

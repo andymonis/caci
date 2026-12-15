@@ -12,7 +12,7 @@ describe('creating a circle', () => {
   it('makes the caller its owner, with the name and description given', async () => {
     const w = world();
     const made = await must(w.controller.create(ann, { name: '  Book club ', description: 'Every second Tuesday' }));
-    expect(made).toEqual({ id: made.id, name: 'Book club', description: 'Every second Tuesday', createdAt: T0, updatedAt: T0, role: 'owner', memberCount: 1 });
+    expect(made).toEqual({ id: made.id, name: 'Book club', description: 'Every second Tuesday', visibility: 'shared', createdAt: T0, updatedAt: T0, role: 'owner', memberCount: 1 });
     expect(made.id).toMatch(/^c[a-z0-9]{16}$/);
     expect(await w.store.membershipOf(made.id, w.id('ann'))).toMatchObject({ role: 'owner', joinedAt: T0 });
     expect(Object.isFrozen(made)).toBe(true);
@@ -79,6 +79,27 @@ describe('creating a circle', () => {
     drawn = 0;
     expect(await code(stuck.controller.create(bob, { name: 'y' }))).toBe('STORAGE_ERROR');
     expect(drawn).toBe(3);
+  });
+});
+
+describe('who sees what in a new circle (R-030 D3)', () => {
+  it('is what its maker says, shared when they do not say (until T-428), and every view shows it', async () => {
+    const w = world();
+    const own = await must(w.controller.create(ann, { name: 'Ride', visibility: 'individual' }));
+    expect(own.visibility).toBe('individual');
+    expect((await must(w.controller.create(ann, { name: 'Family', visibility: 'shared' }))).visibility).toBe('shared');
+    expect((await must(w.controller.create(ann, { name: 'Unsaid' }))).visibility).toBe('shared');
+    expect((await must(w.controller.get(ann, own.id))).visibility).toBe('individual');
+    expect((await must(w.controller.list(ann))).items.map((c) => [c.name, c.visibility]).sort()).toEqual([['Family', 'shared'], ['Ride', 'individual'], ['Unsaid', 'shared']]);
+    expect((await must(w.controller.update(ann, own.id, { name: 'Ride 2' }))).visibility).toBe('individual');
+  });
+
+  it('refuses any other value by name and makes nothing', async () => {
+    const w = world();
+    for (const visibility of ['public', 'Individual', '', null, true, 1, ['shared'], {}]) {
+      expect(await w.controller.create(ann, { name: 'x', visibility })).toMatchObject({ ok: false, error: { code: 'INVALID_INPUT', field: 'visibility' } });
+    }
+    expect((await must(w.controller.list(ann))).items).toEqual([]);
   });
 });
 

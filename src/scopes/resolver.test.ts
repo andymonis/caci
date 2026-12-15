@@ -275,3 +275,41 @@ describe('the list of readable scopes fails closed', () => {
   });
 });
 
+
+for (const kind of ['memory', 'sqlite'] as const) {
+  describe(`an individual circle before the filter exists (R-030 T-407, ${kind})`, () => {
+    const people = [['bob', 'manager'], ['cat', 'member'], ['dan', 'observer']] as const;
+
+    it('opens to owners and managers; a member and an observer get the one not-found, for reading and capturing', async () => {
+      const { w, r } = make(kind);
+      await w.circle(1, 'ann', people, 'individual');
+      for (const name of ['ann', 'bob']) for (const action of ['read', 'capture'] as const) expect((await r.resolve(w.token(name), circle(cid(1)), action)).ok, `${name} ${action}`).toBe(true);
+      for (const name of ['cat', 'dan', 'eve']) for (const action of ['read', 'capture'] as const) expect(fail(await r.resolve(w.token(name), circle(cid(1)), action)), `${name} ${action}`).toEqual(NO_CIRCLE);
+    });
+
+    it('is not in a member\'s or observer\'s combined view, and the shared ones beside it still are', async () => {
+      const { w, r } = make(kind);
+      await w.circle(1, 'ann', people, 'individual');
+      await w.circle(2, 'ann', people, 'shared');
+      const seen = async (name: string) => {
+        const all = await r.readable(w.token(name));
+        return all.ok ? all.value.map((s) => s.graphId) : all.error;
+      };
+      for (const name of ['ann', 'bob']) expect(await seen(name)).toEqual([`user-${w.id(name)}`, `circle-${cid(1)}`, `circle-${cid(2)}`]);
+      for (const name of ['cat', 'dan']) expect(await seen(name)).toEqual([`user-${w.id(name)}`, `circle-${cid(2)}`]);
+    });
+  });
+}
+
+it('a circle whose visibility is missing or unknown is treated as individual', async () => {
+  const { w } = make('memory');
+  await w.circle(1, 'ann', [['cat', 'member']]);
+  for (const visibility of [undefined, 'public', null]) {
+    const store = { ...w.store, membershipOf: w.store.membershipOf, listCirclesOf: async (...a: Parameters<typeof w.store.listCirclesOf>) => { const p = await w.store.listCirclesOf(...a); return { ...p, items: p.items.map((s) => ({ ...s, circle: { ...s.circle, visibility } })) }; }, getCircle: async (id: string) => ({ ...(await w.store.getCircle(id)), visibility }) };
+    const r = createScopeResolver({ users: w.users as never, store: store as never });
+    expect(fail(await r.resolve(w.token('cat'), circle(cid(1)), 'read'))).toEqual(NO_CIRCLE);
+    const all = await r.readable(w.token('cat'));
+    expect(all.ok && all.value).toHaveLength(1);
+    expect((await r.resolve(w.token('ann'), circle(cid(1)), 'read')).ok).toBe(true);
+  }
+});
