@@ -60,11 +60,11 @@ describe('every reader leaves a superseded fact out', () => {
 
   it('browse counts and lists only the current fact; the item view of the old fact still shows it, marked', async () => {
     const browser = createBrowser(await ride());
-    const categories = await browser.categories('g', undefined);
+    const categories = await browser.categories(scope, undefined);
     expect(categories.ok && categories.value.items).toEqual([{ id: 'hydra-ride', name: 'Hydra Ride', itemCount: 1 }]);
-    const items = await browser.categoryItems('g', 'hydra-ride', undefined);
+    const items = await browser.categoryItems(scope, 'hydra-ride', undefined);
     expect(items.ok && items.value.items.map((i) => i.id)).toEqual([NEW]);
-    const old = await browser.item('g', OLD);
+    const old = await browser.item(scope, OLD);
     expect(old.ok && old.value.item.data).toMatchObject({ state: 'superseded', supersededBy: NEW, supersededAt: BASE + 120_000 });
   });
 });

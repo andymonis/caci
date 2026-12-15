@@ -296,4 +296,29 @@ describe('an individual circle (R-030 D17)', () => {
     expect(asResult(await call(ann, `circle:${club}`)).isError ?? false).toBe(false);
     expect(await call(bob, `circle:${club}`)).toEqual(await call(bob, `circle:${cid(99)}`));
   });
+
+  it('a member\'s agent finds, browses and opens what is for everyone; a hidden fact answers as a made-up one (D16)', async () => {
+    const { w, ann, bob, club, tools } = await setup();
+    const add = await write(w.graphs, { version: 1, kind: 'mutation', graphId: circleGraphId(club), ops: [
+      { op: 'upsertNode', partition: 'category', id: 'ride', data: { name: 'Ride' } },
+      { op: 'upsertNode', partition: 'category', id: 'payments', data: { name: 'zzhidden' } },
+      { op: 'upsertNode', partition: 'item', id: 'n-all', data: { title: 'Ride starts at 9am', summary: 'Ride starts at 9am.', audience: 'everyone' } },
+      { op: 'upsertNode', partition: 'item', id: 'n-paid', data: { title: 'Ride paid zzhidden', summary: 'Ride paid zzhidden.', audience: 'entry', entry: 'entry_zzhidden' } },
+      { op: 'link', item: 'n-all', category: 'ride' }, { op: 'link', item: 'n-paid', category: 'ride' }, { op: 'link', item: 'n-paid', category: 'payments' },
+    ] } as never);
+    expect(add.ok).toBe(true);
+    expect((await w.circles.updateCircle(club, { visibility: 'individual', updatedAt: T0 })).ok).toBe(true);
+    const scope = `circle:${club}`;
+    const member = await w.bearer(bob, [scope], false, 90, true);
+    const call = (name: string, args: object) => tools.call(member, name, args);
+    const all = [await call('list_brains', {}), await call('search_facts', { scope, text: 'ride paid' }), await call('browse', { scope }), await call('browse', { scope, category: 'ride' }), await call('get_fact', { scope, id: 'n-all' })];
+    for (const o of all) expect(asResult(o).isError ?? false).toBe(false);
+    expect(JSON.stringify(all)).toContain('Ride starts at 9am');
+    expect(JSON.stringify(all)).not.toContain('zzhidden');
+    expect(data(all[2] as AgentToolOutcome).categories).toEqual([{ id: 'ride', name: 'Ride', fact_count: 1 }]);
+    expect(data(all[4] as AgentToolOutcome).source).toBeUndefined();
+    for (const [name, args] of [['get_fact', {}], ['resolve_fact', { verb: 'clear' }]] as const) expect(await call(name, { scope, id: 'n-paid', ...args }), name).toEqual(await call(name, { scope, id: 'made-up', ...args }));
+    expect(await call('browse', { scope, category: 'payments' })).toEqual(await call('browse', { scope, category: 'made-up' }));
+    expect(JSON.stringify(await tools.call(await w.bearer(ann, [scope]), 'search_facts', { scope, text: 'ride paid' }))).toContain('zzhidden');
+  });
 });

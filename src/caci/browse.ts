@@ -3,6 +3,7 @@ import { factDateText, isMonthCategoryId } from '../llm/index.js';
 import { describeGraph, err, ok, query, type GraphError, type JsonObject, type NodesOutput, type Result, type StorageAdapter, type SubgraphOutput } from '../graph_store/index.js';
 import type { Provenance } from '../scopes/index.js';
 import { caciError, type CaciError } from './errors.js';
+import type { ResolvedScope } from '../scopes/index.js';
 
 /** Largest `data` of one node that is returned whole, in characters of JSON. */
 export const MAX_DATA_CHARS = 4096;
@@ -106,10 +107,13 @@ const checkId = (id: unknown): Result<string, CaciError> =>
 
 const base = { version: 1 } as const;
 
-/** Counts, categories, a category's items and one item: all reads of the one graph given, through the public `query`. */
+/** The brain a read is of, and what the person asking reads it through (R-030 D15). There is no way to browse a graph by its id alone. */
+export type Where = Pick<ResolvedScope, 'graphId' | 'reader'>;
+
+/** Counts, categories, a category's items and one item: all reads of the one brain given, through the public `query` and the asker's reader. */
 export function createBrowser(adapter: StorageAdapter) {
-  const read = async (graphId: string, input: Record<string, unknown>): Promise<Result<unknown, CaciError>> => {
-    const r = await query(adapter, { ...base, graphId, ...input });
+  const read = async (where: Where, input: Record<string, unknown>): Promise<Result<unknown, CaciError>> => {
+    const r = await query(where.reader(adapter), { ...base, graphId: where.graphId, ...input });
     return r.ok ? ok(r.value) : err(failed(r.error));
   };
 
@@ -117,12 +121,12 @@ export function createBrowser(adapter: StorageAdapter) {
    * How many current facts a category holds (R-027 D10: superseded facts are history and not counted), reading its items a page
    * at a time; capped at the store's reached-node limit, which is then reported as a lower bound.
    */
-  async function currentCount(graphId: string, categoryId: string): Promise<Result<{ count: number; truncated: boolean }, CaciError>> {
+  async function currentCount(where: Where, categoryId: string): Promise<Result<{ count: number; truncated: boolean }, CaciError>> {
     let count = 0;
     let truncated = false;
     let cursor: string | null = null;
     do {
-      const r = await read(graphId, { from: { partition: 'category', ids: [categoryId] }, traverse: { depth: 1 }, filter: { partition: 'item' }, return: { shape: 'nodes', includeData: true }, page: { limit: 1000, cursor } });
+      const r = await read(where, { from: { partition: 'category', ids: [categoryId] }, traverse: { depth: 1 }, filter: { partition: 'item' }, return: { shape: 'nodes', includeData: true }, page: { limit: 1000, cursor } });
       if (!r.ok) return r;
       const out = r.value as NodesOutput;
       count += out.nodes.filter((n) => n.partition === 'item' && isCurrentFact(n.data)).length;
@@ -132,25 +136,25 @@ export function createBrowser(adapter: StorageAdapter) {
     return ok({ count, truncated });
   }
 
-  async function exists(graphId: string, partition: 'item' | 'category', id: string): Promise<Result<boolean, CaciError>> {
+  async function exists(where: Where, partition: 'item' | 'category', id: string): Promise<Result<boolean, CaciError>> {
     if (id.length > MAX_ID_CHARS) return ok(false);
-    const r = await read(graphId, { from: { partition, ids: [id] }, traverse: { depth: 0 }, return: { shape: 'ids' } });
+    const r = await read(where, { from: { partition, ids: [id] }, traverse: { depth: 0 }, return: { shape: 'ids' } });
     if (!r.ok) return r;
     return ok((r.value as { ids: unknown[] }).ids.length > 0);
   }
 
   return {
     /** Whether an item with this id is in the graph (an id too long to exist is simply not there). */
-    hasItem: (graphId: string, id: string): Promise<Result<boolean, CaciError>> => exists(graphId, 'item', id),
+    hasItem: (where: Where, id: string): Promise<Result<boolean, CaciError>> => exists(where, 'item', id),
 
-    async summary(graphId: string): Promise<Result<GraphSummary, CaciError>> {
-      const r = await describeGraph(adapter, graphId);
+    async summary(where: Where): Promise<Result<GraphSummary, CaciError>> {
+      const r = await describeGraph(where.reader(adapter), where.graphId);
       if (!r.ok) return err({ source: 'graph', error: r.error });
       // the month categories (R-028 D11) are the system's date index, not subjects: they are not counted
       let months = 0;
       let after: string | null = null;
       do {
-        const listed = await read(graphId, { from: { all: true }, filter: { partition: 'category' }, return: { shape: 'ids' }, page: { limit: 1000, cursor: after } });
+        const listed = await read(where, { from: { all: true }, filter: { partition: 'category' }, return: { shape: 'ids' }, page: { limit: 1000, cursor: after } });
         if (!listed.ok) return listed;
         const out = listed.value as { ids: Array<{ id: string }>; nextCursor: string | null };
         months += out.ids.filter((x) => isMonthCategoryId(x.id)).length;
@@ -160,7 +164,7 @@ export function createBrowser(adapter: StorageAdapter) {
       let current = 0;
       let cursor: string | null = null;
       do {
-        const listed = await read(graphId, { from: { all: true }, filter: { partition: 'item' }, return: { shape: 'nodes', includeData: true }, page: { limit: 1000, cursor } });
+        const listed = await read(where, { from: { all: true }, filter: { partition: 'item' }, return: { shape: 'nodes', includeData: true }, page: { limit: 1000, cursor } });
         if (!listed.ok) return listed;
         const out = listed.value as NodesOutput;
         current += out.nodes.filter((n) => isCurrentFact(n.data)).length;
@@ -169,16 +173,16 @@ export function createBrowser(adapter: StorageAdapter) {
       return ok(Object.freeze({ itemCount: current, categoryCount: r.value.categoryCount - months, edgeCount: r.value.edgeCount }));
     },
 
-    async categories(graphId: string, input: PageInput | undefined): Promise<Result<CategoryPage, CaciError>> {
+    async categories(where: Where, input: PageInput | undefined): Promise<Result<CategoryPage, CaciError>> {
       const page = pageOf(input);
       if (!page.ok) return page;
-      const listed = await read(graphId, { from: { all: true }, filter: { partition: 'category' }, return: { shape: 'nodes', includeData: true }, page: page.value });
+      const listed = await read(where, { from: { all: true }, filter: { partition: 'category' }, return: { shape: 'nodes', includeData: true }, page: page.value });
       if (!listed.ok) return listed;
       const { nodes, nextCursor } = listed.value as NodesOutput;
       const items: CategoryView[] = [];
       // a month category (R-028 D11) is left out, so a page may hold fewer than its limit
       for (const node of nodes.filter((n) => !isMonthCategoryId(n.id))) {
-        const counted = await currentCount(graphId, node.id);
+        const counted = await currentCount(where, node.id);
         if (!counted.ok) return counted;
         const { count, truncated } = counted.value;
         const name = nameOf(node.data);
@@ -187,18 +191,18 @@ export function createBrowser(adapter: StorageAdapter) {
       return ok(Object.freeze({ items, nextCursor }));
     },
 
-    async categoryItems(graphId: string, categoryId: unknown, input: PageInput | undefined): Promise<Result<CategoryItemsPage, CaciError>> {
+    async categoryItems(where: Where, categoryId: unknown, input: PageInput | undefined): Promise<Result<CategoryItemsPage, CaciError>> {
       const id = checkId(categoryId);
       if (!id.ok) return id;
       const page = pageOf(input);
       if (!page.ok) return page;
       if (id.value.length > MAX_ID_CHARS) return err(caciError('NOT_FOUND', 'no such category')); // too long to exist
       if (isMonthCategoryId(id.value)) return err(caciError('NOT_FOUND', 'no such category')); // the system's date index (R-028 D11)
-      const found = await read(graphId, { from: { partition: 'category', ids: [id.value] }, traverse: { depth: 0 }, return: { shape: 'nodes', includeData: true } });
+      const found = await read(where, { from: { partition: 'category', ids: [id.value] }, traverse: { depth: 0 }, return: { shape: 'nodes', includeData: true } });
       if (!found.ok) return found;
       const category = (found.value as NodesOutput).nodes.find((n) => n.partition === 'category' && n.id === id.value);
       if (category === undefined) return err(caciError('NOT_FOUND', 'no such category'));
-      const listed = await read(graphId, { from: { partition: 'category', ids: [id.value] }, traverse: { depth: 1 }, filter: { partition: 'item' }, return: { shape: 'nodes', includeData: true }, page: page.value });
+      const listed = await read(where, { from: { partition: 'category', ids: [id.value] }, traverse: { depth: 1 }, filter: { partition: 'item' }, return: { shape: 'nodes', includeData: true }, page: page.value });
       if (!listed.ok) return listed;
       const { nodes, nextCursor } = listed.value as NodesOutput;
       const name = nameOf(category.data);
@@ -206,13 +210,13 @@ export function createBrowser(adapter: StorageAdapter) {
       return ok(Object.freeze({ category: Object.freeze({ id: category.id, ...(name === undefined ? {} : { name }) }), items: nodes.filter((n) => isCurrentFact(n.data)).map((n) => itemView(n.id, n.data)), nextCursor }));
     },
 
-    async item(graphId: string, itemId: unknown): Promise<Result<ItemDetail, CaciError>> {
+    async item(where: Where, itemId: unknown): Promise<Result<ItemDetail, CaciError>> {
       const id = checkId(itemId);
       if (!id.ok) return id;
-      const there = await exists(graphId, 'item', id.value);
+      const there = await exists(where, 'item', id.value);
       if (!there.ok) return there;
       if (!there.value) return err(caciError('NOT_FOUND', 'no such item'));
-      const r = await read(graphId, { from: { partition: 'item', ids: [id.value] }, traverse: { depth: 1 }, return: { shape: 'subgraph', includeData: true }, page: { limit: ITEM_CATEGORIES + 1, cursor: null } });
+      const r = await read(where, { from: { partition: 'item', ids: [id.value] }, traverse: { depth: 1 }, return: { shape: 'subgraph', includeData: true }, page: { limit: ITEM_CATEGORIES + 1, cursor: null } });
       if (!r.ok) return r;
       const out = r.value as SubgraphOutput;
       const item = out.nodes.find((n) => n.partition === 'item' && n.id === id.value);

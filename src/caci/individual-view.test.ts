@@ -140,3 +140,80 @@ describe('a member\'s status, checks and search in an individual circle', () => 
     expect(sent[2]).toEqual(sent[0]);
   });
 });
+
+/** A cursor as whoever holds it can read it, without the fingerprint of the person (their id is drawn at random in each world). */
+function opened(cursor: string | null): unknown {
+  if (cursor === null) return null;
+  const text = Buffer.from(cursor, 'base64url').toString('utf8');
+  if (!text.startsWith('{')) return cursor.split('.').map((part) => Buffer.from(part, 'base64url').toString('utf8'));
+  const held = JSON.parse(text) as { w: string; i: number; c: string | null };
+  return { view: held.w, scope: held.i, inner: opened(held.c) };
+}
+
+describe('a member\'s browsing and verbs in an individual circle', () => {
+  /** Every id there is in the world with the hidden facts, and ones that are in neither. */
+  const ITEMS = [...SHOWN, ...HIDDEN].map((f) => f.id);
+  const CATEGORIES = [...new Set([...SHOWN, ...HIDDEN].flatMap((f) => f.under))];
+
+  for (const who of ['cat', 'dan']) {
+    it(`every browse call by ${who === 'cat' ? 'a member' : 'an observer'} answers as if the hidden facts had never been written`, async () => {
+      const { held, never } = await both();
+      const seen: unknown[][] = [[], []];
+      for (const [n, { w, id }] of [held, never].entries()) {
+        const t = w.tokens[who];
+        const scope = scopeOf(id);
+        const out = seen[n] as unknown[];
+        out.push(await w.caci.summary(t, scope), await w.caci.mineSummary(t), await w.caci.brainScopes(t));
+        for (const limit of [1, 2, 50]) {
+          for (const list of [(page: object) => w.caci.categories(t, page, scope), (page: object) => w.caci.mineCategories(t, page), (page: object) => w.caci.categoryItems(t, 'hydra-ride', page, scope), (page: object) => w.caci.mineCategoryItems(t, { scope, id: 'hydra-ride' }, page)]) {
+            let cursor: string | null = null;
+            do {
+              const r: Awaited<ReturnType<typeof list>> = await list({ limit, ...(cursor === null ? {} : { cursor }) });
+              out.push(r.ok ? { ...r, value: { ...r.value, nextCursor: opened(r.value.nextCursor) } } : r);
+              cursor = r.ok ? r.value.nextCursor : null;
+            } while (cursor !== null);
+          }
+        }
+        for (const c of CATEGORIES) out.push(await w.caci.categoryItems(t, c, undefined, scope), await w.caci.mineCategoryItems(t, { scope, id: c }));
+        for (const i of ITEMS) out.push(await w.caci.item(t, i, scope), await w.caci.mineItem(t, { scope, id: i }));
+      }
+      expect(seen[0]).toEqual(seen[1]);
+      expect(JSON.stringify(seen)).not.toContain(MARKER);
+      expect(JSON.stringify(seen)).toContain('The Hydra Ride starts at 9am');
+      expect(seen[0]?.[0]).toMatchObject({ ok: true, value: { itemCount: 3, categoryCount: 3 } });
+    });
+  }
+
+  it('a hidden fact, a hidden category and a made-up one get the very same answer', async () => {
+    const { held } = await both();
+    const { w, id } = held;
+    const scope = scopeOf(id);
+    const t = w.tokens.cat;
+    for (const f of HIDDEN) {
+      expect(await w.caci.item(t, f.id, scope), f.text).toEqual(await w.caci.item(t, 'made-up', scope));
+      expect(await w.caci.resolveFact(t, { scope, id: f.id, verb: 'clear' }), f.text).toEqual(await w.caci.resolveFact(t, { scope, id: 'made-up', verb: 'clear' }));
+    }
+    expect(await w.caci.categoryItems(t, `payments-${MARKER}`, undefined, scope)).toEqual(await w.caci.categoryItems(t, 'made-up', undefined, scope));
+    expect((await w.resolutions.list(w.graphIds.cat?.slice('user-'.length) as string, { limit: 10 })).items).toEqual([]);
+  });
+
+  it('a member can mark a fact they see as dealt with, and may not remove it or file into the brain', async () => {
+    const { held } = await both();
+    const { w, id } = held;
+    const scope = scopeOf(id);
+    expect(await w.caci.resolveFact(w.tokens.cat, { scope, id: at(7), verb: 'clear' })).toMatchObject({ ok: true, value: { result: 'hidden' } });
+    expect(await w.caci.unresolveFact(w.tokens.cat, { scope, id: at(7) })).toMatchObject({ ok: true });
+    expect(await w.caci.resolveFact(w.tokens.cat, { scope, id: at(7), verb: 'remove' })).toMatchObject({ ok: false, error: { error: { code: 'FORBIDDEN' } } });
+    expect(await w.caci.brainScopes(w.tokens.cat)).toMatchObject({ ok: true, value: { items: [{ canCapture: true }, { canCapture: false, role: 'member' }] } });
+    expect((await w.caci.propose(w.tokens.cat, { text: 'The ride starts at 5am', scope })).ok).toBe(false);
+  });
+
+  it('the owner and a manager browse all of it', async () => {
+    const { held } = await both();
+    const { w, id } = held;
+    for (const who of ['ann', 'bob']) {
+      expect(await w.caci.summary(w.tokens[who], scopeOf(id))).toMatchObject({ ok: true, value: { itemCount: 8, categoryCount: 4 } });
+      for (const f of HIDDEN) expect(await w.caci.item(w.tokens[who], f.id, scopeOf(id)), f.text).toMatchObject({ ok: true, value: { item: { id: f.id } } });
+    }
+  });
+});

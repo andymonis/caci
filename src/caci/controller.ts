@@ -3,7 +3,7 @@ import { err, ok, type JsonValue, type Result, type StorageAdapter } from '../gr
 import { createRegistrationThrottle as createWindowLimiter, type Authenticated, type UserController } from '../users/index.js';
 import { parseScope, PERSONAL, WHOLE, type Provenance, type ResolvedScope, type ScopeResolver, type ScopesError, type Scope } from '../scopes/index.js';
 import { createBrain, type BrainLimits, type BrainScope, type MineCategoryItemsPage, type MineCategoryPage, type MineItemDetail, type MineSummary } from './brain.js';
-import { createBrowser, pageOf, type CategoryItemsPage, type CategoryPage, type GraphSummary, type ItemDetail, type PageInput } from './browse.js';
+import { createBrowser, pageOf, type CategoryItemsPage, type CategoryPage, type GraphSummary, type ItemDetail, type PageInput, type Where } from './browse.js';
 import { caciError, type CaciError } from './errors.js';
 import type { ResolutionScope, ResolutionStore } from '../resolutions/index.js';
 import { readResolutionsPage, readResolveInput } from './resolve.js';
@@ -585,7 +585,6 @@ export function createCaciController(init: CaciControllerInit): CaciController {
     }
     if (scopes === undefined) return err(noCircle());
     const resolved = await scopes.resolve(token, parsed.value, 'read');
-    if (resolved.ok && !resolved.value.whole) return err(noCircle()); // T-412
     return resolved.ok ? ok({ where: resolved.value, id: (ref as { id?: unknown }).id }) : err(scopeProblem(resolved.error));
   }
 
@@ -593,19 +592,18 @@ export function createCaciController(init: CaciControllerInit): CaciController {
    * The brain a verb operation is about: the person's own (when no scope is given, or the personal scope), or one circle they may read,
    * checked now. A stranger, a non-member and a made-up circle all get the one not-found.
    */
-  async function factScope(token: unknown, given: unknown): Promise<Result<{ userId: string; graphId: string; scope: ResolutionScope; owner: boolean }, CaciError>> {
+  async function factScope(token: unknown, given: unknown): Promise<Result<Where & { userId: string; scope: ResolutionScope; owner: boolean }, CaciError>> {
     const me = await whoIs(token);
     if (!me.ok) return me;
     const userId = me.value.user.id;
-    if (given === undefined) return ok({ userId, graphId: me.value.graphId, scope: Object.freeze({ kind: 'personal' as const }), owner: true });
+    if (given === undefined) return ok({ userId, graphId: me.value.graphId, reader: WHOLE.reader, scope: Object.freeze({ kind: 'personal' as const }), owner: true });
     const parsed = parseScope(given);
     if (!parsed.ok) return err(scopeProblem(parsed.error));
-    if (parsed.value.kind === 'personal') return ok({ userId, graphId: me.value.graphId, scope: Object.freeze({ kind: 'personal' as const }), owner: true });
+    if (parsed.value.kind === 'personal') return ok({ userId, graphId: me.value.graphId, reader: WHOLE.reader, scope: Object.freeze({ kind: 'personal' as const }), owner: true });
     if (scopes === undefined) return err(noCircle());
     const resolved = await scopes.resolve(token, parsed.value, 'read');
     if (!resolved.ok) return err(scopeProblem(resolved.error));
-    if (!resolved.value.whole) return err(noCircle()); // T-412
-    return ok({ userId, graphId: resolved.value.graphId, scope: Object.freeze({ kind: 'circle' as const, circleId: parsed.value.circleId }), owner: resolved.value.role === 'owner' });
+    return ok({ userId, graphId: resolved.value.graphId, reader: resolved.value.reader, scope: Object.freeze({ kind: 'circle' as const, circleId: parsed.value.circleId }), owner: resolved.value.role === 'owner' });
   }
 
   /** A browse result with the circle it came from (nothing is added for the personal brain). */
@@ -838,43 +836,39 @@ export function createCaciController(init: CaciControllerInit): CaciController {
 
     async mineSummary(token) {
       const all = await readableScopes(token);
-      return all.ok ? brain.summary(all.value.filter((r) => r.whole /* T-412 */)) : all;
+      return all.ok ? brain.summary(all.value) : all;
     },
 
     async mineCategories(token, page) {
       const all = await readableScopes(token);
-      return all.ok ? brain.categories((all.value[0] as ResolvedScope).userId, all.value.filter((r) => r.whole /* T-412 */), page) : all;
+      return all.ok ? brain.categories((all.value[0] as ResolvedScope).userId, all.value, page) : all;
     },
 
     async summary(token, scope) {
       const where = await readable(token, scope);
       if (!where.ok) return where;
-      if (!where.value.whole) return err(noCircle()); // T-412
-      const r = await browser.summary(where.value.graphId);
+      const r = await browser.summary(where.value);
       return r.ok ? ok(tag(r.value, where.value.provenance)) : r;
     },
 
     async categories(token, page, scope) {
       const where = await readable(token, scope);
       if (!where.ok) return where;
-      if (!where.value.whole) return err(noCircle()); // T-412
-      const r = await browser.categories(where.value.graphId, page);
+      const r = await browser.categories(where.value, page);
       return r.ok ? ok(tag(r.value, where.value.provenance)) : r;
     },
 
     async categoryItems(token, categoryId, page, scope) {
       const where = await readable(token, scope);
       if (!where.ok) return where;
-      if (!where.value.whole) return err(noCircle()); // T-412
-      const r = await browser.categoryItems(where.value.graphId, categoryId, page);
+      const r = await browser.categoryItems(where.value, categoryId, page);
       return r.ok ? ok(tag(r.value, where.value.provenance)) : r;
     },
 
     async item(token, itemId, scope) {
       const where = await readable(token, scope);
       if (!where.ok) return where;
-      if (!where.value.whole) return err(noCircle()); // T-412
-      const r = await browser.item(where.value.graphId, itemId);
+      const r = await browser.item(where.value, itemId);
       return r.ok ? ok(tag(r.value, where.value.provenance)) : r;
     },
 
@@ -910,7 +904,7 @@ export function createCaciController(init: CaciControllerInit): CaciController {
       if (!where.ok) return where;
       // only the owner of a brain may delete a fact for everyone (R-025 D5): checked after the read right, so a stranger still gets not-found
       if (verb.effect === 'remove' && !where.value.owner) return err(caciError('FORBIDDEN', 'only the owner of this brain can remove a fact for everyone'));
-      const there = await browser.hasItem(where.value.graphId, read.value.id);
+      const there = await browser.hasItem(where.value, read.value.id);
       if (!there.ok) return there;
       if (!there.value) return err(caciError('NOT_FOUND', 'no such fact'));
       const fact = factRefOf(where.value.scope, read.value.id);
@@ -977,10 +971,10 @@ export function createCaciController(init: CaciControllerInit): CaciController {
       const parsed = parseScope(given);
       if (!parsed.ok) return err(scopeProblem(parsed.error));
       let which: LedgerScope;
-      let where: ResolvedScope | { graphId: string; provenance: Provenance | undefined };
+      let where: Where & { readonly provenance: Provenance | undefined };
       if (parsed.value.kind === 'personal') {
         which = { kind: 'personal', userId: me.value.user.id };
-        where = { graphId: me.value.graphId, provenance: undefined };
+        where = { graphId: me.value.graphId, reader: WHOLE.reader, provenance: undefined };
       } else {
         if (scopes === undefined) return err(noCircle());
         const resolved = await scopes.resolve(token, parsed.value, 'read');
@@ -994,7 +988,7 @@ export function createCaciController(init: CaciControllerInit): CaciController {
       let current;
       try {
         found = await store.sourceOf(which, id);
-        current = await browser.item(where.graphId, id);
+        current = await browser.item(where, id);
       } catch {
         return err(storage());
       }

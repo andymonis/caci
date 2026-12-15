@@ -92,7 +92,7 @@ export function createBrain(browser: Browser, limits: BrainLimits = {}) {
       const rows: Array<GraphSummary & { scope: Provenance }> = [];
       for (let at = 0; at < readable.length; at += concurrency) {
         const chunk = readable.slice(at, at + concurrency);
-        const results = await Promise.all(chunk.map((r) => browser.summary(r.graphId)));
+        const results = await Promise.all(chunk.map((r) => browser.summary(r)));
         for (const [k, result] of results.entries()) {
           const r = chunk[k] as ResolvedScope;
           if (result.ok) rows.push({ ...result.value, scope: r.provenance });
@@ -115,7 +115,7 @@ export function createBrain(browser: Browser, limits: BrainLimits = {}) {
         if (decoded === undefined) return err(badCursor());
         inner = decoded.c;
       }
-      const listed = await browser.categoryItems(where.graphId, categoryId, { limit: page.value.limit, ...(inner === null ? {} : { cursor: inner }) });
+      const listed = await browser.categoryItems(where, categoryId, { limit: page.value.limit, ...(inner === null ? {} : { cursor: inner }) });
       if (!listed.ok) return listed;
       const { category, items, nextCursor } = listed.value;
       return ok(Object.freeze({ scope: where.provenance, category, items: Object.freeze(items.map((i) => Object.freeze({ ...i, scope: where.provenance }))), nextCursor: nextCursor === null ? null : encode('items', fp, { i: 0, c: nextCursor }) }));
@@ -123,7 +123,7 @@ export function createBrain(browser: Browser, limits: BrainLimits = {}) {
 
     /** One item of one resolved scope, with its categories, all tagged. */
     async item(where: ResolvedScope, itemId: unknown): Promise<Result<MineItemDetail, CaciError>> {
-      const found = await browser.item(where.graphId, itemId);
+      const found = await browser.item(where, itemId);
       if (!found.ok) return found;
       const { item, categories, moreCategories } = found.value;
       return ok(Object.freeze({ scope: where.provenance, item: Object.freeze({ ...item, scope: where.provenance }), categories: Object.freeze(categories.map((c) => Object.freeze({ ...c, scope: where.provenance }))), ...(moreCategories === true ? { moreCategories: true as const } : {}) }));
@@ -144,7 +144,7 @@ export function createBrain(browser: Browser, limits: BrainLimits = {}) {
       let next: Position | undefined;
       while (i < readable.length && items.length < page.value.limit) {
         const r = readable[i] as ResolvedScope;
-        const listed = await browser.categories(r.graphId, { limit: page.value.limit - items.length, ...(inner === null ? {} : { cursor: inner }) });
+        const listed = await browser.categories(r, { limit: page.value.limit - items.length, ...(inner === null ? {} : { cursor: inner }) });
         if (!listed.ok) {
           if (r.scope.kind === 'circle' && isMissingGraph(listed.error)) {
             i++;
