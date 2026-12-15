@@ -1,0 +1,39 @@
+{
+  "id": "thursday-yoga-term",
+  "title": "Thursday Yoga over a term: a weekly class with payments",
+  "description": "A weekly class kept in one shared brain by its organiser (andy) and a second teacher (kim). Standing facts (day, time, place, price) hold for every class until changed; who came and who paid belong to one class only, so paying last week does not pay for this week. One week is cancelled, one class moves time once, the class moves time for good from March, the price rises, and a block of 6 classes runs out and is renewed.",
+  "brains": [
+    { "id": "yoga", "name": "Thursday Yoga", "members": ["andy", "kim"] }
+  ],
+  "notes": [
+    { "id": "y01", "at": "2027-01-04", "brain": "yoga", "by": "andy", "text": "Thursday Yoga this term: every Thursday at 7pm in St Mary's church hall. £8 a class, or £40 for a block of 6 classes." },
+    { "id": "y02", "at": "2027-01-07T21:00", "brain": "yoga", "by": "andy", "text": "Tonight's class: Sue, Priya and Tom came and paid £8 each. Ann paid £40 for a block of 6 classes." },
+    { "id": "y03", "at": "2027-01-14T21:00", "brain": "yoga", "by": "andy", "text": "Tonight's class: Sue paid. Tom came but will pay next week. Priya didn't come. Ann came (block)." },
+    { "id": "y04", "at": "2027-01-18", "brain": "yoga", "by": "andy", "text": "No class on Thursday 21 January: the hall is booked for a funeral. Ann's block covers 6 classes, so the cancelled week does not count." },
+    { "id": "y05", "at": "2027-01-25", "brain": "yoga", "by": "andy", "text": "This Thursday's class on 28 January is at 6pm instead of 7pm, because the hall has a meeting at half past seven. Back to the usual time after that." },
+    { "id": "y06", "at": "2027-01-28T19:30", "brain": "yoga", "by": "andy", "text": "Tonight's class: Sue and Priya paid £8. Tom paid £16, for tonight and for 14 January. Ann came (block)." },
+    { "id": "y07", "at": "2027-02-04T21:00", "brain": "yoga", "by": "andy", "text": "Tonight's class: Sue, Priya and Tom paid £8. Ann came (block)." },
+    { "id": "y08", "at": "2027-02-08", "brain": "yoga", "by": "andy", "text": "From March, Thursday Yoga moves to 7:30pm every week, for good. Kim will teach the class on 18 February." },
+    { "id": "y09", "at": "2027-02-11T21:00", "brain": "yoga", "by": "andy", "text": "Tonight's class: Sue and Tom paid £8. Priya was away. Ann came (block)." },
+    { "id": "y10", "at": "2027-02-15", "brain": "yoga", "by": "andy", "text": "Price goes up to £9 a class from 1 March. The block of 6 stays at £40." },
+    { "id": "y11", "at": "2027-02-18T21:00", "brain": "yoga", "by": "kim", "text": "Tonight's class (Kim taught): Sue, Priya and Tom paid £8. Ann came: her sixth class, so her block is used up." },
+    { "id": "y12", "at": "2027-02-25T21:00", "brain": "yoga", "by": "andy", "text": "Tonight's class: Sue, Priya and Tom paid £8. Ann came and will renew her block next week." },
+    { "id": "y13", "at": "2027-03-04T21:30", "brain": "yoga", "by": "andy", "text": "Tonight's class at 7:30pm: Sue and Priya paid £9. Ann paid £40 for a new block of 6. Tom came but has not paid." }
+  ],
+  "questions": [
+    { "id": "owes-14-jan", "kind": "recall", "after": "y03", "as": "andy", "ask": "Who owes money for tonight's class?", "must": [["Tom"]], "why": "One class's payments: Tom came and did not pay; Priya paid last week but did not come, so owes nothing." },
+    { "id": "pulse-cancelled-week", "kind": "check", "check": "pulse", "after": "y04", "at": "2027-01-19", "as": "andy", "ask": "Pulse, asked on 19 January 2027", "must": [["21 January", "January 21"]], "why": "A cancelled occurrence is what needs attention this week." },
+    { "id": "time-this-week", "kind": "override", "after": "y05", "as": "andy", "ask": "What time is Thursday's class?", "must": [["6pm", "6 pm"]], "stale": ["7pm"], "why": "A one-off change to one occurrence, asked in its week." },
+    { "id": "time-next-occurrence", "kind": "recall", "after": "y05", "as": "andy", "ask": "What time is the class on 4 February?", "must": [["7pm", "7 pm"]], "mustNot": ["6pm"], "why": "A one-off change does not change the series." },
+    { "id": "coming-up-january", "kind": "check", "check": "coming-up", "after": "y05", "at": "2027-01-25", "as": "andy", "ask": "Coming up, asked on 25 January 2027", "must": [["28 January", "January 28"], ["6pm", "6 pm"]], "why": "The month's check holds the moved class with its one-off time." },
+    { "id": "tom-paid-14-jan", "kind": "recall", "after": "y06", "as": "andy", "ask": "Has Tom paid for the class on 14 January?", "must": [["£16", "paid"]], "why": "A late payment belongs to the earlier class it covers." },
+    { "id": "pilates", "kind": "distractor", "after": "y06", "as": "andy", "ask": "What time is the Tuesday Pilates class?", "expectNothing": true, "why": "Nothing about Pilates is noted." },
+    { "id": "time-before-march", "kind": "recall", "after": "y08", "as": "andy", "ask": "What time is class this Thursday?", "must": [["7pm", "7 pm"]], "mustNot": ["7:30pm", "7:30 pm"], "why": "A change for the series from March is not in force yet." },
+    { "id": "teacher-18-feb", "kind": "recall", "after": "y08", "as": "andy", "ask": "Who is teaching on 18 February?", "must": [["Kim"]], "why": "A fact about one occurrence, told ahead." },
+    { "id": "price-february", "kind": "recall", "after": "y10", "as": "andy", "ask": "How much is a class this week?", "must": [["£8"]], "mustNot": ["£9"], "why": "The price rise is from 1 March, not yet." },
+    { "id": "ann-block", "kind": "recall", "after": "y11", "as": "andy", "ask": "Is Ann's block still good for next week's class?", "must": [["used up"]], "why": "A block covers 6 occurrences, the cancelled week not counted; after the sixth it is used up." },
+    { "id": "time-march", "kind": "override", "after": "y12", "as": "andy", "ask": "What time is next week's class?", "must": [["7:30pm", "7:30 pm"]], "stale": ["7pm"], "why": "The series change is in force from March." },
+    { "id": "price-march", "kind": "override", "after": "y13", "as": "andy", "ask": "How much is a class now?", "must": [["£9"]], "stale": ["£8"], "why": "The standing price changed." },
+    { "id": "owes-4-march", "kind": "recall", "after": "y13", "as": "andy", "ask": "Who hasn't paid for tonight's class?", "must": [["Tom"]], "why": "This occurrence's payments only: Tom paid every class before, not tonight." }
+  ]
+}
