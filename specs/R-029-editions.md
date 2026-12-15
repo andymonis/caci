@@ -1,6 +1,6 @@
 # Editions: Events That Repeat — Specification
 
-**ID:** R-029. **Status: proposed 2026-12-15, awaiting the owner.** D1 to D3 are the owner's (2026-12-15); D4 to D14 are proposed. Nothing is built. Its companion, R-030, says who sees which facts.
+**ID:** R-029. **Status: proposed 2026-12-15, awaiting the owner.** D1 to D4 are the owner's (2026-12-15); D5 to D14 are proposed. Nothing is built. Its companion, R-030, says who sees which facts and is built first (owner).
 
 ## Overview
 
@@ -18,7 +18,7 @@ The Hydra Ride runs every year and a yoga class every Thursday. Some facts hold 
 | D1 | **Owner: two levels.** A **standing** fact holds for every occurrence until changed; an **occurrence** fact belongs to one occurrence. | Paying for last week does not pay for this week; the time and place carry over. |
 | D2 | **Owner: an earlier occurrence stays askable**, including its meeting decisions, as the baseline for the next. | "Summarise last year's decisions." |
 | D3 | **Owner: at most $6 of model calls**, none before this spec is agreed. | Cost. |
-| D4 | **How it is set, the brain:** a circle has `repeats`: `no` (default), `weekly`, `monthly` or `yearly`, chosen when it is made and changeable by its owner. Only a brain that repeats gets the behaviour below; every other brain is unchanged. | One plain choice by a person instead of a guess by the model. Cost: one repeating thing per brain (see Residual risks). |
+| D4 | **Owner (confirmed 2026-12-15, "for now"): how it is set, the brain:** a circle has `repeats`: `no` (default), `weekly`, `monthly` or `yearly`, chosen when it is made and changeable by its owner. Only a brain that repeats gets the behaviour below; every other brain is unchanged. | One plain choice by a person instead of a guess by the model. Cost: one repeating thing per brain (see Residual risks). |
 | D5 | **How it is set, the fact:** in a repeating brain the model marks each fact `standing` or gives its `occurrence`; the preview shows it beside the fact and the person can change it before approving. | The words decide ("this week", "from now on", "2028"), and a person checks. |
 | D6 | **The label** is `YYYY` for yearly, `YYYY-MM` for monthly, `YYYY-MM-DD` for weekly. Code checks its form; a bad one is a guard problem with the one bounded repair. | Short, sortable, readable. |
 | D7 | **When the note does not say**, code supplies the default: the occurrence on the note's own day, else the next one not yet passed. The preview marks it as assumed. | "Tonight's class" is today's; "Rider2 has entered" in March is this year's. A late payment noted on Friday may be wrong, which is why it is marked. |
