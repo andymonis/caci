@@ -368,7 +368,7 @@ Owner (2026-12-15): a rider sees only their own entry and payment, by role plus 
 - [x] T-413 (R-030) The change log and source for organisers only (after T-407) — acceptance: `ledger`, `changes` and `source` of an individual circle answer an owner or manager as today and give a member or observer the one not-found, over the controller, HTTP and MCP; shared circles unchanged
 
 **Entries**
-- [ ] T-414 (R-030) The entry store (after T-406) — acceptance: an `EntryStore` port with memory and SQLite stores and a conformance suite (handle, name, linked account; names unique in a circle ignoring case; handles random and never reused; at most 500 a circle); the rules of IV-07 by triggers, tested
+- [x] T-414 (R-030) The entry store (after T-406) — acceptance: an `EntryStore` port with memory and SQLite stores and a conformance suite (handle, name, linked account; names unique in a circle ignoring case; handles random and never reused; at most 500 a circle); the rules of IV-07 by triggers, tested
 - [ ] T-415 (R-030) Entries in the controller, and the link decides what a member sees (after T-411, T-414) — acceptance: owners and managers create, rename, list, link and unlink entries; a member gets their own only; the resolver reads the caller's handles on every request; linking shows the facts and unlinking hides them on the next request; a new account with an entry's name sees nothing until linked (IV-AC-05)
 
 **Filing**

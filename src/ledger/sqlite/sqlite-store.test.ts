@@ -76,8 +76,8 @@ describe('the schema', () => {
     openAt(join(dir, 'users.db'));
     const db = openDb({ path: join(dir, 'users.db') });
     stores.push(db);
-    expect(USERS_SCHEMA_VERSION).toBe(14);
-    expect(db.pragma('user_version')).toBe(14);
+    expect(USERS_SCHEMA_VERSION).toBe(15);
+    expect(db.pragma('user_version')).toBe(USERS_SCHEMA_VERSION);
     expect(db.pragma('application_id')).toBe(USERS_APPLICATION_ID);
     const names = (type: string): string[] => db.all<{ name: string }>('SELECT name FROM sqlite_master WHERE type = ? ORDER BY name', type).map((r) => r.name);
     expect(names('table')).toContain('ledger');
@@ -98,7 +98,7 @@ describe('the schema', () => {
     expect(await listAll(store, P1)).toEqual([]);
     const db = openDb({ path });
     stores.push(db);
-    expect(db.pragma('user_version')).toBe(14);
+    expect(db.pragma('user_version')).toBe(USERS_SCHEMA_VERSION);
     expect(db.get<{ n: number }>('SELECT count(*) AS n FROM users')?.n).toBe(1);
     expect(db.get<{ n: number }>('SELECT count(*) AS n FROM circles')?.n).toBe(1);
   });
@@ -150,7 +150,7 @@ describe('upgrading from version 6 (R-017)', () => {
     expect((await listAll(ledger, P1)).find((e) => e.kind === 'input')?.text).toBe(`typed ${lone} words`);
     const db = openDb({ path });
     stores.push(db);
-    expect(db.pragma('user_version')).toBe(14);
+    expect(db.pragma('user_version')).toBe(USERS_SCHEMA_VERSION);
     expect(db.all<{ name: string }>("SELECT name FROM sqlite_master WHERE type = 'trigger' AND name LIKE 'ledger_%' ORDER BY name").map((r) => r.name)).toEqual(['ledger_ends_with_circle', 'ledger_ends_with_user']);
     expect(db.all<{ name: string }>("SELECT name FROM sqlite_master WHERE type = 'index' AND name LIKE 'ledger_by_%' ORDER BY name").map((r) => r.name)).toEqual(['ledger_by_scope', 'ledger_by_time']);
     expect(db.all<{ name: string }>("SELECT name FROM sqlite_master WHERE name LIKE 'ledger_v7%'")).toEqual([]);
@@ -329,7 +329,7 @@ describe('upgrading from version 12 (R-027 D13)', () => {
     expect((await ledger.append([entry(9, { action: 'superseded', subject: 'fact-b', title: 'Ride: start', summary: 'about 8am' })])).ok).toBe(true);
     const db = openDb({ path });
     stores.push(db);
-    expect(db.pragma('user_version')).toBe(14);
+    expect(db.pragma('user_version')).toBe(USERS_SCHEMA_VERSION);
     expect(db.all<{ name: string }>("SELECT name FROM sqlite_master WHERE name LIKE 'ledger_v13%'")).toEqual([]);
     db.run("DELETE FROM users WHERE id = 'u0000000000000001'");
     expect(await listAll(ledger, P1)).toEqual([]);

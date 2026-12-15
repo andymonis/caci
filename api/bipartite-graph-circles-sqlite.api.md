@@ -8,6 +8,9 @@
 export function createSqliteCircleStore(options?: SqliteCircleStoreOptions): SqliteCircleStore;
 
 // @public
+export function createSqliteEntryStore(options?: SqliteEntryStoreOptions): SqliteEntryStore;
+
+// @public
 export class DbError extends Error {
     constructor(code: DbErrorCode, message: string);
     // (undocumented)
@@ -41,6 +44,20 @@ export interface SqliteCircleStore extends CircleStore {
 
 // @public (undocumented)
 export interface SqliteCircleStoreOptions {
+    readonly busyTimeoutMs?: number;
+    readonly path?: string;
+}
+
+// Warning: (ae-forgotten-export) The symbol "EntryStore" needs to be exported by the entry point index.d.ts
+//
+// @public
+export interface SqliteEntryStore extends EntryStore {
+    // (undocumented)
+    close(): void;
+}
+
+// @public (undocumented)
+export interface SqliteEntryStoreOptions {
     readonly busyTimeoutMs?: number;
     readonly path?: string;
 }

@@ -1,5 +1,7 @@
+import type { EntryStore } from '../entries.js';
 import type { CircleStore } from '../store.js';
 import { circleStoreCases } from './cases.js';
+import { entryStoreCases } from './entry-cases.js';
 import type { ConformanceOptions, MakeCircleStore, TestApi } from './types.js';
 
 export type { CaseGroup, CircleStoreCase, ConformanceOptions, MakeCircleStore, TestApi } from './types.js';
@@ -22,6 +24,27 @@ export function runCircleStoreConformance(makeStore: MakeCircleStore, testApi: T
       testApi.it(testCase.name, async () => {
         const made: CircleStore[] = [];
         const makeOne = async (): Promise<CircleStore> => {
+          const store = await makeStore();
+          made.push(store);
+          return store;
+        };
+        try {
+          await testCase.run(await makeOne(), makeOne);
+        } finally {
+          for (const store of made) await options.dispose?.(store);
+        }
+      });
+    }
+  });
+}
+
+/** Registers the entry store conformance suite (R-030 D7), used in the same way. Every `EntryStore` must pass it. */
+export function runEntryStoreConformance(makeStore: () => Promise<EntryStore> | EntryStore, testApi: TestApi, options: { readonly dispose?: (store: EntryStore) => Promise<void> | void } = {}): void {
+  testApi.describe('entry store conformance', () => {
+    for (const testCase of entryStoreCases()) {
+      testApi.it(testCase.name, async () => {
+        const made: EntryStore[] = [];
+        const makeOne = async (): Promise<EntryStore> => {
           const store = await makeStore();
           made.push(store);
           return store;

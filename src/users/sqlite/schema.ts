@@ -2,7 +2,7 @@ import type { Db } from '../../sqlite/db.js';
 import { prepareSchema, type Migration, type PrepareResult } from '../../sqlite/prepare.js';
 
 /** The schema version this component writes, recorded with `PRAGMA user_version`. */
-export const USERS_SCHEMA_VERSION = 14;
+export const USERS_SCHEMA_VERSION = 15;
 
 /** "CaUs": says "this is a CaCi user database" in the file header, so it is never mistaken for the graph database (or any other). */
 export const USERS_APPLICATION_ID = 0x43615573;
@@ -437,7 +437,39 @@ const V14: Migration = Object.freeze({
   sql: Object.freeze(["ALTER TABLE circles ADD COLUMN visibility TEXT NOT NULL DEFAULT 'shared' CHECK (visibility IN ('individual', 'shared'))"]),
 });
 
-export const USERS_MIGRATIONS: readonly Migration[] = Object.freeze([V1, V2, V3, V4, V5, V6, V7, V8, V9, V10, V11, V12, V13, V14]);
+/**
+ * Version 15: entries (R-030 D7), the people taking part in a circle's event. One table holds an entry's handle, the name organisers use
+ * and the account linked to it. `name_key` is the name as it is compared, so one name is one entry in a circle. Entries go with their
+ * circle; when an account goes they stay, linked to nobody. Both are triggers, whoever deletes the row, and there is no foreign key, so
+ * the store works without a circle row or a user row.
+ */
+const V15: Migration = Object.freeze({
+  to: 15,
+  creates: Object.freeze(['circle_entries']),
+  sql: Object.freeze([
+    `CREATE TABLE circle_entries (
+       circle_id TEXT NOT NULL,
+       handle TEXT NOT NULL CHECK (handle GLOB '[a-z]*_[a-z0-9][a-z0-9][a-z0-9][a-z0-9][a-z0-9][a-z0-9]'),
+       name TEXT NOT NULL CHECK (name <> ''),
+       name_key TEXT NOT NULL CHECK (name_key <> ''),
+       user_id TEXT,
+       created_at INTEGER NOT NULL,
+       PRIMARY KEY (circle_id, handle),
+       UNIQUE (circle_id, name_key)
+     ) WITHOUT ROWID`,
+    'CREATE INDEX circle_entries_by_user ON circle_entries (user_id, circle_id)',
+    `CREATE TRIGGER circle_entries_end_with_circle AFTER DELETE ON circles
+     BEGIN
+       DELETE FROM circle_entries WHERE circle_id = old.id;
+     END`,
+    `CREATE TRIGGER circle_entries_clear_user AFTER DELETE ON users
+     BEGIN
+       UPDATE circle_entries SET user_id = NULL WHERE user_id = old.id;
+     END`,
+  ]),
+});
+
+export const USERS_MIGRATIONS: readonly Migration[] = Object.freeze([V1, V2, V3, V4, V5, V6, V7, V8, V9, V10, V11, V12, V13, V14, V15]);
 
 export function prepareUsersDatabase(db: Db): PrepareResult {
   return prepareSchema(db, { applicationId: USERS_APPLICATION_ID, migrations: USERS_MIGRATIONS, foreignCode: 'NOT_A_USERS_DATABASE' });

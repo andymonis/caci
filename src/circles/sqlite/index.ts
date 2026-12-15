@@ -4,3 +4,5 @@ export { createSqliteCircleStore } from './sqlite-store.js';
 export type { SqliteCircleStore, SqliteCircleStoreOptions } from './sqlite-store.js';
 export { DbError } from '../../sqlite/db.js';
 export type { DbErrorCode } from '../../sqlite/db.js';
+export { createSqliteEntryStore } from './entry-store.js';
+export type { SqliteEntryStore, SqliteEntryStoreOptions } from './entry-store.js';

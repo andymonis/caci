@@ -255,6 +255,9 @@ export interface CircleView {
 // @public (undocumented)
 export type CircleVisibility = (typeof CIRCLE_VISIBILITIES)[number];
 
+// @public
+export const compareEntries: (a: Entry, b: Entry) => number;
+
 // @public (undocumented)
 export function createCircleController(init: CircleControllerInit): CircleController;
 
@@ -299,6 +302,9 @@ export interface CreateJoinLinkInput {
 // @public
 export function createMemoryCircleStore(): CircleStore;
 
+// @public
+export function createMemoryEntryStore(): EntryStore;
+
 // @public (undocumented)
 export const DEFAULT_CIRCLE_LIMITS: Readonly<{
     maxCirclesPerUser: 20;
@@ -314,7 +320,43 @@ export const DEFAULT_CIRCLE_LIMITS: Readonly<{
 }>;
 
 // @public (undocumented)
+export const DEFAULT_HANDLE_WORD = "entry";
+
+// @public (undocumented)
 export const DEFAULT_PAGE_SIZE = 50;
+
+// @public (undocumented)
+export interface Entry {
+    // (undocumented)
+    readonly circleId: string;
+    readonly createdAt: number;
+    readonly handle: string;
+    readonly name: string;
+    readonly userId?: string;
+}
+
+// @public (undocumented)
+export const ENTRY_HANDLE_PATTERN: RegExp;
+
+// @public (undocumented)
+export const ENTRY_NAME_MAX = 80;
+
+// @public
+export const entryNameKey: (name: string) => string;
+
+// @public
+export interface EntryStore {
+    clearUser(userId: string): Promise<number>;
+    create(entry: Entry): Promise<Result<Entry, CirclesError>>;
+    findByName(circleId: string, name: string): Promise<Entry | undefined>;
+    // (undocumented)
+    get(circleId: string, handle: string): Promise<Entry | undefined>;
+    handlesOf(circleId: string, userId: string): Promise<readonly string[]>;
+    link(circleId: string, handle: string, userId: string | null): Promise<Result<Entry, CirclesError>>;
+    list(circleId: string): Promise<readonly Entry[]>;
+    removeForCircle(circleId: string): Promise<number>;
+    rename(circleId: string, handle: string, name: string): Promise<Result<Entry, CirclesError>>;
+}
 
 // @public (undocumented)
 export type Err<E> = {
@@ -339,6 +381,9 @@ export interface Grant {
 export interface GrantLimits {
     readonly maxCategoriesPerGrant: number;
 }
+
+// @public (undocumented)
+export const HANDLE_WORD_PATTERN: RegExp;
 
 // @public (undocumented)
 export type Invitation = InvitationRecord;
@@ -402,6 +447,9 @@ export const isCircleRole: (value: unknown) => value is CircleRole;
 
 // @public (undocumented)
 export const isCircleVisibility: (value: unknown) => value is CircleVisibility;
+
+// @public (undocumented)
+export const isEntryHandle: (value: unknown) => value is string;
 
 // @public (undocumented)
 export const isInvitationId: (value: unknown) => value is string;
@@ -589,6 +637,9 @@ export interface Listing<T> {
 // @public
 export const MAX_CATEGORY_ID = 256;
 
+// @public (undocumented)
+export const MAX_ENTRIES_PER_CIRCLE = 500;
+
 // @public
 export const MAX_JOIN_LINK_DAYS = 30;
 
@@ -666,6 +717,9 @@ export interface MyJoinRequestView {
 // @public (undocumented)
 export const newCircleId: (random?: Random) => string;
 
+// @public
+export const newEntryHandle: (word?: string, random?: (length: number) => Uint8Array) => string;
+
 // @public (undocumented)
 export const newInvitationId: (random?: Random) => string;
 
@@ -714,6 +768,9 @@ export function parseCreateCircle(input: unknown): Result<CreateCircleInput, Cir
 
 // @public
 export function parseCreateJoinLink(input: unknown): Result<CreateJoinLinkInput, CirclesError>;
+
+// @public
+export function parseEntryName(raw: unknown, field?: string): Result<string, CirclesError>;
 
 // @public
 export function parseInvite(input: unknown): Result<InviteInput, CirclesError>;
