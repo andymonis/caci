@@ -10,10 +10,18 @@
 export function afterAccountDeletion(users: UserController, after: () => Promise<unknown>): UserController;
 
 // @public
+export const AUDIENCE_FIELD = "audience";
+
+// @public
 export function authoriseBrain(role: unknown, action: unknown): boolean;
 
 // @public (undocumented)
 export type BrainAction = 'read' | 'capture';
+
+// Warning: (ae-forgotten-export) The symbol "JsonObject" needs to be exported by the entry point index.d.ts
+//
+// @public
+export function canSeeFact(viewer: Viewer, data: JsonObject | undefined): boolean;
 
 // @public
 export function circleGraphId(circleId: string): string;
@@ -23,6 +31,15 @@ export function circleIdOfGraph(graphId: string): string | undefined;
 
 // @public (undocumented)
 export function createScopeResolver(init: ScopeResolverInit): ScopeResolver;
+
+// @public (undocumented)
+export const ENTRY_FIELD = "entry";
+
+// @public
+export const FACT_AUDIENCES: readonly ["everyone", "entry", "organisers"];
+
+// @public (undocumented)
+export type FactAudience = (typeof FACT_AUDIENCES)[number];
 
 // @public
 export const isOrganiser: (role: unknown) => boolean;
@@ -127,6 +144,17 @@ export type ScopesErrorCode = (typeof SCOPES_ERROR_CODES)[number];
 //
 // @public (undocumented)
 export type ScopesResult<T> = Result<T, ScopesError>;
+
+// @public
+export const seesWholeBrain: (viewer: Viewer) => boolean;
+
+// @public
+export interface Viewer {
+    readonly handles: ReadonlySet<string>;
+    // (undocumented)
+    readonly role: unknown;
+    readonly visibility: unknown;
+}
 
 // Warning: (ae-forgotten-export) The symbol "CircleController" needs to be exported by the entry point index.d.ts
 //

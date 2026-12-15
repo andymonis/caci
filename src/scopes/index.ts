@@ -9,6 +9,8 @@ export { SCOPES_ERROR_CODES, scopesError } from './errors.js';
 export type { ScopesError, ScopesErrorCode, ScopesResult } from './errors.js';
 export { authoriseBrain, isOrganiser } from './policy.js';
 export type { BrainAction } from './policy.js';
+export { AUDIENCE_FIELD, canSeeFact, ENTRY_FIELD, FACT_AUDIENCES, seesWholeBrain } from './audience.js';
+export type { FactAudience, Viewer } from './audience.js';
 export { createScopeResolver } from './resolver.js';
 export type { ResolvedScope, ScopeResolver, ScopeResolverInit } from './resolver.js';
 export { afterAccountDeletion, withCircleGraphs } from './lifecycle.js';
