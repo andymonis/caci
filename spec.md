@@ -71,6 +71,8 @@ _Each requirement gets an id and a testable acceptance criterion._
 | R-026 | [Sign-up Sheets: Limited Places in a Circle — Specification](specs/R-026-sign-up-sheets.md) (confirmed 2026-11-27; milestone E1, T-352 to T-368; paused 2026-12-10) |
 | R-027 | [The Reliable Brain: History, Retrieval Through the Graph, and No Size Limit — Specification](specs/R-027-reliable-brain.md) (built 2026-12-10; milestone B2, T-369 to T-390) |
 | R-028 | [Dated Facts: Checks Over an Unlimited Brain — Specification](specs/R-028-dated-facts.md) (built 2026-12-11; milestone B3, T-391 to T-400; R-027 Part E) |
+| R-029 | [Editions: Events That Repeat — Specification](specs/R-029-editions.md) (**proposed 2026-12-15**, awaiting the owner) |
+| R-030 | [Individual Visibility: Members See Only Their Own Entries — Specification](specs/R-030-individual-visibility.md) (**proposed 2026-12-15**, awaiting the owner) |
 
 ## 6. Constraints & decisions
 - **Stack:** TypeScript (strict, ESM), Node 22+, npm. Platform constraints are NFR-01 to NFR-03 in the R-001 spec.

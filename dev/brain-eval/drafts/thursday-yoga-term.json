@@ -3,7 +3,7 @@
   "title": "Thursday Yoga over a term: a weekly class with payments",
   "description": "A weekly class kept in one shared brain by its organiser (andy) and a second teacher (kim). Standing facts (day, time, place, price) hold for every class until changed; who came and who paid belong to one class only, so paying last week does not pay for this week. One week is cancelled, one class moves time once, the class moves time for good from March, the price rises, and a block of 6 classes runs out and is renewed.",
   "brains": [
-    { "id": "yoga", "name": "Thursday Yoga", "members": ["andy", "kim"] }
+    { "id": "yoga", "name": "Thursday Yoga", "visibility": "shared", "members": ["andy", "kim"], "organisers": ["andy", "kim"] }
   ],
   "notes": [
     { "id": "y01", "at": "2027-01-04", "brain": "yoga", "by": "andy", "text": "Thursday Yoga this term: every Thursday at 7pm in St Mary's church hall. £8 a class, or £40 for a block of 6 classes." },
