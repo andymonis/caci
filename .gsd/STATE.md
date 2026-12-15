@@ -1,9 +1,9 @@
 # State
 
 **Milestone:** B4 a larger answer context complete (T-401 to T-405, 2026-12-14): the answer and check budgets are 60,000 characters (a check's undated facts at most 12,000); model spend $6.62 against the $3 cap, the overrun being the owner's Hydra addendum ($4.03). Before it B3 dated facts (R-028) and B2 the reliable brain (R-027). E1 (sign-up sheets) is paused.
-**Current task:** none; choose the next milestone. Candidates: the Hydra questions lost at context at 10,000 (Backlog, free to measure), the expect-nothing Pulse check at scale (Backlog, scoring), the insurance-quote answer miss at 2,000 (Backlog), E1, or the hand checks below.
+**Current task:** none; choose the next milestone. The four Hydra questions lost at 10,000 were an artefact of the demo filer (LOG 2026-12-15; Opus-filed, transplanted to 10,000: 20/20). The owner wants the brain at 100% for a Hydra run over several years (2026-12-15); a multi-year spec is proposed, waiting for the owner. Other candidates: the expect-nothing Pulse check at scale (Backlog, scoring), the insurance-quote answer miss at 2,000 (Backlog), E1, or the hand checks below.
 **Next (needs the owner):** the owner's Chrome hand check of R1 (below). G1 relevant category context (R-021, T-299 to T-304) waits for the owner to confirm R-021's decisions. H1 Parts B and C (T-282 to T-292) are not being pursued since the 2026-11-06 direction change (CaCi is the brain, not a reminder engine); R-020 is withdrawn; R-019 (a better long-term view for an agent surface) is linked in `spec.md` but not planned.
-**Last updated:** 2026-12-14 (B4 complete, T-405)
+**Last updated:** 2026-12-15 (the Hydra misses at 10,000 explained)
 
 ## Position
 CaCi (package `bipartite-graph`; TypeScript, Node 22.13+, SQLite via `node:sqlite`) is a bipartite graph store plus the layers above it: LLM capabilities (`categorise`, `status`, controlled by text files in `controls/`), the capture and CaCi controllers, users, circles, scopes, sharing, ledger, usage metering, an agent (MCP, read-only) surface, an HTTP API, the service (wiring, CLI commands) and two plain-JS web apps (`/` everyday app, `/admin` back office). It runs on the owner's Raspberry Pi for the owner and family. `npm run gate` (tsc, eslint, vitest, API Extractor on every entry point) is green: 333 files, about 10,005 tests at R1's close.
