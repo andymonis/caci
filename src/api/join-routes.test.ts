@@ -28,7 +28,7 @@ async function started(extra: Parameters<typeof startCircleApp>[0] = {}) {
   const a = app;
   const tokens: Record<string, string> = {};
   for (const name of ['ann', 'bob', 'cat', 'dan', 'eve', 'fay', 'gus']) tokens[name] = await signIn(a, name);
-  const made = await call(a.port, 'POST', '/api/circles', { token: tokens.ann, body: { name: 'Team' } });
+  const made = await call(a.port, 'POST', '/api/circles', { token: tokens.ann, body: { name: 'Team', visibility: 'shared' } });
   const id = made.json.circle.id as string;
   await addMember(a, id, 'bob', 'manager');
   await addMember(a, id, 'cat', 'member');

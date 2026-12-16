@@ -19,7 +19,7 @@ const NO_CIRCLE = { ok: false, error: { code: 'NOT_FOUND', message: 'no such cir
 /** A circle owned by ann with bob (manager), cat (member), dan (observer). */
 async function team(extra: Parameters<typeof world>[0] = {}) {
   const w = world(extra);
-  const made = await must(w.controller.create(ann, { name: 'Team' }));
+  const made = await must(w.controller.create(ann, { name: 'Team', visibility: 'shared' }));
   await addMember(w, made.id, 'bob', 'manager');
   await addMember(w, made.id, 'cat', 'member');
   await addMember(w, made.id, 'dan', 'observer');
@@ -200,7 +200,7 @@ describe('listing and revoking', () => {
 
   it('revoking removes a link of this circle, so it no longer works; the answers for anything else are one not-found', async () => {
     const { w, id } = await team();
-    const other = await must(w.controller.create(eve, { name: 'Other' }));
+    const other = await must(w.controller.create(eve, { name: 'Other', visibility: 'shared' }));
     const mine = await link(w, id);
     const theirs = await must(w.controller.createJoinLink(eve, other.id, { label: 'x' }));
     const listed = await links(w, id);
@@ -250,7 +250,7 @@ describe('previewing', () => {
     const expiring = await link(w, id, { days: 1, approval: false });
     const revoked = await link(w, id, { approval: false });
     const usedUp = await link(w, id, { approval: false });
-    const doomed = await must(w.controller.create(eve, { name: 'Doomed' }));
+    const doomed = await must(w.controller.create(eve, { name: 'Doomed', visibility: 'shared' }));
     const deleted = await must(w.controller.createJoinLink(eve, doomed.id, { label: 'x' }));
     await must(w.controller.join(fay, { token: usedUp.token }));
     await must(w.controller.revokeJoinLink(ann, id, revoked.link.id));
@@ -381,7 +381,7 @@ describe('joining by a link that needs no approval', () => {
     expect(await uses(w, id)).toEqual([0]);
     const small = await team({ limits: { maxCirclesPerUser: 1 } });
     const link2 = await link(small.w, small.id, { approval: false, uses: 3 });
-    await must(small.w.controller.create(fay, { name: 'Mine' }));
+    await must(small.w.controller.create(fay, { name: 'Mine', visibility: 'shared' }));
     expect(await code(small.w.controller.join(fay, { token: link2.token }))).toBe('LIMIT_REACHED');
     expect(await uses(small.w, small.id)).toEqual([0]);
   });
@@ -472,7 +472,7 @@ describe('failures', () => {
     const { w, id } = await team({ store: real });
     const good = await link(w, id);
     const w2 = world({ store: broken('SECRET /var/path failure') });
-    const made = await must(w2.controller.create(ann, { name: 'X' }));
+    const made = await must(w2.controller.create(ann, { name: 'X', visibility: 'shared' }));
     for (const call of [() => w2.controller.createJoinLink(ann, made.id, { label: 'x' }), () => w2.controller.listJoinLinks(ann, made.id), () => w2.controller.revokeJoinLink(ann, made.id, 'j1'), () => w2.controller.previewJoin(fay, { token: good.token }), () => w2.controller.join(fay, { token: good.token })]) {
       const r = await call();
       expect(r).toEqual({ ok: false, error: { code: 'STORAGE_ERROR', message: 'the circle service could not complete the request' } });

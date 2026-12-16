@@ -1,7 +1,7 @@
 import { existsSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { createSqliteCircleStore } from '../circles/sqlite/index.js';
+import { createSqliteCircleStore, createSqliteEntryNoteStore, createSqliteEntryStore } from '../circles/sqlite/index.js';
 import { createSqliteAdapter, GRAPH_APPLICATION_ID } from '../graph_store/adapters/sqlite/index.js';
 import { query, type JsonObject, type NodesOutput, type SubgraphOutput } from '../graph_store/index.js';
 import { createSqliteLedgerStore } from '../ledger/sqlite/index.js';
@@ -13,8 +13,9 @@ import { createSqliteUserStore, USERS_APPLICATION_ID } from '../users/sqlite/ind
 // Exporting one brain (R-017 D11, D12): a person's own or a circle's, as one JSON document. It never opens the live files for anything
 // but the consistent copy it makes (`VACUUM INTO`, which reads in one transaction), so it is safe while the service runs; everything
 // else is read from that copy in a temporary owner-only folder, which is removed afterwards, also on failure. The document holds the
-// facts, categories, links, who wrote what (as usernames, never ids) and the change log with the words typed. It holds no password,
-// hash, session or email, and nothing of any other brain.
+// facts, categories, links, who wrote what (as usernames, never ids) and the change log with the words typed. For a circle whose members
+// see only their own entries it also says who each fact is for, and holds the people taking part with their comments (R-030), which are
+// in no graph. It holds no password, hash, session or email, and nothing of any other brain.
 
 export const EXPORT_FORMAT = 'caci-brain-export';
 export const EXPORT_VERSION = 1;
@@ -33,6 +34,9 @@ export interface ExportFact {
   readonly at?: number;
   /** Set when a later fact replaced this one and the brain keeps it as an earlier version (R-027 D9): by which fact, and when. */
   readonly superseded?: { readonly by?: string; readonly at?: number };
+  /** Who sees it in an individual circle, as stored (R-030 D8): `everyone`, `entry` (with the handle) or `organisers`. */
+  readonly audience?: string;
+  readonly entry?: string;
   readonly categories: ReadonlyArray<{ readonly id: string; readonly weight: number }>;
 }
 
@@ -47,15 +51,27 @@ export interface ExportEntry {
   readonly text?: string;
 }
 
+/** Someone taking part in an individual circle (R-030 D7), with the comments on their entry (D18). */
+export interface ExportPerson {
+  readonly handle: string;
+  readonly name: string;
+  /** The username of the account linked to it, if any. */
+  readonly username?: string;
+  readonly createdAt: number;
+  readonly comments: ReadonlyArray<{ readonly at: number; readonly text: string; readonly by?: string }>;
+}
+
 export interface BrainExport {
   readonly format: typeof EXPORT_FORMAT;
   readonly version: typeof EXPORT_VERSION;
   readonly exportedAt: number;
-  readonly brain: { readonly kind: 'personal' | 'circle'; readonly name: string; readonly circleId?: string };
-  readonly counts: { readonly facts: number; readonly categories: number; readonly links: number; readonly entries: number; readonly inputs: number };
+  readonly brain: { readonly kind: 'personal' | 'circle'; readonly name: string; readonly circleId?: string; readonly visibility?: 'individual' | 'shared' };
+  readonly counts: { readonly facts: number; readonly categories: number; readonly links: number; readonly entries: number; readonly inputs: number; readonly people?: number; readonly comments?: number };
   readonly categories: ReadonlyArray<{ readonly id: string; readonly name?: string }>;
   readonly facts: readonly ExportFact[];
   readonly ledger: readonly ExportEntry[];
+  /** Only for an individual circle. */
+  readonly people?: readonly ExportPerson[];
 }
 
 export type ExportResult = { readonly ok: true; readonly value: BrainExport } | { readonly ok: false; readonly code: 'MISSING_DATABASE' | 'NOT_FOUND' | 'FAILED'; readonly message: string };
@@ -87,6 +103,10 @@ export async function exportBrain(options: { readonly dataDir: string; readonly 
     closers.push(() => users.close());
     const circles = createSqliteCircleStore({ path: join(copy, 'users.db') });
     closers.push(() => circles.close());
+    const entryStore = createSqliteEntryStore({ path: join(copy, 'users.db') });
+    closers.push(() => entryStore.close());
+    const commentStore = createSqliteEntryNoteStore({ path: join(copy, 'users.db') });
+    closers.push(() => commentStore.close());
     const ledger = createSqliteLedgerStore({ path: join(copy, 'users.db') });
     closers.push(() => ledger.close());
 
@@ -105,7 +125,7 @@ export async function exportBrain(options: { readonly dataDir: string; readonly 
       if (circle === undefined) return refuse('NOT_FOUND', 'there is no such circle');
       graphId = circleGraphId(circle.id);
       scope = { kind: 'circle', circleId: circle.id };
-      brain = { kind: 'circle', name: circle.name, circleId: circle.id };
+      brain = { kind: 'circle', name: circle.name, circleId: circle.id, visibility: circle.visibility };
     }
 
     const names = new Map<string, string | undefined>();
@@ -149,6 +169,8 @@ export async function exportBrain(options: { readonly dataDir: string; readonly 
         ...(data?.['state'] === 'superseded'
           ? { superseded: { ...(typeof data['supersededBy'] === 'string' ? { by: data['supersededBy'] } : {}), ...(typeof data['supersededAt'] === 'number' && Number.isSafeInteger(data['supersededAt']) ? { at: data['supersededAt'] } : {}) } }
           : {}),
+        ...(text(data?.['audience']) === undefined ? {} : { audience: text(data?.['audience']) as string }),
+        ...(text(data?.['entry']) === undefined ? {} : { entry: text(data?.['entry']) as string }),
         categories: links.get(id) ?? [], // the graph store lists a page's edges by item and then by category
       });
     }
@@ -175,15 +197,31 @@ export async function exportBrain(options: { readonly dataDir: string; readonly 
       if (after === null) break;
     }
 
+    // the people taking part, with what each wrote to the organisers: in users.db only, never in the graph
+    let people: ExportPerson[] | undefined;
+    if (brain.visibility === 'individual' && scope.kind === 'circle') {
+      people = [];
+      for (const e of await entryStore.list(scope.circleId)) {
+        const username = e.userId === undefined ? undefined : await nameOf(e.userId);
+        const comments: Array<ExportPerson['comments'][number]> = [];
+        for (const n of await commentStore.list(scope.circleId, e.handle)) {
+          const by = n.userId === undefined ? undefined : await nameOf(n.userId);
+          comments.push({ at: n.at, text: n.text, ...(by === undefined ? {} : { by }) });
+        }
+        people.push({ handle: e.handle, name: e.name, ...(username === undefined ? {} : { username }), createdAt: e.createdAt, comments });
+      }
+    }
+
     const value: BrainExport = {
       format: EXPORT_FORMAT,
       version: EXPORT_VERSION,
       exportedAt: now(),
       brain,
-      counts: { facts: facts.length, categories: categories.length, links: [...links.values()].reduce((n, l) => n + l.length, 0), entries: entries.length, inputs: entries.filter((e) => e.kind === 'input').length },
+      counts: { facts: facts.length, categories: categories.length, links: [...links.values()].reduce((n, l) => n + l.length, 0), entries: entries.length, inputs: entries.filter((e) => e.kind === 'input').length, ...(people === undefined ? {} : { people: people.length, comments: people.reduce((n, p) => n + p.comments.length, 0) }) },
       categories,
       facts,
       ledger: entries,
+      ...(people === undefined ? {} : { people }),
     };
     return { ok: true, value };
   } catch {

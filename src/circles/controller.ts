@@ -8,8 +8,8 @@ import type { CirclePage, CircleStore, CircleSummary, Invitation, JoinLink, Join
 import type { Circle, CircleRole, CircleVisibility } from './types.js';
 import { parseCreateCircle, parseCreateJoinLink, parseInvite, parseJoinToken, parseRoleChange, parseUpdateCircle } from './validate.js';
 
-/** What a new circle is when its maker does not say. `individual` (R-030 D4) once everything that enforces it is built (T-428). */
-const DEFAULT_VISIBILITY: CircleVisibility = 'shared';
+/** What a new circle is when its maker does not say (R-030 D4): the one that shows a member less. */
+const DEFAULT_VISIBILITY: CircleVisibility = 'individual';
 
 /** A circle as a signed-in member sees it: with their own role and how many people are in it. */
 export interface CircleView {

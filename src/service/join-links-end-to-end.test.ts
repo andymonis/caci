@@ -89,7 +89,7 @@ async function bring(w: World, circle: string, by: Name, name: Name, role: strin
 }
 /** Ann owns a circle with bob (manager), cat (member) and dan (observer). */
 async function team(w: World): Promise<string> {
-  const id = (await w.p.ann.call('POST', '/api/circles', { name: 'Neighbours' })).json.circle.id as string;
+  const id = (await w.p.ann.call('POST', '/api/circles', { name: 'Neighbours', visibility: 'shared' })).json.circle.id as string;
   await bring(w, id, 'ann', 'bob', 'manager');
   await bring(w, id, 'bob', 'cat', 'member');
   await bring(w, id, 'bob', 'dan', 'observer');
@@ -284,7 +284,7 @@ describe('who may do what', () => {
         expect([r.status, r.json.error.code], `${who} ${method} ${path}`).toEqual([403, 'FORBIDDEN']);
       }
     }
-    const made2 = await w.p.gus.call('POST', '/api/circles', { name: 'Fake' });
+    const made2 = await w.p.gus.call('POST', '/api/circles', { name: 'Fake', visibility: 'shared' });
     const fake = 'c0000000000000000';
     for (const who of ['gus', 'root'] as const) {
       for (const [method, path, body] of mine) {

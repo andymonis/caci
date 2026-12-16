@@ -34,7 +34,7 @@ describe('status updates through the pages, against the real service', () => {
   it('the notice comes first, the answer names its sources, observers can ask, nothing is written, and a removal takes effect on the next ask', async () => {
     const w = await world();
     const club = w.circle;
-    const neighbours = (await w.ann.circles.createCircle({ name: 'Neighbours' })).value.id;
+    const neighbours = (await w.ann.circles.createCircle({ name: 'Neighbours', visibility: 'shared' })).value.id;
     for (const [name, role] of [['bob', 'observer'], ['cat', 'member']]) {
       await w.ann.circles.invite(neighbours, { username: name, role });
       const invitation = (await w[name].circles.myInvitations()).value.items.find((i) => i.circle.id === neighbours).id;

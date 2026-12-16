@@ -175,7 +175,7 @@ describe('the section on circles where members see only their own entries', () =
     expect(text).toContain(`1 to ${ENTRY_NOTE_MAX.toLocaleString('en-US')} characters`);
   });
   it('says what a reader must not miss', () => {
-    for (const sentence of ['Only an organiser links an entry to an account', 'never sent to a model', 'organisers see everything', 'The other way is refused']) expect(text).toContain(sentence);
+    for (const sentence of ['Only an organiser links an entry to an account', 'never sent to a model', 'Organisers see everything', 'The other way is refused', 'which a new circle is when nothing is chosen', 'approve a fact for the wrong people', 'Names go to Anthropic', 'release gates are not met']) expect(text).toContain(sentence);
   });
 });
 
@@ -678,7 +678,7 @@ describe('the README on the input history and exporting a brain (R-017)', () => 
   });
 
   it('says the things a reader must not miss', () => {
-    for (const phrase of ['One `input` entry for every approved update (Send)', 'npm run export-brain -- --user ann --out ~/exports/ann-draft.json --format scenario', 'exactly as typed', 'Questions, Pulses, rejected proposals and failed writes keep nothing', 'observers', 'Everyone who can read that brain', 'the one "no such circle" answer', 'Unencrypted', 'consistent copy of the databases', 'never changed', 'owner-only', 'never overwritten', 'never printed', 'inside the project folder or the data folder is refused', 'no password, hash, session, email or user id', 'no questions', 'An exported file holds real notes', 'a password typed into a note is exported as typed']) {
+    for (const phrase of ['One `input` entry for every approved update (Send)', 'npm run export-brain -- --user ann --out ~/exports/ann-draft.json --format scenario', 'exactly as typed', 'Questions, Pulses, rejected proposals and failed writes keep nothing', 'observers', 'Everyone who can read that brain', 'the one "no such circle" answer', 'Unencrypted', 'consistent copy of the databases', 'never changed', 'owner-only', 'never overwritten', 'never printed', 'inside the project folder or the data folder is refused', 'no password, hash, session, email or user id', 'no questions', 'An exported file holds real notes', 'every comment on it', 'a password typed into a note is exported as typed']) {
       expect(sec.toLowerCase(), phrase).toContain(phrase.toLowerCase());
     }
   });

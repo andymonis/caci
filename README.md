@@ -641,7 +641,7 @@ npm run export-brain -- --circle c0123456789abcdef --out ~/exports/club.json
 npm run export-brain -- --user ann --out ~/exports/ann-draft.json --format scenario
 ```
 
-It writes **one brain** (a person's own or a circle's) as JSON from a **consistent copy of the databases** taken for the purpose, so it is safe while the service runs and the live files are never changed. `--data-dir DIR` names another data folder (default: `CACI_DATA_DIR`, then `./data`). The document (`caci-brain-export`, version 1) holds the facts (title, summary, key, who entered them as a **username**, when, and their categories with weights), the categories, and the change log with the typed words, newest first. It holds **no password, hash, session, email or user id**, and nothing of any other brain.
+It writes **one brain** (a person's own or a circle's) as JSON from a **consistent copy of the databases** taken for the purpose, so it is safe while the service runs and the live files are never changed. `--data-dir DIR` names another data folder (default: `CACI_DATA_DIR`, then `./data`). The document (`caci-brain-export`, version 1) holds the facts (title, summary, key, who entered them as a **username**, when, and their categories with weights), the categories, and the change log with the typed words, newest first. For a circle whose members see only their own entries it also says **who each fact is for** and lists **the people taking part**: each entry's handle and name, the username linked to it, and **every comment on it** with its writer's username. It holds **no password, hash, session, email or user id**, and nothing of any other brain.
 
 Safety: the file is created **owner-only**; an **existing file is never overwritten** and a **folder is never created**; a path **inside the project folder or the data folder is refused** (so it cannot be committed by accident); note text is **never printed**, only counts and the path. A user or circle that does not exist, or a folder with no databases, exits 1 and leaves nothing behind; wrong arguments exit 2 with the usage.
 
@@ -680,7 +680,7 @@ All need the session cookie, with the same rules as the other routes.
 
 | Route | What it does |
 |---|---|
-| `POST /api/circles` | `{ name, description?, visibility? }`; 201 with the circle; you are its owner |
+| `POST /api/circles` | `{ name, description?, visibility? }`; 201 with the circle; you are its owner. `visibility` is `individual` unless you say `shared` |
 | `GET /api/circles` | The circles you are in, with your role in each; `limit` and `cursor` |
 | `GET /api/circles/:id` | One circle |
 | `PATCH /api/circles/:id` | Rename or describe (owner, manager); `visibility: "individual"` (owner) |
@@ -717,8 +717,8 @@ Deleting an account (your own, or by an admin) takes the person out of every cir
 
 A circle has a **visibility**, chosen when it is made (R-030, `specs/R-030-individual-visibility.md`):
 
-- **`shared`**: every member sees everything in the circle's brain, its change log and who else is in it. This is how every circle made before this setting works.
-- **`individual`**: for an event such as a ride, where the owner and managers (the organisers) run it and members take part. A member sees what is for everyone and what is about **their own entry**, and nothing that says there is anything else: no other name, no count, no change log, no list of people. An observer sees only what is for everyone. Only organisers file notes.
+- **`shared`**: every member sees everything in the circle's brain, its change log and who else is in it. This is how every circle made before this setting works. **Choose it for a family or a group that shares its notes.**
+- **`individual`**, **which a new circle is when nothing is chosen**: for an event such as a ride, where the owner and managers (the organisers) run it and members take part. A member sees what is for everyone and what is about **their own entry**, and nothing that says there is anything else: no other name, no count, no change log, no list of people. An observer sees only what is for everyone. Only organisers file notes.
 
 A `shared` circle can be made `individual` by its owner, and older facts are then seen by the organisers only. The other way is refused, because it would show everyone's entries at once.
 
@@ -740,7 +740,18 @@ A `shared` circle can be made `individual` by its owner, and older facts are the
 
 The statuses are those of the circle routes. Approving a note takes `audiences: [{ fact, audience, entry? or name? }]` as well as `choices`: `audience` is `everyone`, `entry` or `organisers`, and a `name` no entry has makes one. When that changes what the note replaces or conflicts with, nothing is written and the answer is 409 `PREVIEW_CHANGED`: read the proposal again, then approve.
 
-**Limits:** 500 entries in a circle and 100 comments on an entry. **What is not protected:** organisers see everything; an organiser can still approve a fact for the wrong people; and with `CACI_LLM=anthropic` the names in a note go to Anthropic when an organiser files it.
+**Limits:** 500 entries in a circle and 100 comments on an entry.
+
+**What is not protected:**
+
+- **Organisers see everything**: every entry, fact and comment.
+- **An organiser can still approve a fact for the wrong people.** The preview holds back a fact for everyone that names an entry or a member, but not a nickname it does not know, nor a number that gives something away ("36 places left").
+- **Names go to Anthropic** when an organiser files a note with `CACI_LLM=anthropic`, and so does a member's question with the facts they may see. Nobody else's facts are sent for a member.
+- **An answer may overstate what is missing**: "the only payment on record is yours" means the only one that person may see.
+- **Whoever an entry is linked to sees its facts**, so link it to the right account. The comments of whoever was linked before are not shown to them.
+- **What was already seen cannot be taken back** by unlinking, closing the circle or removing someone.
+- **The files are plain text** to whoever can read the data folder, and an exported brain holds every entry and comment (see [Exporting a brain](#exporting-a-brain)).
+- **The release gates are not met** (see [Shared circle brains](#shared-circle-brains)): do not put other people's real data in it until they are.
 
 ## Shared circle brains
 

@@ -61,7 +61,7 @@ async function setup(service: { port: number }) {
   await ann.signIn('ann');
   await bob.signIn('bob');
   await cat.signIn('cat');
-  const circle = (await ann.call('POST', '/api/circles', { name: 'Club' })).json.circle.id as string;
+  const circle = (await ann.call('POST', '/api/circles', { name: 'Club', visibility: 'shared' })).json.circle.id as string;
   for (const [who, name] of [[bob, 'bob'], [cat, 'cat']] as const) {
     await ann.call('POST', `/api/circles/${circle}/invitations`, { username: name, role: 'member' });
     const inv = (await who.call('GET', '/api/invitations')).json.items[0].id as string;

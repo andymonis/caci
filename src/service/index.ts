@@ -16,7 +16,7 @@ export type { RecoverIo } from './recover.js';
 export { CHECK_FILES, CHECK_NAMES, defaultControlsDir, loadCheckTexts, loadCheckTextsAndVerbs, loadControlsFolder, loadPulseText, loadVerbs, MAX_PULSE_CHARS, MAX_VERBS_BYTES } from './controls-files.js';
 export type { CheckName, CheckTexts } from './controls-files.js';
 export { EXPORT_FORMAT, EXPORT_VERSION, exportBrain } from './brain-export.js';
-export type { BrainExport, ExportEntry, ExportFact, ExportResult, ExportTarget } from './brain-export.js';
+export type { BrainExport, ExportEntry, ExportFact, ExportPerson, ExportResult, ExportTarget } from './brain-export.js';
 export { EXPORT_USAGE, exportBrainCommand } from './export-command.js';
 export type { ExportCommandIo } from './export-command.js';
 export { scenarioDraft } from './scenario-draft.js';

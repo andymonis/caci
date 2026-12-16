@@ -23,7 +23,7 @@ async function started() {
   });
   const a = app;
   const tokens = { ann: await signIn(a, 'ann'), bob: await signIn(a, 'bob'), cat: await signIn(a, 'cat'), dan: await signIn(a, 'dan') };
-  const circle = (await call(a.port, 'POST', '/api/circles', { token: tokens.ann, body: { name: 'Club' } })).json.circle.id as string;
+  const circle = (await call(a.port, 'POST', '/api/circles', { token: tokens.ann, body: { name: 'Club', visibility: 'shared' } })).json.circle.id as string;
   await addMember(a, circle, 'bob', 'member');
   await addMember(a, circle, 'cat', 'observer');
   const r = await write(a.graphs, {

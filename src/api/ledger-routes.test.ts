@@ -46,7 +46,7 @@ async function started(withLedger = true) {
   });
   const a = app;
   const t = { root: await signIn(a, 'root'), ann: await signIn(a, 'ann'), bob: await signIn(a, 'bob'), cat: await signIn(a, 'cat'), dan: await signIn(a, 'dan') };
-  const c1 = (await call(a.port, 'POST', '/api/circles', { token: t.ann, body: { name: 'One' } })).json.circle.id as string;
+  const c1 = (await call(a.port, 'POST', '/api/circles', { token: t.ann, body: { name: 'One', visibility: 'shared' } })).json.circle.id as string;
   await createGraph(a.graphs, `circle-${c1}`);
   await addMember(a, c1, 'bob', 'member');
   await addMember(a, c1, 'cat', 'observer');

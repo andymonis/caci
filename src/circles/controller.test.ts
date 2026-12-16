@@ -12,7 +12,7 @@ describe('creating a circle', () => {
   it('makes the caller its owner, with the name and description given', async () => {
     const w = world();
     const made = await must(w.controller.create(ann, { name: '  Book club ', description: 'Every second Tuesday' }));
-    expect(made).toEqual({ id: made.id, name: 'Book club', description: 'Every second Tuesday', visibility: 'shared', createdAt: T0, updatedAt: T0, role: 'owner', memberCount: 1 });
+    expect(made).toEqual({ id: made.id, name: 'Book club', description: 'Every second Tuesday', visibility: 'individual', createdAt: T0, updatedAt: T0, role: 'owner', memberCount: 1 });
     expect(made.id).toMatch(/^c[a-z0-9]{16}$/);
     expect(await w.store.membershipOf(made.id, w.id('ann'))).toMatchObject({ role: 'owner', joinedAt: T0 });
     expect(Object.isFrozen(made)).toBe(true);
@@ -83,14 +83,14 @@ describe('creating a circle', () => {
 });
 
 describe('who sees what in a new circle (R-030 D3)', () => {
-  it('is what its maker says, shared when they do not say (until T-428), and every view shows it', async () => {
+  it('is what its maker says, only their own entries when they do not say (D4), and every view shows it', async () => {
     const w = world();
     const own = await must(w.controller.create(ann, { name: 'Ride', visibility: 'individual' }));
     expect(own.visibility).toBe('individual');
     expect((await must(w.controller.create(ann, { name: 'Family', visibility: 'shared' }))).visibility).toBe('shared');
-    expect((await must(w.controller.create(ann, { name: 'Unsaid' }))).visibility).toBe('shared');
+    expect((await must(w.controller.create(ann, { name: 'Unsaid' }))).visibility).toBe('individual');
     expect((await must(w.controller.get(ann, own.id))).visibility).toBe('individual');
-    expect((await must(w.controller.list(ann))).items.map((c) => [c.name, c.visibility]).sort()).toEqual([['Family', 'shared'], ['Ride', 'individual'], ['Unsaid', 'shared']]);
+    expect((await must(w.controller.list(ann))).items.map((c) => [c.name, c.visibility]).sort()).toEqual([['Family', 'shared'], ['Ride', 'individual'], ['Unsaid', 'individual']]);
     expect((await must(w.controller.update(ann, own.id, { name: 'Ride 2' }))).visibility).toBe('individual');
   });
 
@@ -106,7 +106,7 @@ describe('who sees what in a new circle (R-030 D3)', () => {
 describe('changing who sees what (R-030 D19)', () => {
   const setUp = async () => {
     const w = world();
-    const made = await must(w.controller.create(ann, { name: 'Team' }));
+    const made = await must(w.controller.create(ann, { name: 'Team', visibility: 'shared' }));
     await addMember(w, made.id, 'bob', 'manager');
     await addMember(w, made.id, 'cat', 'member');
     return { w, id: made.id };
@@ -131,7 +131,7 @@ describe('changing who sees what (R-030 D19)', () => {
     const base = createMemoryCircleStore();
     const patches: object[] = [];
     const w = world({ store: { ...base, updateCircle: async (id, patch) => (patches.push(patch), base.updateCircle(id, patch)) } });
-    const made = await must(w.controller.create(ann, { name: 'Team' }));
+    const made = await must(w.controller.create(ann, { name: 'Team', visibility: 'shared' }));
     expect((await must(w.controller.update(ann, made.id, { visibility: 'shared' }))).visibility).toBe('shared');
     expect(patches).toEqual([{ updatedAt: T0 }]);
   });
@@ -372,7 +372,7 @@ describe('deleting a circle', () => {
 describe('the roster', () => {
   it('shows who is in the circle by user id with a username, a display name, a role and when they joined, and nothing private', async () => {
     const w = world();
-    const made = await must(w.controller.create(ann, { name: 'Team' }));
+    const made = await must(w.controller.create(ann, { name: 'Team', visibility: 'shared' }));
     await addMember(w, made.id, 'cat', 'observer', T0 + 20);
     await addMember(w, made.id, 'bob', 'manager', T0 + 10);
     const roster = await must(w.controller.members(cat, made.id));
@@ -388,7 +388,7 @@ describe('the roster', () => {
 
   it('pages, and refuses bad limits and cursors by name', async () => {
     const w = world();
-    const made = await must(w.controller.create(ann, { name: 'Team' }));
+    const made = await must(w.controller.create(ann, { name: 'Team', visibility: 'shared' }));
     for (const name of ['bob', 'cat', 'dan', 'eve']) await addMember(w, made.id, name, 'member');
     const seen: string[] = [];
     let cursor: string | null = null;
@@ -405,7 +405,7 @@ describe('the roster', () => {
 
   it('every role can see it; a stranger cannot', async () => {
     const w = world();
-    const made = await must(w.controller.create(ann, { name: 'Team' }));
+    const made = await must(w.controller.create(ann, { name: 'Team', visibility: 'shared' }));
     for (const [name, role] of [['bob', 'manager'], ['cat', 'member'], ['dan', 'observer']] as const) await addMember(w, made.id, name, role);
     for (const token of [ann, bob, cat, 'tok-dan']) expect((await must(w.controller.members(token, made.id))).items).toHaveLength(4);
     expect(await code(w.controller.members('tok-eve', made.id))).toBe('NOT_FOUND');
@@ -413,7 +413,7 @@ describe('the roster', () => {
 
   it('a member whose account the directory no longer knows is still listed, by id, without names', async () => {
     const w = world();
-    const made = await must(w.controller.create(ann, { name: 'Team' }));
+    const made = await must(w.controller.create(ann, { name: 'Team', visibility: 'shared' }));
     await addMember(w, made.id, 'bob', 'member');
     const bobId = w.id('bob');
     w.forget('bob');

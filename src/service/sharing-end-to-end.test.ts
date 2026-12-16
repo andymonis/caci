@@ -69,7 +69,7 @@ async function world() {
   const dan = browser(port, true);
   await root.signIn('root');
   const ids = { ann: await ann.signIn('ann'), bob: await bob.signIn('bob'), cat: await cat.signIn('cat'), dan: await dan.signIn('dan') } as Record<string, string>;
-  const circle = (await ann.call('POST', '/api/circles', { name: 'Club' })).json.circle.id as string;
+  const circle = (await ann.call('POST', '/api/circles', { name: 'Club', visibility: 'shared' })).json.circle.id as string;
   for (const [who, name] of [[bob, 'bob'], [cat, 'cat']] as const) {
     await ann.call('POST', `/api/circles/${circle}/invitations`, { username: name, role: 'member' });
     const inv = (await who.call('GET', '/api/invitations')).json.items[0].id as string;

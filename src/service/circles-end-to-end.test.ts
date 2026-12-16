@@ -75,7 +75,7 @@ async function bring(w: World, circle: string, by: keyof World['people'], name: 
 const rosterOf = async (b: Browser, circle: string): Promise<Record<string, string>> => Object.fromEntries(((await b.call('GET', `/api/circles/${circle}/members`)).json.items as Array<{ username: string; role: string }>).map((m) => [m.username, m.role]));
 /** Ann owns a circle with bob (manager), cat (member) and dan (observer). */
 async function team(w: World): Promise<string> {
-  const id = (await w.people.ann.call('POST', '/api/circles', { name: 'Neighbours' })).json.circle.id as string;
+  const id = (await w.people.ann.call('POST', '/api/circles', { name: 'Neighbours', visibility: 'shared' })).json.circle.id as string;
   await bring(w, id, 'ann', 'bob', 'manager');
   await bring(w, id, 'bob', 'cat', 'member');
   await bring(w, id, 'bob', 'dan', 'observer');
@@ -85,7 +85,7 @@ async function team(w: World): Promise<string> {
 describe('circles, end to end', () => {
   it('forms a circle: nothing takes effect before acceptance, and then everyone sees the same people', async () => {
     const w = await world();
-    const id = (await w.people.ann.call('POST', '/api/circles', { name: 'Neighbours' })).json.circle.id as string;
+    const id = (await w.people.ann.call('POST', '/api/circles', { name: 'Neighbours', visibility: 'shared' })).json.circle.id as string;
     expect((await w.people.ann.call('POST', `/api/circles/${id}/invitations`, { username: 'bob', role: 'manager' })).status).toBe(202);
     // invited, not yet in
     expect((await w.people.bob.call('GET', `/api/circles/${id}`)).status).toBe(404);
@@ -237,8 +237,8 @@ describe('circles, end to end', () => {
 
   it('a person can be in 20 circles and no more', async () => {
     const w = await world();
-    for (let i = 0; i < 20; i++) expect((await w.people.eve.call('POST', '/api/circles', { name: `Circle ${i}` })).status).toBe(201);
-    const refused = await w.people.eve.call('POST', '/api/circles', { name: 'Twenty-first' });
+    for (let i = 0; i < 20; i++) expect((await w.people.eve.call('POST', '/api/circles', { name: `Circle ${i}`, visibility: 'shared' })).status).toBe(201);
+    const refused = await w.people.eve.call('POST', '/api/circles', { name: 'Twenty-first', visibility: 'shared' });
     expect(refused.status).toBe(429);
     expect(refused.json.error.code).toBe('LIMIT_REACHED');
     expect((await w.people.eve.call('GET', '/api/circles?limit=100')).json.items).toHaveLength(20);
@@ -247,7 +247,7 @@ describe('circles, end to end', () => {
   it('deleting accounts passes circles on, leaves no one in a circle without an account, and never leaves a circle without an owner', async () => {
     const w = await world();
     const id = await team(w); // ann owner, bob manager, cat member, dan observer
-    const alone = (await w.people.eve.call('POST', '/api/circles', { name: 'Eve alone' })).json.circle.id as string;
+    const alone = (await w.people.eve.call('POST', '/api/circles', { name: 'Eve alone', visibility: 'shared' })).json.circle.id as string;
     await w.people.eve.call('POST', `/api/circles/${id}/leave`); // she is not in it: 404, harmless
     // the admin removes the manager; the owner then removes herself
     expect((await w.people.root.call('DELETE', `/api/users/${w.ids.bob}`)).status).toBe(204);

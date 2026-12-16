@@ -42,7 +42,7 @@ async function started() {
   });
   const a = app;
   const t = { root: await signIn(a, 'root'), ann: await signIn(a, 'ann'), bob: await signIn(a, 'bob'), cat: await signIn(a, 'cat'), eve: await signIn(a, 'eve') };
-  const circle = (await send(a, 'POST', '/api/circles', t.ann, { name: 'Yoga' })).json.circle.id as string;
+  const circle = (await send(a, 'POST', '/api/circles', t.ann, { name: 'Yoga', visibility: 'shared' })).json.circle.id as string;
   await addMember(a, circle, 'bob', 'member');
   await addMember(a, circle, 'cat', 'observer');
   for (const g of [`circle-${circle}`, `user-${a.ids.ann}`, `user-${a.ids.bob}`, `user-${a.ids.eve}`]) await createGraph(a.graphs, g);

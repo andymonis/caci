@@ -55,7 +55,7 @@ async function started() {
   });
   const a = app;
   const t = { root: await signIn(a, 'root'), ann: await signIn(a, 'ann'), bob: await signIn(a, 'bob'), cat: await signIn(a, 'cat'), dan: await signIn(a, 'dan') };
-  const mk = async (token: string, name: string) => (await call(a.port, 'POST', '/api/circles', { token, body: { name } })).json.circle.id as string;
+  const mk = async (token: string, name: string) => (await call(a.port, 'POST', '/api/circles', { token, body: { name, visibility: 'shared' } })).json.circle.id as string;
   const c1 = await mk(t.bob, 'One');
   const c2 = await mk(t.bob, 'Two');
   const c3 = await mk(t.bob, 'Three');

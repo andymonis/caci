@@ -53,7 +53,7 @@ async function started(limits: { statusPerHour?: number } = {}, checkTexts?: Rec
   });
   const a = app;
   const t = { root: await signIn(a, 'root'), ann: await signIn(a, 'ann'), bob: await signIn(a, 'bob'), cat: await signIn(a, 'cat') };
-  const circle = (await call(a.port, 'POST', '/api/circles', { token: t.bob, body: { name: 'Parent care' } })).json.circle.id as string;
+  const circle = (await call(a.port, 'POST', '/api/circles', { token: t.bob, body: { name: 'Parent care', visibility: 'shared' } })).json.circle.id as string;
   await addMember(a, circle, 'ann', 'observer');
   for (const g of [`circle-${circle}`, `user-${a.ids.ann}`, `user-${a.ids.bob}`, `user-${a.ids.cat}`]) await createGraph(a.graphs, g);
   const file = async (token: string, text: string, scope?: unknown) => {

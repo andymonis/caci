@@ -7,6 +7,7 @@ import { createSqliteAdapter } from '../graph_store/adapters/sqlite/index.js';
 import { write } from '../graph_store/index.js';
 import { createSqliteLedgerStore } from '../ledger/sqlite/index.js';
 import { exportBrain, type BrainExport } from './brain-export.js';
+import { scenarioDraft } from './scenario-draft.js';
 import { baseConfig } from './service.test-util.js';
 import { startService, type RunningService } from './service.js';
 
@@ -45,7 +46,7 @@ async function world() {
     return { call, id: r.json.user.id as string };
   };
   const p = { root: await mk('root'), ann: await mk('ann'), bob: await mk('bob'), cat: await mk('cat') };
-  const circle = (await p.ann.call('POST', '/api/circles', { name: 'Club' })).json.circle.id as string;
+  const circle = (await p.ann.call('POST', '/api/circles', { name: 'Club', visibility: 'shared' })).json.circle.id as string;
   for (const [who, role] of [[p.bob, 'member'], [p.cat, 'observer']] as const) {
     await p.ann.call('POST', `/api/circles/${circle}/invitations`, { username: who === p.bob ? 'bob' : 'cat', role });
     const inv = (await who.call('GET', '/api/invitations')).json.items[0].id as string;
@@ -116,7 +117,9 @@ describe('exporting a circle\'s brain', () => {
     await w.send(w.p.bob, 'Bin collection moved to Thursday CIRCLE-BOB', w.circle);
     await w.send(w.p.ann, 'Club meets on Monday evening CIRCLE-ANN', w.circle);
     const d = await doc(w.dir, { kind: 'circle', circleId: w.circle });
-    expect(d.brain).toEqual({ kind: 'circle', name: 'Club', circleId: w.circle });
+    expect(d.brain).toEqual({ kind: 'circle', name: 'Club', circleId: w.circle, visibility: 'shared' });
+    for (const none of ['people', 'comments']) expect(d.counts).not.toHaveProperty(none);
+    expect(d).not.toHaveProperty('people');
     expect(d.facts.map((f) => f.author).sort()).toEqual(['ann', 'bob']);
     expect(d.facts.every((f) => typeof f.at === 'number')).toBe(true);
     expect(d.ledger.filter((e) => e.kind === 'input').map((e) => [e.by, e.text]).sort()).toEqual([['ann', 'Club meets on Monday evening CIRCLE-ANN'], ['bob', 'Bin collection moved to Thursday CIRCLE-BOB']]);
@@ -135,6 +138,39 @@ describe('exporting a circle\'s brain', () => {
     expect(d.ledger.every((e) => e.by === undefined)).toBe(true);
     const gone = await exportBrain({ dataDir: w.dir, target: { kind: 'user', username: 'bob' } });
     expect(gone).toMatchObject({ ok: false, code: 'NOT_FOUND' });
+  });
+
+  it('of a circle whose members see only their own entries says who each fact is for, and holds the people taking part with their comments (R-030)', async () => {
+    const w = await world();
+    const ride = (await w.p.ann.call('POST', '/api/circles', { name: 'Ride' })).json.circle.id as string; // individual, as it is when not said
+    await w.p.ann.call('POST', `/api/circles/${ride}/invitations`, { username: 'bob', role: 'member' });
+    await w.p.bob.call('POST', `/api/invitations/${(await w.p.bob.call('GET', '/api/invitations')).json.items[0].id as string}/accept`);
+    const entry = async (name: string): Promise<string> => (await w.p.ann.call('POST', `/api/circles/${ride}/entries`, { name })).json.entry.handle as string;
+    const [one, two] = [await entry('Rider1'), await entry('Rider2')];
+    expect((await w.p.ann.call('PUT', `/api/circles/${ride}/entries/${one}/person`, { userId: w.p.bob.id })).status).toBe(200);
+    expect((await w.p.bob.call('POST', `/api/circles/${ride}/entries/${one}/notes`, { text: 'COMMENT-BOB I have paid' })).status).toBe(201);
+    await w.send(w.p.ann, 'Rider1 has paid for the ride', ride);
+
+    const r = await exportBrain({ dataDir: w.dir, target: { kind: 'circle', circleId: ride } });
+    if (!r.ok) throw new Error(r.message);
+    const d = r.value;
+    expect(d.brain).toMatchObject({ name: 'Ride', visibility: 'individual' });
+    expect(d.people).toEqual([
+      { handle: one, name: 'Rider1', username: 'bob', createdAt: expect.any(Number), comments: [{ at: expect.any(Number), text: 'COMMENT-BOB I have paid', by: 'bob' }] },
+      { handle: two, name: 'Rider2', createdAt: expect.any(Number), comments: [] },
+    ]);
+    expect(d.counts).toMatchObject({ people: 2, comments: 1 });
+    expect(d.facts.length).toBeGreaterThan(0);
+    expect(d.facts.every((f) => ['everyone', 'entry', 'organisers'].includes(f.audience ?? ''))).toBe(true);
+    expect(d.facts.filter((f) => f.audience === 'entry').map((f) => f.entry)).toContain(one);
+    // ids of accounts are in no part of it, and the comment is in no other document: not another circle's, the writer's own, or a scenario made from this one
+    for (const id of [w.p.ann.id, w.p.bob.id]) expect(JSON.stringify(d)).not.toContain(id);
+    for (const other of [await doc(w.dir, { kind: 'circle', circleId: w.circle }), await doc(w.dir, { kind: 'user', username: 'bob' }), scenarioDraft(d)]) expect(JSON.stringify(other)).not.toContain('COMMENT-BOB');
+
+    // the writer's account goes: the entry and the comment stay, with nobody's name (IV-07)
+    expect((await w.p.bob.call('DELETE', '/api/me', { password: PW })).status).toBe(204);
+    const after = await doc(w.dir, { kind: 'circle', circleId: ride });
+    expect(after.people?.[0]).toEqual({ handle: one, name: 'Rider1', createdAt: expect.any(Number), comments: [{ at: expect.any(Number), text: 'COMMENT-BOB I have paid' }] });
   });
 
   it('a deleted circle is no longer found, and its words are in no later export', async () => {

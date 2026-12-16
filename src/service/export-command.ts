@@ -105,7 +105,7 @@ export async function exportBrainCommand(args: readonly string[], env: Env, io: 
     return 1;
   }
   const c = r.value.counts;
-  io.stdout(`Exported the ${r.value.brain.kind === 'personal' ? 'brain of' : 'circle'} "${r.value.brain.name}": ${c.facts} facts, ${c.categories} categories, ${c.links} links, ${c.entries} change-log entries (${c.inputs} with the words typed).\n`);
+  io.stdout(`Exported the ${r.value.brain.kind === 'personal' ? 'brain of' : 'circle'} "${r.value.brain.name}": ${c.facts} facts, ${c.categories} categories, ${c.links} links, ${c.entries} change-log entries (${c.inputs} with the words typed)${c.people === undefined ? '' : `, ${c.people} people taking part with ${c.comments ?? 0} comments`}.\n`);
   io.stdout(`Written to ${out}, readable only by you.\n`);
   if (parsed.format === 'scenario') io.stdout('This is a draft with no questions: the brain-eval cannot run it until you add some (see dev/brain-eval/README.md).\n');
   io.stdout('This file holds real notes: keep it out of the repository and off shared machines.\n');

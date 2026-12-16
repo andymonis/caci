@@ -36,7 +36,7 @@ async function world() {
   await call(undefined, 'POST', '/api/register', { username: 'ann', displayName: 'Ann', password: PW });
   const login = await call(undefined, 'POST', '/api/login', { username: 'ann', password: PW });
   const cookie = (login.res.headers.get('set-cookie') ?? '').split(';')[0] as string;
-  const circle = (await call(cookie, 'POST', '/api/circles', { name: 'Club' })).json.circle.id as string;
+  const circle = (await call(cookie, 'POST', '/api/circles', { name: 'Club', visibility: 'shared' })).json.circle.id as string;
   for (const scope of [undefined, { kind: 'circle', circleId: circle }]) {
     const made = await call(cookie, 'POST', '/api/capture/propose', { text: SECRET_WORDS, ...(scope === undefined ? {} : { scope }) });
     await call(cookie, 'POST', `/api/capture/proposals/${made.json.proposal.id}/approve`);
@@ -88,7 +88,7 @@ describe('writing the file', () => {
     const a = join(tmp(), 'circle.json');
     const r = await run(['--circle', w.circle, '--out', a], { CACI_DATA_DIR: w.data });
     expect(r.code).toBe(0);
-    expect(JSON.parse(readFileSync(a, 'utf8')).brain).toEqual({ kind: 'circle', name: 'Club', circleId: w.circle });
+    expect(JSON.parse(readFileSync(a, 'utf8')).brain).toEqual({ kind: 'circle', name: 'Club', circleId: w.circle, visibility: 'shared' });
     const b = join(tmp(), 'ann.json');
     expect((await run(['--user', 'ANN', '--out', b], { CACI_DATA_DIR: w.data })).code).toBe(0);
     expect(JSON.parse(readFileSync(b, 'utf8')).brain.name).toBe('ann');

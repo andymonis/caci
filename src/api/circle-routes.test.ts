@@ -31,7 +31,7 @@ describe('creating and seeing circles', () => {
     const r = await call(a.port, 'POST', '/api/circles', { token: ann, body: { name: 'Book club', description: 'Tuesdays' } });
     expect(r.status).toBe(201);
     expect(Object.keys(r.json)).toEqual(['circle']);
-    expect(r.json.circle).toEqual({ id: expect.stringMatching(/^c[a-z0-9]{16}$/), name: 'Book club', description: 'Tuesdays', visibility: 'shared', createdAt: T0, updatedAt: T0, role: 'owner', memberCount: 1 });
+    expect(r.json.circle).toEqual({ id: expect.stringMatching(/^c[a-z0-9]{16}$/), name: 'Book club', description: 'Tuesdays', visibility: 'individual', createdAt: T0, updatedAt: T0, role: 'owner', memberCount: 1 });
     const got = await call(a.port, 'GET', `/api/circles/${r.json.circle.id}`, { token: ann });
     expect(got.status).toBe(200);
     expect(got.json).toEqual(r.json);

@@ -84,7 +84,7 @@ describe('the everyday app, through the pages, against the real service', () => 
 
     // a circle she owns: Send on Home still records against her own brain (the circle has its own screen)
     const circles = createCirclesClient({ fetchFn: eve.fetchFn });
-    const made = await circles.createCircle({ name: 'Club <b>one</b>' });
+    const made = await circles.createCircle({ name: 'Club <b>one</b>', visibility: 'shared' });
     expect(made.ok).toBe(true);
     await send(eve, 'Bins go out on Thursday', lastIs(eve, 'Recorded'));
     expect(thread(eve).at(-1).text).toBe('Recorded against your brain');
@@ -138,7 +138,7 @@ describe('the everyday app, through the pages, against the real service', () => 
     const eve = browser();
     await register(eve, 'eve', 'Eve');
     const circles = createCirclesClient({ fetchFn: eve.fetchFn });
-    const club = (await circles.createCircle({ name: 'Club' })).value.id;
+    const club = (await circles.createCircle({ name: 'Club', visibility: 'shared' })).value.id;
     const fay = browser();
     await register(fay, 'fay', 'Fay');
     const dan = browser();
@@ -177,7 +177,7 @@ describe('the everyday app, through the pages, against the real service', () => 
     const eve = browser();
     await register(eve, 'eve', 'Eve');
     const eveCircles = createCirclesClient({ fetchFn: eve.fetchFn });
-    const club = (await eveCircles.createCircle({ name: 'Club' })).value.id;
+    const club = (await eveCircles.createCircle({ name: 'Club', visibility: 'shared' })).value.id;
     const fay = browser();
     await register(fay, 'fay', 'Fay');
     const dan = browser();
@@ -247,7 +247,7 @@ describe('the everyday app, through the pages, against the real service', () => 
     const eve = browser();
     await register(eve, 'eve', 'Eve');
     const eveCircles = createCirclesClient({ fetchFn: eve.fetchFn });
-    const club = (await eveCircles.createCircle({ name: 'Club' })).value.id;
+    const club = (await eveCircles.createCircle({ name: 'Club', visibility: 'shared' })).value.id;
     const fay = browser();
     await register(fay, 'fay', 'Fay F');
     const dan = browser();
@@ -339,7 +339,7 @@ describe('the everyday app, through the pages, against the real service', () => 
 
     // a circle's checks look at that circle only: its own dated note shows in its week check, Eve's dentist does not
     const circles = createCirclesClient({ fetchFn: eve.fetchFn });
-    const club = (await circles.createCircle({ name: 'Club' })).value.id;
+    const club = (await circles.createCircle({ name: 'Club', visibility: 'shared' })).value.id;
     eve.go(`#/circle/${club}`);
     await waitFor(() => circleReady(eve), 'the circle screen');
     el(eve, 'circle-update-text').value = `Club quiz night on ${day(3)}`;

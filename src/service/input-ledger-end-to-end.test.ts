@@ -49,7 +49,7 @@ async function world() {
     return { call, name };
   };
   const p = { root: await mk('root'), ann: await mk('ann'), bob: await mk('bob'), cat: await mk('cat'), dan: await mk('dan') };
-  const circle = (await p.ann.call('POST', '/api/circles', { name: 'Club' })).json.circle.id as string;
+  const circle = (await p.ann.call('POST', '/api/circles', { name: 'Club', visibility: 'shared' })).json.circle.id as string;
   for (const [who, role] of [[p.bob, 'member'], [p.cat, 'observer']] as const) {
     await p.ann.call('POST', `/api/circles/${circle}/invitations`, { username: who.name, role });
     const inv = (await who.call('GET', '/api/invitations')).json.items[0].id as string;

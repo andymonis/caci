@@ -71,7 +71,7 @@ async function world(extra: Partial<ServiceConfig> = {}, options: ServiceOptions
   const p = { root: person(get), ann: person(get), bob: person(get), cat: person(get), dan: person(get) };
   const ids: Record<string, string> = {};
   for (const [name, who] of Object.entries(p)) ids[name] = await who.signIn(name);
-  const circleId = (await p.ann.call('POST', '/api/circles', { name: 'Parent' })).json.circle.id as string;
+  const circleId = (await p.ann.call('POST', '/api/circles', { name: 'Parent', visibility: 'shared' })).json.circle.id as string;
   for (const [member, role] of [['bob', 'member'], ['cat', 'observer']] as const) {
     await p.ann.call('POST', `/api/circles/${circleId}/invitations`, { username: member, role });
     const inv = (await p[member].call('GET', '/api/invitations')).json.items[0].id as string;

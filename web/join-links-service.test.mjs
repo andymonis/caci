@@ -31,7 +31,7 @@ async function world(joinLinks = true, extra = {}) {
     await api.login({ username: name, password: PW });
     people[name] = { circles: createCirclesClient({ fetchFn: f }), join: createJoinClient({ fetchFn: f }) };
   }
-  const circle = (await people.ann.circles.createCircle({ name: 'Club' })).value.id;
+  const circle = (await people.ann.circles.createCircle({ name: 'Club', visibility: 'shared' })).value.id;
   for (const [name, role] of [['bob', 'manager'], ['cat', 'member']]) {
     await people.ann.circles.invite(circle, { username: name, role });
     const invitation = (await people[name].circles.myInvitations()).value.items[0].id;

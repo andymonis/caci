@@ -28,6 +28,7 @@ export interface BrainExport {
         readonly kind: 'personal' | 'circle';
         readonly name: string;
         readonly circleId?: string;
+        readonly visibility?: 'individual' | 'shared';
     };
     // (undocumented)
     readonly categories: ReadonlyArray<{
@@ -41,6 +42,8 @@ export interface BrainExport {
         readonly links: number;
         readonly entries: number;
         readonly inputs: number;
+        readonly people?: number;
+        readonly comments?: number;
     };
     // (undocumented)
     readonly exportedAt: number;
@@ -50,6 +53,7 @@ export interface BrainExport {
     readonly format: typeof EXPORT_FORMAT;
     // (undocumented)
     readonly ledger: readonly ExportEntry[];
+    readonly people?: readonly ExportPerson[];
     // (undocumented)
     readonly version: typeof EXPORT_VERSION;
 }
@@ -142,12 +146,15 @@ export interface ExportEntry {
 export interface ExportFact {
     // (undocumented)
     readonly at?: number;
+    readonly audience?: string;
     readonly author?: string;
     // (undocumented)
     readonly categories: ReadonlyArray<{
         readonly id: string;
         readonly weight: number;
     }>;
+    // (undocumented)
+    readonly entry?: string;
     // (undocumented)
     readonly id: string;
     // (undocumented)
@@ -160,6 +167,23 @@ export interface ExportFact {
     };
     // (undocumented)
     readonly title?: string;
+}
+
+// @public
+export interface ExportPerson {
+    // (undocumented)
+    readonly comments: ReadonlyArray<{
+        readonly at: number;
+        readonly text: string;
+        readonly by?: string;
+    }>;
+    // (undocumented)
+    readonly createdAt: number;
+    // (undocumented)
+    readonly handle: string;
+    // (undocumented)
+    readonly name: string;
+    readonly username?: string;
 }
 
 // @public (undocumented)

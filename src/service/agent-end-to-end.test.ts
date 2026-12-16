@@ -88,8 +88,8 @@ async function world(extra: Partial<ServiceConfig> = {}, options: { clock?: () =
   const s = await start(extra, options);
   const [root, ann, bob, cat, dan] = ['root', 'ann', 'bob', 'cat', 'dan'].map(() => browser(s.port)) as [ReturnType<typeof browser>, ReturnType<typeof browser>, ReturnType<typeof browser>, ReturnType<typeof browser>, ReturnType<typeof browser>];
   for (const [b, name] of [[root, 'root'], [ann, 'ann'], [bob, 'bob'], [cat, 'cat'], [dan, 'dan']] as const) await b.signIn(name);
-  const club = (await ann.call('POST', '/api/circles', { name: 'Club' })).json.circle.id as string;
-  const secret = (await ann.call('POST', '/api/circles', { name: 'Secret' })).json.circle.id as string;
+  const club = (await ann.call('POST', '/api/circles', { name: 'Club', visibility: 'shared' })).json.circle.id as string;
+  const secret = (await ann.call('POST', '/api/circles', { name: 'Secret', visibility: 'shared' })).json.circle.id as string;
   for (const [who, name, role] of [[bob, 'bob', 'member'], [cat, 'cat', 'observer']] as const) {
     expect((await ann.call('POST', `/api/circles/${club}/invitations`, { username: name, role })).status).toBe(202);
     const inv = (await who.call('GET', '/api/invitations')).json.items[0].id as string;

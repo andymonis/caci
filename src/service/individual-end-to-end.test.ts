@@ -238,6 +238,34 @@ describe('nothing of another rider reaches a rider or an observer, on any path (
       expect(await verb(w.fact.theirs)).toBe(await verb('made-up'));
     }
   });
+
+  it('a write that names another rider or their entry is refused exactly as one that names nobody, so it does not say who takes part', async () => {
+    const people = `/api/circles/${w.id}`;
+    const person = [w.users.quin as string, w.users.root as string, 'u0000000000000000'] as const; // in the circle, outside it, made up
+    const entry = [w.theirs, 'entry_zzzzzz'] as const;
+    const WRITES: ReadonlyArray<readonly [string, readonly string[], (x: string) => string, object?]> = [
+      ['PATCH', person, (x) => `${people}/members/${x}`, { role: 'observer' }],
+      ['DELETE', person, (x) => `${people}/members/${x}`],
+      ['PUT', person, (x) => `${people}/grants/${x}`, { categories: ['x'] }],
+      ['PUT', person, (x) => `${people}/grants/${x}`, { categories: [] }],
+      ['DELETE', person, (x) => `${people}/grants/${x}`],
+      ['PATCH', entry, (x) => `${people}/entries/${x}`, { name: `Rider2${MARK}` }],
+      ['PUT', entry, (x) => `${people}/entries/${x}/person`, { userId: w.users.bob }],
+      ['DELETE', entry, (x) => `${people}/entries/${x}/person`],
+      ['POST', entry, (x) => `${people}/entries/${x}/notes`, { text: 'hello' }],
+      ['DELETE', entry, (x) => `${people}/entries/${x}/notes/made-up`],
+    ];
+    for (const who of ['bob', 'eve'] as const) for (const [method, targets, path, body] of WRITES) {
+      const answers = [];
+      for (const target of targets) { const r = await w.ask(who, method, path(target), body); answers.push(`${r.status} ${r.text}`); }
+      expect(new Set(answers).size, `${who} ${method} ${path('X')}: ${answers.join(' | ')}`).toBe(1);
+      expect(secretsIn(answers.join()), `${who} ${method}`).toEqual([]);
+      expect(answers[0], `${who} ${method} ${path('X')}`).toMatch(/^(204|40[34]) /);
+    }
+    // the entry is there, as an organiser is told, so the sameness above is not for want of anything to find
+    const renamed = async (handle: string): Promise<number> => (await w.ask('mo', 'PATCH', `${people}/entries/${handle}`, { name: `Rider2${MARK}` })).status;
+    expect([await renamed(w.theirs), await renamed('entry_zzzzzz')]).toEqual([200, 404]);
+  });
 });
 
 describe('what each person does see', () => {

@@ -56,7 +56,7 @@ export async function world() {
     await api.login({ username: name, password: PW });
     people[name] = { fetch: f, id: registered.value.id, circles: createCirclesClient({ fetchFn: f }), sharing: createSharingClient({ fetchFn: f }), notes: createNotesClient({ fetchFn: f }), ledger: createLedgerClient({ fetchFn: f }), facts: createFactsClient({ fetchFn: f }) };
   }
-  const circle = (await people.ann.circles.createCircle({ name: 'Club' })).value.id;
+  const circle = (await people.ann.circles.createCircle({ name: 'Club', visibility: 'shared' })).value.id;
   for (const name of ['bob', 'cat']) {
     await people.ann.circles.invite(circle, { username: name, role: 'member' });
     const invitation = (await people[name].circles.myInvitations()).value.items[0].id;

@@ -84,7 +84,7 @@ type World = Awaited<ReturnType<typeof world>>;
 
 async function club(w: World): Promise<string> {
   const { ann, bob, cat } = w.people;
-  const id = (await ann.call('POST', '/api/circles', { name: 'Club' })).json.circle.id as string;
+  const id = (await ann.call('POST', '/api/circles', { name: 'Club', visibility: 'shared' })).json.circle.id as string;
   for (const [member, name, role] of [[bob, 'bob', 'member'], [cat, 'cat', 'observer']] as const) {
     await ann.call('POST', `/api/circles/${id}/invitations`, { username: name, role });
     const inv = (await member.call('GET', '/api/invitations')).json.items[0].id as string;
