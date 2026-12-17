@@ -1,4 +1,4 @@
-import { isCurrentFact, isMonthOp, type ControllerError, type Controller, type PendingProposal, type ProposalSummary, type FactAudienceChoice, type FilingPeople } from '../app/index.js';
+import { isCurrentFact, isEditionOp, isMonthOp, type ControllerError, type Controller, type EditionFiling, type PendingProposal, type ProposalSummary, type FactAudienceChoice, type FactEditionChoice, type FilingPeople } from '../app/index.js';
 import { err, ok, type JsonValue, type Result, type StorageAdapter } from '../graph_store/index.js';
 import { createRegistrationThrottle as createWindowLimiter, type Authenticated, type UserController } from '../users/index.js';
 import { entryNameKey, isEntryHandle, newEntryHandle, parseEntryName, type EntryStore } from '../circles/index.js';
@@ -16,7 +16,7 @@ import type { UsageRecorder } from './usage-recorder.js';
 import type { UsageScope } from '../usage/index.js';
 import { capText, newLedgerId, SUMMARY_MAX, TITLE_MAX, type LedgerEntry, type LedgerScope, type LedgerStore } from '../ledger/index.js';
 import type { Horizon, Llm } from '../llm/index.js';
-import { horizonWindow, isMonthCategoryId, isTimeZone } from '../llm/index.js';
+import { horizonWindow, isIndexCategoryId, isTimeZone } from '../llm/index.js';
 
 /** The longest note accepted: the categoriser's own limit, so a refusal here is clear and costs no model call. */
 export const MAX_NOTE_CHARS = 8000;
@@ -73,6 +73,15 @@ export interface CaciControllerInit {
    * fact can be marked with who it is for. Never sent to a model. Without it, or when it fails, nothing can be filed into such a circle.
    */
   readonly people?: (circleId: string) => Promise<FilingPeople>;
+  /**
+   * The editions of circles that repeat (R-029): `filing` says how a circle repeats and the edition a note made now is in (`undefined`
+   * for a circle that does not repeat); `start` makes a yearly edition when a note that needs it is approved, and does nothing when it
+   * is there already. Without it every circle is filed as one that does not repeat.
+   */
+  readonly editions?: {
+    readonly filing: (circleId: string, at: number, timeZone: string) => Promise<EditionFiling | undefined>;
+    readonly start: (circleId: string, label: string) => Promise<void>;
+  };
   /** The entries of `individual` circles (R-030 D7), to name one, or make one, while approving a note. */
   readonly entries?: Pick<EntryStore, 'get' | 'findByName' | 'create'>;
   /** The vocabulary of verbs a person can apply to a fact (R-025 D9), read by the service from `controls/verbs.json`. Without it the verb operations are not available. */
@@ -103,6 +112,25 @@ export interface ProposalView {
   readonly conflicts?: readonly ConflictView[];
   /** Who will see each new fact (R-030 D13), numbered from 1 in the order of the note. Only for a circle whose members see only their own entries. */
   readonly audiences?: readonly AudienceView[];
+  /** Each new fact's level (R-029 D5, D7), numbered from 1 in the order of the note. Only for a circle that repeats. */
+  readonly editions?: readonly EditionLevelView[];
+  /** The yearly editions approving starts, by label (R-029 D7, ED-AC-09). Absent when it starts none. */
+  readonly newEditions?: readonly string[];
+}
+
+/** One new fact's level, as the organiser sees it before approving. */
+export interface EditionLevelView {
+  readonly fact: number;
+  readonly title: string;
+  readonly summary: string;
+  /** True of every edition until changed. */
+  readonly standing?: true;
+  /** For a standing fact: the day or month it starts. */
+  readonly from?: string;
+  /** For a fact about one edition: its label. */
+  readonly edition?: string;
+  /** The note did not name the edition: it was worked out from when the note was made. */
+  readonly assumed?: true;
 }
 
 /** Who one new fact is for, as the organiser sees it before approving. */
@@ -371,14 +399,28 @@ export function viewOf(proposal: PendingProposal, mode: 'demo' | 'anthropic', sc
     mode,
     text: proposal.text,
     summary: proposal.summary,
-    // the month links (R-028 D12) are the system's index: the person sees the date in the summary instead
-    operations: proposal.mutation.ops.filter((op) => !isMonthOp(op)) as unknown as readonly JsonValue[],
+    // the month links (R-028 D12) and the edition links (R-029 D12) are the system's index: the person sees the date and the level instead
+    operations: proposal.mutation.ops.filter((op) => !isMonthOp(op) && !isEditionOp(op)) as unknown as readonly JsonValue[],
     ...(proposal.rationale === undefined ? {} : { rationale: proposal.rationale }),
     ...(scope === undefined || scope.kind === 'personal' ? {} : { scope }),
     ...(proposal.conflicts === undefined || proposal.conflicts.length === 0
       ? {}
       : { conflicts: Object.freeze(proposal.conflicts.map((c, i) => Object.freeze({ conflict: i + 1, kind: c.kind, current: Object.freeze({ title: c.current.title, summary: c.current.summary }), proposed: Object.freeze({ title: c.proposed.title, summary: c.proposed.summary }) }))) }),
     ...(proposal.audiences === undefined ? {} : { audiences: Object.freeze(proposal.audiences.map((c, i) => audienceView(proposal, c, i + 1))) }),
+    ...(proposal.editions === undefined ? {} : { editions: Object.freeze(proposal.editions.map((c, i) => editionView(proposal, c, i + 1))) }),
+    ...(proposal.newEditions === undefined || proposal.newEditions.length === 0 ? {} : { newEditions: proposal.newEditions }),
+  });
+}
+
+function editionView(proposal: PendingProposal, c: FactEditionChoice, fact: number): EditionLevelView {
+  const added = [...proposal.summary.facts, ...(proposal.withNew?.summary.facts ?? [])].find((f) => f.id === c.item);
+  return Object.freeze({
+    fact,
+    title: added?.title ?? '',
+    summary: added?.summary ?? '',
+    ...(c.standing === true ? { standing: true as const, ...(c.from === undefined ? {} : { from: c.from }) } : {}),
+    ...(c.edition === undefined ? {} : { edition: c.edition }),
+    ...(c.assumed === true ? { assumed: true as const } : {}),
   });
 }
 
@@ -484,7 +526,7 @@ export function createCaciController(init: CaciControllerInit): CaciController {
       const words = proposal.note;
       const parts: Array<Omit<LedgerEntry, 'id' | 'at' | 'scope' | 'actor' | 'proposalId'>> = [
         ...([...words].length > 8000 ? [] : [{ action: 'added' as const, kind: 'input' as const, subject: proposal.id, text: words }]),
-        ...done.tidied.filter((c) => !isMonthCategoryId(c.id)).map((c) => ({ action: 'removed' as const, kind: 'category' as const, subject: c.id, ...(c.name === undefined ? {} : { title: capText(c.name, TITLE_MAX) }) })),
+        ...done.tidied.filter((c) => !isIndexCategoryId(c.id)).map((c) => ({ action: 'removed' as const, kind: 'category' as const, subject: c.id, ...(c.name === undefined ? {} : { title: capText(c.name, TITLE_MAX) }) })),
         ...proposal.summary.removed.map((r) => ({ action: 'superseded' as const, kind: 'item' as const, subject: r.id, title: r.title, summary: r.summary })),
         ...proposal.summary.updatedCategories.map((id) => ({ action: 'updated' as const, kind: 'category' as const, subject: id, ...textOf('category', id) })),
         ...proposal.summary.newCategories.map((id) => ({ action: 'added' as const, kind: 'category' as const, subject: id, ...textOf('category', id) })),
@@ -522,7 +564,7 @@ export function createCaciController(init: CaciControllerInit): CaciController {
         const at = clock();
         const proposalId = `verb-${verb}-${newLedgerId()}`;
         const parts: Array<Omit<LedgerEntry, 'id' | 'at' | 'scope' | 'actor' | 'proposalId'>> = [
-          ...tidied.filter((c) => !isMonthCategoryId(c.id)).map((c) => ({ action: 'removed' as const, kind: 'category' as const, subject: c.id, ...(c.name === undefined ? {} : { title: capText(c.name, TITLE_MAX) }) })),
+          ...tidied.filter((c) => !isIndexCategoryId(c.id)).map((c) => ({ action: 'removed' as const, kind: 'category' as const, subject: c.id, ...(c.name === undefined ? {} : { title: capText(c.name, TITLE_MAX) }) })),
           // the fact and its earlier versions (R-027 D12), each recorded with what it said
           ...[item, ...earlier].map((f) => ({ action: 'removed' as const, kind: 'item' as const, subject: f.id, ...(f.title === undefined ? {} : { title: capText(f.title, TITLE_MAX) }), ...(f.summary === undefined ? {} : { summary: capText(f.summary, SUMMARY_MAX) }) })),
         ];
@@ -1180,6 +1222,17 @@ export function createCaciController(init: CaciControllerInit): CaciController {
       if (problem !== undefined) return err(caciError('INVALID_INPUT', problem.message, { field: 'choices' }));
       const entriesFailed = await makeEntries(mine.value.id, mine.value.held);
       if (entriesFailed !== undefined) return err(entriesFailed);
+      // R-029 D7, ED-AC-09: an edition the note starts is made only now, before its facts; making it again on a retry changes nothing
+      const starts = capture.get(mine.value.id)?.newEditions ?? [];
+      const circleId = (mine.value.held.circle?.provenance as { circleId?: string } | undefined)?.circleId;
+      if (starts.length > 0) {
+        if (init.editions === undefined || circleId === undefined) return err(storage());
+        try {
+          for (const label of starts) await init.editions.start(circleId, label);
+        } catch {
+          return err(storage());
+        }
+      }
       const done = await capture.approve(mine.value.id, given.value.choices);
       if (!done.ok && done.error.source === 'app' && done.error.error.code === 'INVALID_INPUT') return err(caciError('INVALID_INPUT', done.error.error.message, { field: 'choices' }));
       if (done.ok) {
@@ -1229,6 +1282,7 @@ export function createCaciController(init: CaciControllerInit): CaciController {
       let graphId = me.value.graphId;
       let circle: Held['circle'];
       let people: FilingPeople | undefined;
+      let edition: EditionFiling | undefined;
       if (parsed.value.kind === 'circle') {
         if (scopes === undefined) return err(noCircle());
         const resolved = await scopes.resolve(token, parsed.value, 'capture');
@@ -1240,6 +1294,14 @@ export function createCaciController(init: CaciControllerInit): CaciController {
           if (init.people === undefined) return err(storage());
           try {
             people = await init.people(parsed.value.circleId);
+          } catch {
+            return err(storage());
+          }
+        }
+        // R-029 D7: how the circle repeats and this note's edition, worked out from now in the person's zone; read before the model is asked
+        if (init.editions !== undefined) {
+          try {
+            edition = await init.editions.filing(parsed.value.circleId, clock(), typeof input.timeZone === 'string' ? input.timeZone : 'UTC');
           } catch {
             return err(storage());
           }
@@ -1262,7 +1324,7 @@ export function createCaciController(init: CaciControllerInit): CaciController {
       reserved.set(reservation, userId);
       const usageScope: UsageScope = circle === undefined ? { kind: 'personal' } : { kind: 'circle', circleId: (circle.provenance as { circleId: string }).circleId };
       const call = init.usage?.begin({ userId, capability: 'categorise', scope: usageScope });
-      const proposeOptions = { ...(circle === undefined ? {} : { stamp: { contributedBy: userId } }), ...(people === undefined ? {} : { people }), ...(call === undefined ? {} : { categorise: { trace: call.trace } }), ...(typeof input.timeZone === 'string' ? { timeZone: input.timeZone } : {}) };
+      const proposeOptions = { ...(circle === undefined ? {} : { stamp: { contributedBy: userId } }), ...(people === undefined ? {} : { people }), ...(call === undefined ? {} : { categorise: { trace: call.trace } }), ...(typeof input.timeZone === 'string' ? { timeZone: input.timeZone } : {}), ...(edition === undefined ? {} : { edition }) };
       try {
         let made;
         try {

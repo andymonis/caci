@@ -136,6 +136,18 @@ export interface CircleControllerLimits {
     readonly maxPendingJoinRequestsPerCircle?: number;
 }
 
+// @public
+export interface CircleEditionFiling {
+    // (undocumented)
+    readonly current: string;
+    // (undocumented)
+    readonly known: readonly string[];
+    // (undocumented)
+    readonly repeats: 'weekly' | 'monthly' | 'yearly';
+    // (undocumented)
+    readonly weekday?: string;
+}
+
 // @public (undocumented)
 export interface CirclePage {
     readonly cursor: string | null;
@@ -338,6 +350,16 @@ export interface CreatedJoinLink {
     // (undocumented)
     readonly token: string;
 }
+
+// @public
+export function createEditionFiling(init: {
+    readonly circles: Pick<CircleStore, 'getCircle'>;
+    readonly editions: Pick<EditionStore, 'list' | 'create'>;
+    readonly clock?: () => number;
+}): Readonly<{
+    filing(circleId: string, at: number, timeZone: string): Promise<CircleEditionFiling | undefined>;
+    start(circleId: string, label: string): Promise<void>;
+}>;
 
 // @public (undocumented)
 export function createEntryController(init: EntryControllerInit): EntryController;

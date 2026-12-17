@@ -133,6 +133,10 @@ export interface CaciControllerInit {
             readonly displayName: string;
         } | undefined>;
     };
+    readonly editions?: {
+        readonly filing: (circleId: string, at: number, timeZone: string) => Promise<EditionFiling | undefined>;
+        readonly start: (circleId: string, label: string) => Promise<void>;
+    };
     // Warning: (ae-forgotten-export) The symbol "EntryStore" needs to be exported by the entry point index.d.ts
     readonly entries?: Pick<EntryStore, 'get' | 'findByName' | 'create'>;
     // Warning: (ae-forgotten-export) The symbol "StorageAdapter" needs to be exported by the entry point index.d.ts
@@ -314,6 +318,20 @@ export const DEFAULT_STATUS_CONTEXT_LIMITS: Readonly<{
 // @public
 export function defaultVerbs(): Verbs;
 
+// @public
+export interface EditionLevelView {
+    readonly assumed?: true;
+    readonly edition?: string;
+    // (undocumented)
+    readonly fact: number;
+    readonly from?: string;
+    readonly standing?: true;
+    // (undocumented)
+    readonly summary: string;
+    // (undocumented)
+    readonly title: string;
+}
+
 // @public (undocumented)
 export interface FactHit {
     readonly at?: number;
@@ -493,12 +511,14 @@ export interface ProposalView {
     readonly conflicts?: readonly ConflictView[];
     // (undocumented)
     readonly createdAt: number;
+    readonly editions?: readonly EditionLevelView[];
     // (undocumented)
     readonly expiresAt: number;
     // (undocumented)
     readonly id: string;
     // (undocumented)
     readonly mode: 'demo' | 'anthropic';
+    readonly newEditions?: readonly string[];
     // Warning: (ae-forgotten-export) The symbol "JsonValue" needs to be exported by the entry point index.d.ts
     readonly operations: readonly JsonValue[];
     readonly rationale?: string;
@@ -698,6 +718,10 @@ export const VERBS_FILE = "verbs.json";
 //
 // @public
 export function viewOf(proposal: PendingProposal, mode: 'demo' | 'anthropic', scope?: Provenance): ProposalView;
+
+// Warnings were encountered during analysis:
+//
+// dist/caci/controller.d.ts:79:9 - (ae-forgotten-export) The symbol "EditionFiling" needs to be exported by the entry point index.d.ts
 
 // (No @packageDocumentation comment for this package)
 

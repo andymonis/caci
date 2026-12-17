@@ -22,3 +22,5 @@ export type { Conflict, ConflictKind, ProposedFact } from './conflicts.js';
 export type { Candidate, CandidateOptions, EarlierFact, ItemRow } from './candidates.js';
 export { audienceKey, chooseAudiences, describeAudiences, peopleNamed, takeFor, withAudiences } from './audience.js';
 export type { Audience, FactAudienceChoice, FilingPeople, NamedPerson } from './audience.js';
+export { describeEditions, editionsToStart, isEditionOp, takeEditions, withEditions } from './editions.js';
+export type { EditionFiling, FactEditionChoice } from './editions.js';

@@ -66,10 +66,10 @@ const CONTROLLER_FIELDS: readonly string[] = Object.freeze(['mode', 'ensureNodes
 const isObject = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value);
 export { rejectionError };
 /**
- * Fields in a node's `data` that only trusted code writes (R-027 D8: history; R-030 D8: who is shown a fact), refused by name so a repair
+ * Fields in a node's `data` that only trusted code writes (R-027 D8: history; R-030 D8: who is shown a fact; R-029: a fact's edition), refused by name so a repair
  * can say why. The audience is refused in every brain, because a shared one may be closed later and would then be read by it.
  */
-const SYSTEM_DATA_FIELDS: readonly string[] = Object.freeze(['state', 'supersededBy', 'supersededAt', 'audience', 'entry']);
+const SYSTEM_DATA_FIELDS: readonly string[] = Object.freeze(['state', 'supersededBy', 'supersededAt', 'audience', 'entry', 'edition']);
 
 /** Problems with the history fields of one upsert's `data`: the system's fields are refused, and `confirmed` may only be true and only on a fact. */
 function historyProblems(where: string, partition: unknown, data: unknown, audiences: boolean, edition: EditionContext | undefined): string[] {

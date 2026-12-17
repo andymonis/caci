@@ -4,7 +4,7 @@ import { parseCategoriseSettings } from '../../controls/settings.js';
 import { validFiles } from '../../controls/fixtures.test-util.js';
 import { createDemoModelClient } from '../../demo-client.js';
 import type { EditionContext } from '../../fact-editions.js';
-import { editionContextProblem, editionLine, occurrenceProblem } from '../../fact-editions.js';
+import { editionCategoryId, editionContextProblem, editionLine, isIndexCategoryId, occurrenceProblem } from '../../fact-editions.js';
 import type { ModelClient, ModelRequest } from '../../model-client.js';
 import { checkRequest } from '../../request-check.js';
 import { createScriptedModelClient } from '../../testing/index.js';
@@ -124,6 +124,19 @@ describe('what the guard lets through', () => {
       expect(problems(linkOnly, edition)).toContain('categories starting "edition-" are linked by the system');
     }
     expect(problems(reply({}, { name: 'Editions' }, 'editions'), YEARLY)).toBe(''); // only the prefix with its hyphen
+  });
+
+  it('the stored edition is the system\'s: data.edition is refused in every brain, on a fact or a category (T-434)', () => {
+    for (const edition of [undefined, YEARLY]) {
+      expect(problems(reply({ edition: '2027' }), edition)).toContain('data.edition is set by the system, not by you');
+      expect(problems(reply({}, { name: 'Payments', edition: '2027' }), edition)).toContain('data.edition is set by the system');
+    }
+  });
+
+  it('the index categories are the months and the editions, and nothing else', () => {
+    for (const id of ['when-2027-06', 'edition-standing', 'edition-2027']) expect(isIndexCategoryId(id), id).toBe(true);
+    for (const id of ['when-2027-13', 'editions', 'payments', 'edition']) expect(isIndexCategoryId(id), id).toBe(false);
+    expect([editionCategoryId({ standing: true }), editionCategoryId({ edition: '2027-01-07' }), editionCategoryId({ edition: '2028' })]).toEqual(['edition-standing', 'edition-2027', 'edition-2028']);
   });
 
   it('a reply refused for a bad label is repaired once, and the repair is told why', async () => {

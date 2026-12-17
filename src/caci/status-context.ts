@@ -2,7 +2,7 @@ import type { JsonObject, StorageAdapter } from '../graph_store/index.js';
 import { err, ok, query, type Result } from '../graph_store/index.js';
 import { isCurrentFact, wordsOf } from '../app/index.js';
 import type { StatusEntry } from '../llm/index.js';
-import { factDateText, factRange, isDue, isMonthCategoryId, monthCategoryId, monthsOf, overlaps, type DateRange } from '../llm/index.js';
+import { factDateText, factRange, isDue, isIndexCategoryId, monthCategoryId, monthsOf, overlaps, type DateRange } from '../llm/index.js';
 import type { Provenance, ResolvedScope } from '../scopes/index.js';
 import type { CaciError } from './errors.js';
 
@@ -293,7 +293,7 @@ export function createStatusContext(adapter: StorageAdapter, limits: StatusConte
       if (!listed.ok) return listed;
       const out = listed.value as NodesOut;
       for (const n of out.nodes) {
-        if (isMonthCategoryId(n.id)) continue; // the system's date index (R-028 D11) is not a subject to match
+        if (isIndexCategoryId(n.id)) continue; // the system's date index (R-028 D11) is not a subject to match
         const name = typeof n.data?.['name'] === 'string' ? n.data['name'] : '';
         const score = [...wordsOf(`${name} ${n.id.replace(/[-_]/g, ' ')}`)].filter((w) => wanted.has(w)).length;
         if (score > 0) scored.push({ id: n.id, score });
@@ -349,7 +349,7 @@ export function createStatusContext(adapter: StorageAdapter, limits: StatusConte
         if (!r.ok) return r;
         const out = r.value as SubgraphOut;
         const names = new Map(out.nodes.filter((n) => n.partition === 'category').map((n) => [n.id, typeof n.data?.name === 'string' && n.data.name !== '' ? n.data.name : n.id] as const));
-        for (const e of out.edges) if (!isMonthCategoryId(e.category)) found.set(e.item, [...(found.get(e.item) ?? []), names.get(e.category) ?? e.category]);
+        for (const e of out.edges) if (!isIndexCategoryId(e.category)) found.set(e.item, [...(found.get(e.item) ?? []), names.get(e.category) ?? e.category]);
         if (out.nextCursor === null) break;
         cursor = out.nextCursor;
       }

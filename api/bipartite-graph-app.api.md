@@ -176,6 +176,9 @@ export function describeAudiences(choices: readonly FactAudienceChoice[], titleO
 export function describeConflicts(conflicts: readonly Conflict[]): string;
 
 // @public
+export function describeEditions(choices: readonly FactEditionChoice[], titleOf: (item: string) => string, starts: readonly string[]): string;
+
+// @public
 export function describeSummary(summary: ProposalSummary): string;
 
 // @public
@@ -189,6 +192,20 @@ export interface EarlierFact {
     // (undocumented)
     readonly summary: string;
 }
+
+// @public
+export interface EditionFiling {
+    readonly current: string;
+    readonly known: readonly string[];
+    // Warning: (ae-forgotten-export) The symbol "RepeatKind" needs to be exported by the entry point index.d.ts
+    //
+    // (undocumented)
+    readonly repeats: RepeatKind;
+    readonly weekday?: string;
+}
+
+// @public
+export function editionsToStart(choices: readonly FactEditionChoice[], filing: EditionFiling): string[];
 
 // @public
 export interface ExistingNodes {
@@ -207,6 +224,15 @@ export interface FactAudienceChoice {
     readonly item: string;
     readonly names?: readonly string[];
     readonly unknownName?: string;
+}
+
+// @public
+export interface FactEditionChoice {
+    readonly assumed?: true;
+    readonly edition?: string;
+    readonly from?: string;
+    readonly item: string;
+    readonly standing?: true;
 }
 
 // @public
@@ -254,6 +280,9 @@ export type InputNormaliser<T extends Input> = (input: T) => Promise<Result<stri
 //
 // @public
 export const isCurrentFact: (data: JsonObject | undefined) => boolean;
+
+// @public
+export function isEditionOp(op: unknown): boolean;
 
 // @public
 export function isMonthOp(op: unknown): boolean;
@@ -328,6 +357,7 @@ export interface PendingProposal {
     };
     // (undocumented)
     readonly createdAt: number;
+    readonly editions?: readonly FactEditionChoice[];
     readonly expiresAt: number;
     // (undocumented)
     readonly graphId: string;
@@ -338,6 +368,7 @@ export interface PendingProposal {
     readonly model: string;
     // (undocumented)
     readonly mutation: Mutation;
+    readonly newEditions?: readonly string[];
     readonly note: string;
     // (undocumented)
     readonly rationale?: string;
@@ -393,6 +424,7 @@ export function proposedFacts(mutation: Mutation): ProposedFact[];
 export interface ProposeOptions {
     // Warning: (ae-forgotten-export) The symbol "CategoriseOptions" needs to be exported by the entry point index.d.ts
     readonly categorise?: CategoriseOptions;
+    readonly edition?: EditionFiling;
     readonly people?: FilingPeople;
     readonly stamp?: {
         readonly contributedBy: string;
@@ -450,6 +482,12 @@ export function sameValue(a: string, b: string, key: string | undefined): boolea
 export function summarise(mutation: Mutation, existing: ExistingNodes, offered?: readonly RemovedItem[]): Result<ProposalSummary, AppError>;
 
 // @public
+export function takeEditions(mutation: Mutation, filing: EditionFiling): {
+    readonly mutation: Mutation;
+    readonly choices: FactEditionChoice[];
+};
+
+// @public
 export function takeFor(mutation: Mutation): {
     readonly mutation: Mutation;
     readonly said: ReadonlyMap<string, string>;
@@ -475,6 +513,9 @@ export interface TidiedCategory {
 export function withAudiences(mutation: Mutation, choices: readonly FactAudienceChoice[]): Mutation;
 
 // @public
+export function withEditions(mutation: Mutation, choices: readonly FactEditionChoice[]): Mutation;
+
+// @public
 export function withMonthLinks(mutation: Mutation): Mutation;
 
 // @public
@@ -482,8 +523,8 @@ export function wordsOf(text: string): Set<string>;
 
 // Warnings were encountered during analysis:
 //
-// dist/app/controller.d.ts:15:5 - (ae-forgotten-export) The symbol "GraphError" needs to be exported by the entry point index.d.ts
-// dist/app/controller.d.ts:18:5 - (ae-forgotten-export) The symbol "LlmError" needs to be exported by the entry point index.d.ts
+// dist/app/controller.d.ts:16:5 - (ae-forgotten-export) The symbol "GraphError" needs to be exported by the entry point index.d.ts
+// dist/app/controller.d.ts:19:5 - (ae-forgotten-export) The symbol "LlmError" needs to be exported by the entry point index.d.ts
 
 // (No @packageDocumentation comment for this package)
 

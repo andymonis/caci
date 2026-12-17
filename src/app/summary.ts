@@ -1,5 +1,5 @@
 import { err, ok, type Mutation, type Result } from '../graph_store/index.js';
-import { factDateText, isMonthCategoryId } from '../llm/index.js';
+import { factDateText, isIndexCategoryId } from '../llm/index.js';
 import { appError, type AppError } from './errors.js';
 
 /** Which of a mutation's nodes are already in the graph. The controller finds out with `query()`. */
@@ -103,7 +103,7 @@ export function summarise(mutation: Mutation, existing: ExistingNodes, offered?:
           continue;
         }
         // a month category (R-028 D11, D12) is the system's index: it exists for the links below but is not listed
-        if (op.partition === 'category' && isMonthCategoryId(op.id)) {
+        if (op.partition === 'category' && isIndexCategoryId(op.id)) {
           categoriesNow.add(op.id);
           continue;
         }
@@ -125,7 +125,7 @@ export function summarise(mutation: Mutation, existing: ExistingNodes, offered?:
         if (!categoriesNow.has(category)) {
           problems.push(`ops[${index}]: the link to ${quote(category)} would fail because that category does not exist and is not created before this link`);
         }
-        if (isMonthCategoryId(category)) continue; // the system's month index (R-028 D12): checked above, never listed
+        if (isIndexCategoryId(category)) continue; // the system's month index (R-028 D12): checked above, never listed
         if (categories.has(category)) add(reusedCategories, category);
         const key = JSON.stringify([item, category]);
         if (linked.has(key)) {

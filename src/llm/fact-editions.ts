@@ -3,7 +3,7 @@
 // with `from`) or about one edition. The model names the edition in `occurrence` only when the note names it; otherwise trusted
 // code gives it the edition worked out from the note's date. Labels are `YYYY`, `YYYY-MM` or `YYYY-MM-DD` (the class's day).
 
-import { isDay, parseFactDate } from './fact-dates.js';
+import { isDay, isMonthCategoryId, parseFactDate } from './fact-dates.js';
 
 /** How a brain repeats, for the categoriser: a brain that does not repeat has no edition context at all. */
 export type RepeatKind = 'weekly' | 'monthly' | 'yearly';
@@ -19,6 +19,12 @@ export interface EditionContext {
 
 /** The prefix of the hidden index categories (D12), one for standing facts and one per year: the system's, never the model's. */
 export const EDITION_CATEGORY_PREFIX = 'edition-';
+/** Whether a category id is one of the hidden index categories of editions (D12). */
+export const isEditionCategoryId = (id: string): boolean => id.startsWith(EDITION_CATEGORY_PREFIX);
+/** Whether a category id is the system's index (a month, R-028 D11, or an edition, D12): hidden from people and from the model. */
+export const isIndexCategoryId = (id: string): boolean => isMonthCategoryId(id) || isEditionCategoryId(id);
+/** The id of the index category a fact is linked to (D12): one for standing facts, one per calendar year of the edition's label. */
+export const editionCategoryId = (level: { readonly standing?: true; readonly edition?: string }): string => `${EDITION_CATEGORY_PREFIX}${level.standing === true ? 'standing' : (level.edition ?? '').slice(0, 4)}`;
 const KINDS: readonly string[] = Object.freeze(['weekly', 'monthly', 'yearly']);
 const DAYS: readonly string[] = Object.freeze(['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday']);
 const YEAR = /^(\d{4})$/;

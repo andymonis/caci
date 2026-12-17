@@ -1,5 +1,5 @@
 import { err, ok, parseMutation, query, write, type GraphError, type GraphOptions, type JsonValue, type Mutation, type Result, type StorageAdapter, type WriteOutput } from '../graph_store/index.js';
-import { isDay, isMonthCategoryId, isTimeZone, localDay, type CategoriseOptions, type Llm, type LlmError } from '../llm/index.js';
+import { isDay, isIndexCategoryId, isTimeZone, localDay, type CategoriseOptions, type Llm, type LlmError } from '../llm/index.js';
 import { readCandidatesAndHistory, wordsOf, type Candidate, type CandidateOptions, type EarlierFact } from './candidates.js';
 import { audienceKey, chooseAudiences, describeAudiences, takeFor, withAudiences, type FactAudienceChoice, type FilingPeople } from './audience.js';
 import { describeConflicts, findConflicts, keepCurrent, proposedFacts } from './conflicts.js';
@@ -10,6 +10,7 @@ import { createPendingStore, type NewProposal, type PendingProposal } from './pe
 import { readCategories, readExisting } from './read-graph.js';
 import { describeSummary, summarise } from './summary.js';
 import { withMonthLinks } from './month-links.js';
+import { describeEditions, editionsToStart, takeEditions, withEditions, type EditionFiling, type FactEditionChoice } from './editions.js';
 
 /** Errors keep the type of the component that produced them; `source` says which. */
 export type ControllerError =
@@ -60,6 +61,11 @@ export interface ProposeOptions {
   readonly people?: FilingPeople;
   /** The person's time zone (an IANA name the caller has checked), for today's date in the prompt (R-028 D5). Default UTC. */
   readonly timeZone?: string;
+  /**
+   * Given for a brain that repeats (R-029): how, and this note's edition, so that each new fact is marked standing or with its
+   * edition and linked to its index category. Left out, no fact is marked and nothing is different.
+   */
+  readonly edition?: EditionFiling;
 }
 
 /** What a successful approval returns. */
@@ -163,6 +169,8 @@ interface Draft extends Pick<NewProposal, 'id' | 'graphId' | 'itemId' | 'note' |
   readonly replaced: readonly Candidate[];
   readonly candidates: readonly Candidate[];
   readonly history: readonly EarlierFact[];
+  /** How the brain repeats (R-029), when it does. */
+  readonly edition?: EditionFiling;
 }
 
 /** The ids of the items and categories a mutation touches, each once. */
@@ -217,9 +225,16 @@ export function createController(init: ControllerInit): Controller {
    * The preview of a draft: the facts marked with who they are for, what they replace, their months and the conflicts. It depends only on
    * the draft, the audiences and the graph, so it can be made again when a person changes who a fact is for, without asking the model.
    */
-  async function assemble(draft: Draft, audiences: readonly FactAudienceChoice[] | undefined): Promise<Result<NewProposal, ControllerError>> {
+  async function assemble(draft: Draft, audiences: readonly FactAudienceChoice[] | undefined, editions: readonly FactEditionChoice[] | undefined): Promise<Result<NewProposal, ControllerError>> {
     const { graphId, asserted, candidates, history } = draft;
     let mutation = audiences === undefined ? draft.mutation : withAudiences(draft.mutation, audiences);
+    // R-029 D5, D12: each new fact's level is written into it, with a link to its index category, by this code in the same write
+    if (editions !== undefined) {
+      const checked = parseMutation(withEditions(mutation, editions), graphOptions);
+      if (!checked.ok) return graph(checked.error);
+      mutation = checked.value;
+    }
+    const starts = editions === undefined || draft.edition === undefined ? [] : editionsToStart(editions, draft.edition);
     // The model named numbers; the ids come from what the controller found, and the changes to them are built here, never by
     // the model (the guard has already checked that each number is one of those shown, and that none is repeated). Since R-027
     // (D9) a replaced fact is kept, marked superseded, in the same atomic write: by the new fact with its key, else the first.
@@ -284,10 +299,13 @@ export function createController(init: ControllerInit): Controller {
         describeSummary(chosen.summary) +
         (asserted ? '\nMarked as confirmed (!): its facts replace what they replace without asking.' : '') +
         (audiences === undefined ? '' : `\n${describeAudiences(audiences, titleOf)}`) +
+        (editions === undefined ? '' : `\n${describeEditions(editions, titleOf, starts)}`) +
         (keptApart.length === 0 ? '' : `\nNot replaced, because they are for other people than the new facts:\n${keptApart.map((c) => `  - ${c.summary.replace(/\s+/g, ' ').trim() || c.id}`).join('\n')}`) +
         (conflicts.length === 0 ? '' : `\n${describeConflicts(conflicts)}`),
       ...(conflicts.length === 0 ? {} : { conflicts: Object.freeze(conflicts), withNew: Object.freeze({ mutation, summary: summary.value }) }),
       ...(audiences === undefined ? {} : { audiences: Object.freeze(audiences.map((c) => Object.freeze({ ...c }))) }),
+      ...(editions === undefined ? {} : { editions: Object.freeze(editions.map((c) => Object.freeze({ ...c }))) }),
+      ...(starts.length === 0 ? {} : { newEditions: Object.freeze(starts) }),
       usage: draft.usage,
       model: draft.model,
       attempts: draft.attempts,
@@ -316,7 +334,7 @@ export function createController(init: ControllerInit): Controller {
       // the categories whose names or ids share words with the note, best first (R-027 D19)
       const noteWords = wordsOf(forModel);
       // the month categories (R-028 D11) are the system's date index: never offered to the model, never matched
-      const subjects = read.value.categories.filter((c) => !isMonthCategoryId(c.id));
+      const subjects = read.value.categories.filter((c) => !isIndexCategoryId(c.id));
       const matched = subjects
         .map((entry) => ({ id: entry.id, entry, score: [...wordsOf(`${typeof entry.data?.['name'] === 'string' ? entry.data['name'] : ''} ${entry.id.replace(/[-_]/g, ' ')}`)].filter((w) => noteWords.has(w)).length }))
         .filter((c) => c.score > 0)
@@ -346,7 +364,7 @@ export function createController(init: ControllerInit): Controller {
       const id = proposalIds();
       const itemId = itemIds();
       const proposed = await llm.categorise(
-        { text: forModel, graphId, itemId, requestId: id, categories: shownCategories, existing: candidates.map((c) => ({ title: c.title, summary: c.summary, ...(c.key === undefined ? {} : { key: c.key }) })), ...todayOf(now(), options?.timeZone), ...(options?.people === undefined ? {} : { audiences: true }) },
+        { text: forModel, graphId, itemId, requestId: id, categories: shownCategories, existing: candidates.map((c) => ({ title: c.title, summary: c.summary, ...(c.key === undefined ? {} : { key: c.key }) })), ...todayOf(now(), options?.timeZone), ...(options?.people === undefined ? {} : { audiences: true }), ...(options?.edition === undefined ? {} : { edition: { repeats: options.edition.repeats, current: options.edition.current, ...(options.edition.weekday === undefined ? {} : { weekday: options.edition.weekday }) } }) },
         options?.categorise,
       );
       if (!proposed.ok) return err({ source: 'llm', error: proposed.error });
@@ -362,6 +380,12 @@ export function createController(init: ControllerInit): Controller {
         mutation = { ...taken.mutation, ops: taken.mutation.ops.filter((op) => !(op.op === 'upsertNode' && op.partition === 'category' && there.has(op.id))) };
         audiences = chooseAudiences(mutation, taken.said, options.people, new Map(read.value.categories.map((c) => [c.id, typeof c.data?.['name'] === 'string' ? c.data['name'] : ''])));
       }
+      let editions: FactEditionChoice[] | undefined;
+      if (options?.edition !== undefined) {
+        const taken = takeEditions(mutation, options.edition);
+        mutation = taken.mutation;
+        editions = taken.choices;
+      }
       const draft: Draft = {
         id, graphId, itemId, asserted, mutation, candidates, history,
         note: note.value,
@@ -369,8 +393,9 @@ export function createController(init: ControllerInit): Controller {
         ...(rationale === undefined ? {} : { rationale }),
         usage, model, attempts,
         context: { categoriesRead: shownCategories.length, capped: categoriesCapped },
+        ...(options?.edition === undefined ? {} : { edition: options.edition }),
       };
-      const built = await assemble(draft, audiences);
+      const built = await assemble(draft, audiences, editions);
       if (!built.ok) return built;
       const held = store.add(built.value);
       if (!held.ok) return app(held.error);
@@ -390,7 +415,7 @@ export function createController(init: ControllerInit): Controller {
       if (current === undefined) return app(appError('INVALID_INPUT', 'everyone who can read this brain sees every fact in it'));
       const changed = new Map(changes.map((c) => [c.item, c]));
       if ([...changed.keys()].some((item) => !current.some((c) => c.item === item))) return app(appError('INVALID_INPUT', 'that is not one of the new facts'));
-      const built = await assemble(draft, current.map((c) => changed.get(c.item) ?? c));
+      const built = await assemble(draft, current.map((c) => changed.get(c.item) ?? c), proposal.editions);
       if (!built.ok) return built;
       if (store.get(proposalId) !== proposal) return app(appError('PROPOSAL_NOT_FOUND', `no pending proposal ${proposalId}: it was approved, rejected or changed at the same moment`));
       const next: PendingProposal = Object.freeze({ ...built.value, createdAt: proposal.createdAt, expiresAt: proposal.expiresAt });

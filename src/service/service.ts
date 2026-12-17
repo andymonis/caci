@@ -4,7 +4,7 @@ import { createAgentTools, createAgentView } from '../agent/index.js';
 import { createAccountRoutes, createAgentTokenRoutes, createApiServer, createMcpRoutes, createBrainRoutes, createCaptureRoutes, createCircleRoutes, createEntryRoutes, createInvitationRoutes, createFactRoutes, createJoinRoutes, createLedgerRoutes, createReadRoutes, createSharingRoutes, createStatusRoutes, createWebRoutes } from '../api/index.js';
 import { createController } from '../app/index.js';
 import { createResolutionCleaner, createCaciController, createUsageRecorder, MAX_NOTE_CHARS, MAX_STATUS_REQUEST_CHARS } from '../caci/index.js';
-import { createCircleController, createCirclePeople, createEntryController } from '../circles/index.js';
+import { createCircleController, createCirclePeople, createEditionFiling, createEntryController } from '../circles/index.js';
 import { createSqliteLedgerStore } from '../ledger/sqlite/index.js';
 import { createSqliteUsageStore } from '../usage/sqlite/index.js';
 import { createSqliteResolutionStore } from '../resolutions/sqlite/index.js';
@@ -181,6 +181,7 @@ export async function startService(config: ServiceConfig, options: ServiceOption
       onLedgerFailure: warn,
       usage,
       people: createCirclePeople({ circles: circleStore, entries: entryStore, directory: users }),
+      editions: createEditionFiling({ circles: circleStore, editions: editionStore, clock }),
       entries: entryStore,
       verbs: verbs.value,
       resolutions: resolutionStore,

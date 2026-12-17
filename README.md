@@ -755,6 +755,14 @@ The statuses are those of the circle routes. Approving a note takes `audiences: 
 - **The files are plain text** to whoever can read the data folder, and an exported brain holds every entry and comment (see [Exporting a brain](#exporting-a-brain)).
 - **The release gates are not met** (see [Shared circle brains](#shared-circle-brains)): do not put other people's real data in it until they are.
 
+## Circles that repeat
+
+A circle can **repeat** (R-029, `specs/R-029-editions.md`): `weekly` on a weekday, `monthly`, or `yearly`, chosen by its owner (see the circle routes). Each run is an **edition**, labelled `2027`, `2027-06` or, for a weekly class, the day of the class (`2027-01-07`). A yearly circle is given its first edition when it is made, and an owner or manager may give each yearly edition its date.
+
+When a note is filed into such a circle, every new fact is either **standing** (true of every edition until changed, such as the usual start time, perhaps from a later day: "from March") or **about one edition**. The model says which, and names the edition only when the note does ("the 2027 ride"); otherwise the edition is worked out from when the note was made: the nearest class, the month, or for a yearly circle the latest edition until 14 days after its date. The preview lists each fact's level and marks an edition that was worked out ("from the note's date"). A note made more than 14 days after the yearly date starts the next edition, and the preview says so ("Approving starts the 2028 edition."): **nothing is started until the note is approved**, and rejecting it starts nothing.
+
+Each fact is filed under a hidden category, `edition-standing` or `edition-` and its year, as dated facts are under their months. These are the system's: never shown, never offered to the model, and refused if the model names one.
+
 ## Shared circle brains
 
 A person can **share chosen categories of their own brain, read-only, with one other member of a circle**. It is specified in `specs/R-008-shared-brains.md`, which also holds its threat table and the release gates below.

@@ -195,6 +195,12 @@ export const DEFAULT_TIERS: Readonly<Record<ModelTier, string>>;
 export const EDITION_CATEGORY_PREFIX = "edition-";
 
 // @public
+export const editionCategoryId: (level: {
+    readonly standing?: true;
+    readonly edition?: string;
+}) => string;
+
+// @public
 export interface EditionContext {
     readonly current: string;
     // (undocumented)
@@ -253,8 +259,14 @@ export const isDay: (text: unknown) => text is string;
 // @public
 export const isDue: (data: Readonly<Record<string, unknown>> | undefined) => boolean;
 
+// @public
+export const isEditionCategoryId: (id: string) => boolean;
+
 // @public (undocumented)
 export const isHorizon: (value: unknown) => value is Horizon;
+
+// @public
+export const isIndexCategoryId: (id: string) => boolean;
 
 // @public
 export const isMonthCategoryId: (id: string) => boolean;
