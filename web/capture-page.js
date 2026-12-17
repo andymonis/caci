@@ -4,6 +4,7 @@
 // person's note are only ever text.
 
 import { AUDIENCE_HINT, audienceRows, changedAudiences, PREVIEW_CHANGED } from './audience-view.js';
+import { changedEditions, EDITION_HINT, latestKnown, levelRows, newEditionRows } from './edition-view.js';
 import { createCaptureSession } from './capture-session.js';
 import { conflictChoiceText, conflictText, CONFLICTS_HINT, countText, expiresText, modeNotice, noteLines, opText, outcomeText, previewNotice, problemLines, readOnlyLine, replaceLines, factLines, dateLines, scopeLine, scopeNotice, withWait } from './capture-view.js';
 import { createScopeSession, PERSONAL_LABEL } from './scope-session.js';
@@ -54,7 +55,13 @@ export function mountCapturePage(document, { client, entries, onWritten, onSigne
   const conflictsHint = $('capture-conflicts-hint');
   const conflictsList = $('capture-conflicts');
   // R-027 D15: which conflicts of the shown proposal the person chose the note's value for; the default keeps the brain's
-  const choice = { proposal: null, useNew: new Set(), audiences: new Map() };
+  const choice = { proposal: null, useNew: new Set(), audiences: new Map(), levels: new Map(), declined: new Set(), dates: new Map() };
+  // R-029 D5, D7: each fact's level, and an edition the note would start
+  const editionsHint = $('capture-editions-hint');
+  const editionsList = $('capture-editions');
+  const newEditionsList = $('capture-new-editions');
+  const levelTemplate = $('level-row-template');
+  const newEditionTemplate = $('new-edition-template');
   // R-030 D13: who will see each fact, for a circle whose members see only their own entries
   const audiencesHint = $('capture-audiences-hint');
   const audiencesList = $('capture-audiences');
@@ -138,6 +145,9 @@ export function mountCapturePage(document, { client, entries, onWritten, onSigne
         choice.proposal = proposal;
         choice.useNew = new Set();
         choice.audiences = new Map();
+        choice.levels = new Map();
+        choice.declined = new Set();
+        choice.dates = new Map();
       }
       const audiences = Array.isArray(proposal.audiences) ? proposal.audiences : [];
       if (audiences.length > 0 && people.circleId !== proposal.scope?.circleId) void loadPeople(proposal.scope?.circleId);
@@ -145,6 +155,30 @@ export function mountCapturePage(document, { client, entries, onWritten, onSigne
       audiencesHint.textContent = audiences.length === 0 ? '' : AUDIENCE_HINT;
       audiencesList.hidden = audiences.length === 0;
       audiencesList.replaceChildren(...audienceRows({ rowTemplate: audienceTemplate, optionTemplate: scopeOptionTemplate, audiences, entries: people.items, chosen: choice.audiences, busy: state.busy, onChange: (fact, value) => void choice.audiences.set(fact, value) }));
+      const editions = Array.isArray(proposal.editions) ? proposal.editions : [];
+      const offered = proposal.editionOptions ?? [];
+      const starts = proposal.newEditions ?? [];
+      editionsHint.hidden = editions.length === 0;
+      editionsHint.textContent = editions.length === 0 ? '' : EDITION_HINT;
+      editionsList.hidden = editions.length === 0;
+      editionsList.replaceChildren(...levelRows({ rowTemplate: levelTemplate, optionTemplate: scopeOptionTemplate, editions, offered, chosen: choice.levels, busy: state.busy, onChange: (fact, value) => void choice.levels.set(fact, value) }));
+      newEditionsList.hidden = starts.length === 0;
+      newEditionsList.replaceChildren(
+        ...newEditionRows({
+          rowTemplate: newEditionTemplate,
+          newEditions: starts,
+          canDecline: latestKnown(offered, starts) !== undefined,
+          declined: choice.declined,
+          dates: choice.dates,
+          busy: state.busy,
+          onStart: (label, yes) => {
+            if (yes) choice.declined.delete(label);
+            else choice.declined.add(label);
+            render(session.getState());
+          },
+          onDate: (label, value) => void choice.dates.set(label, value),
+        }),
+      );
       const conflicts = Array.isArray(proposal.conflicts) ? proposal.conflicts : [];
       conflictsHint.hidden = conflicts.length === 0;
       conflictsHint.textContent = conflicts.length === 0 ? '' : CONFLICTS_HINT;
@@ -173,6 +207,11 @@ export function mountCapturePage(document, { client, entries, onWritten, onSigne
       audiencesList.replaceChildren();
       audiencesList.hidden = true;
       audiencesHint.hidden = true;
+      editionsList.replaceChildren();
+      editionsList.hidden = true;
+      editionsHint.hidden = true;
+      newEditionsList.replaceChildren();
+      newEditionsList.hidden = true;
       people = { circleId: null, items: [] };
     }
 
@@ -211,7 +250,9 @@ export function mountCapturePage(document, { client, entries, onWritten, onSigne
 
   approve.addEventListener('click', async () => {
     setError(actionError, '');
-    const r = await session.approve([...choice.useNew].sort((a, b) => a - b).map((n) => ({ conflict: n, use: 'new' })), changedAudiences(choice.proposal?.audiences ?? [], choice.audiences));
+    const p = choice.proposal;
+    const levels = changedEditions(p?.editions ?? [], choice.levels, choice.declined, choice.dates, p?.newEditions ?? [], latestKnown(p?.editionOptions ?? [], p?.newEditions ?? []));
+    const r = await session.approve([...choice.useNew].sort((a, b) => a - b).map((n) => ({ conflict: n, use: 'new' })), changedAudiences(p?.audiences ?? [], choice.audiences), levels.editions, levels.newEditions);
     if (r.ok) {
       note.value = '';
       outcomeHeading.focus();

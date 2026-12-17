@@ -662,3 +662,34 @@ describe('status updates (R-011)', () => {
     expect(r.error.kind).toBe('network');
   });
 });
+
+describe('a proposal in a circle that repeats (R-029), and its facts\' dates (R-028 D12)', () => {
+  const EDITIONS = [{ fact: 1, title: 'T', summary: 'S', edition: '2028', assumed: true }, { fact: 2, title: 'U', summary: 'V', standing: true, from: '2027-03' }];
+  it('the levels, the editions it starts, those on offer and each fact\'s date are read; anything else of them is a server problem', async () => {
+    const summary = { ...SUMMARY, facts: [{ id: 'note-1', title: 'T', summary: 'S', date: '1 Feb 2027' }] };
+    const { client } = fake({ status: 201, body: { proposal: { ...PROPOSAL, summary, editions: EDITIONS, newEditions: ['2028'], editionOptions: ['2027', '2028'] } } });
+    const got = (await client.propose('x')).value;
+    expect(got.editions).toEqual(EDITIONS);
+    expect(got.newEditions).toEqual(['2028']);
+    expect(got.editionOptions).toEqual(['2027', '2028']);
+    expect(got.summary.facts[0].date).toBe('1 Feb 2027');
+    const bad = [
+      { editions: [{ ...EDITIONS[0], fact: 2 }] },
+      { editions: [{ ...EDITIONS[0], standing: true }] },
+      { editions: [{ fact: 1, title: 'T', summary: 'S' }] },
+      { editions: [{ ...EDITIONS[0], edition: '28' }] },
+      { editions: [{ ...EDITIONS[0], from: '2027-03' }] },
+      { newEditions: ['next year'] },
+      { editionOptions: 'x' },
+      { summary: { ...SUMMARY, facts: [{ id: 'note-1', title: 'T', summary: 'S', date: 5 }] } },
+    ];
+    for (const extra of bad) expect((await fake({ status: 201, body: { proposal: { ...PROPOSAL, ...extra } } }).client.propose('x')).error?.kind, JSON.stringify(extra)).toBe('server');
+  });
+
+  it('approving sends levels and dates only when there are some', async () => {
+    const { calls, client } = fake({ status: 200, body: { written: { id: P, applied: 3, summary: SUMMARY } } });
+    await client.approve(P, [], [], [{ fact: 1, edition: '2027' }], [{ edition: '2028', date: '2028-06-04' }]);
+    await client.approve(P, [], [], [], []);
+    expect(calls.map((c) => c.body)).toEqual([{ editions: [{ fact: 1, edition: '2027' }], newEditions: [{ edition: '2028', date: '2028-06-04' }] }, undefined]);
+  });
+});

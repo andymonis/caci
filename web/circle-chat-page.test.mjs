@@ -391,3 +391,43 @@ describe('Send in a circle whose members see only their own entries (R-030 D13)'
     expect(page.el('circle-visible').textContent).toContain('Other members do not see yours');
   });
 });
+
+describe('Send in a circle that repeats (R-029 D5, D7, ED-AC-09)', () => {
+  const P = '/api/capture/proposals/prop-aaa-1';
+  const editions = [{ fact: 1, title: 'Bins', summary: 'Sue paid', edition: '2027-01-07', assumed: true }];
+  const repeating = { ...proposal, scope: { kind: 'circle', circleId: C1, circleName: 'Parent care' }, editions, editionOptions: ['2026-12-31', '2027-01-07', '2027-01-14'] };
+  const approvals = (svc) => svc.bodies(`POST ${P}/approve`);
+  const level = (page) => page.el('circle-preview-editions').children[0].querySelector('[data-slot="level"]');
+
+  it('even a shared circle stops at a preview that says which time each fact is about; a changed one is sent', async () => {
+    const { page, svc } = await start({ 'POST /api/capture/propose': { status: 201, body: { proposal: repeating } } });
+    await send(page, 'Sue paid tonight');
+    expect(approvals(svc)).toEqual([]);
+    expect(page.el('circle-preview').hidden).toBe(false);
+    expect(page.el('circle-preview-heading').textContent).toBe('Check this update');
+    expect(page.el('circle-preview-hint').hidden).toBe(true); // nothing about who sees what in a shared circle
+    expect(page.el('circle-preview-editions-hint').hidden).toBe(false);
+    expect(page.focused().id).toBe('circle-preview-heading');
+    expect(level(page).value).toBe('edition:2027-01-07');
+    expect(level(page).children.map((o) => o.textContent)).toEqual(['Every time', 'The one on Thursday 31 December 2026', "The one on Thursday 7 January 2027 (from the note's date)", 'The one on Thursday 14 January 2027']);
+    level(page).value = 'edition:2027-01-14';
+    level(page).fire('change');
+    page.el('circle-preview-approve').fire('click');
+    await settle();
+    expect(approvals(svc)).toEqual([{ editions: [{ fact: 1, edition: '2027-01-14' }] }]);
+    expect(page.el('circle-preview').hidden).toBe(true);
+  });
+
+  it('a new edition is shown to be started, with its date sent when one is given', async () => {
+    const yearly = { ...repeating, editions: [{ fact: 1, title: 'x', summary: 'Rider1 has entered', edition: '2028', assumed: true }], newEditions: ['2028'], editionOptions: ['2027', '2028'] };
+    const { page, svc } = await start({ 'POST /api/capture/propose': { status: 201, body: { proposal: yearly } } });
+    await send(page, 'Rider1 has entered');
+    const row = page.el('circle-preview-new-editions').children[0];
+    expect(row.querySelector('[data-slot="startText"]').textContent).toBe('Start the 2028 edition');
+    row.querySelector('[data-slot="date"]').value = '2028-06-04';
+    row.querySelector('[data-slot="date"]').fire('change');
+    page.el('circle-preview-approve').fire('click');
+    await settle();
+    expect(approvals(svc)).toEqual([{ newEditions: [{ edition: '2028', date: '2028-06-04' }] }]);
+  });
+});

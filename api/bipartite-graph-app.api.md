@@ -209,6 +209,9 @@ export interface EditionFiling {
 }
 
 // @public
+export function editionOptions(filing: EditionFiling, offered: readonly string[], choices: readonly FactEditionChoice[]): string[];
+
+// @public
 export function editionsToStart(choices: readonly FactEditionChoice[], filing: EditionFiling): string[];
 
 // @public
@@ -364,6 +367,7 @@ export interface PendingProposal {
     };
     // (undocumented)
     readonly createdAt: number;
+    readonly editionOptions?: readonly string[];
     readonly editions?: readonly FactEditionChoice[];
     readonly expiresAt: number;
     // (undocumented)

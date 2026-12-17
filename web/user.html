@@ -156,6 +156,9 @@
           <h3 id="circle-preview-heading" tabindex="-1">Who will see this?</h3>
           <p id="circle-preview-hint" class="note"></p>
           <ul id="circle-preview-facts" class="plain"></ul>
+          <p id="circle-preview-editions-hint" class="note" hidden></p>
+          <ul id="circle-preview-editions" class="plain" hidden></ul>
+          <ul id="circle-preview-new-editions" class="plain" hidden></ul>
           <ul id="circle-preview-lines" class="plain" hidden></ul>
           <p id="circle-preview-error" class="error" role="alert" tabindex="-1" hidden></p>
           <p>
@@ -182,6 +185,8 @@
         <template id="entry-fact-template"><li><span data-slot="text"></span></li></template>
         <template id="entry-comment-template"><li><p data-slot="text"></p><p><span data-slot="meta" class="hint"></span> <button type="button" data-slot="delete" class="link"></button></p></li></template>
         <template id="audience-row-template"><li><p data-slot="text"></p><select data-slot="who"></select><p data-slot="why" class="hint"></p></li></template>
+        <template id="level-row-template"><li><p data-slot="text"></p><select data-slot="level"></select><p data-slot="why" class="hint"></p></li></template>
+        <template id="new-edition-template"><li><label><input type="checkbox" data-slot="start" checked> <span data-slot="startText"></span></label> <label>Its date <span class="optional">(optional)</span> <input type="date" data-slot="date" autocomplete="off"></label></li></template>
         <template id="option-template"><option></option></template>
         <template id="preview-line-template"><li><span data-slot="text"></span></li></template>
       </section>

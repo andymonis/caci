@@ -511,6 +511,7 @@ export interface ProposalView {
     readonly conflicts?: readonly ConflictView[];
     // (undocumented)
     readonly createdAt: number;
+    readonly editionOptions?: readonly string[];
     readonly editions?: readonly EditionLevelView[];
     // (undocumented)
     readonly expiresAt: number;

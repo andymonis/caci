@@ -36,6 +36,8 @@ export interface PendingProposal {
   readonly editions?: readonly FactEditionChoice[];
   /** The yearly editions approving starts (R-029 D7, ED-AC-09), by label. Absent when it starts none. */
   readonly newEditions?: readonly string[];
+  /** The editions a person may give a fact instead (R-029 D5), oldest first. Absent in a brain that does not repeat. */
+  readonly editionOptions?: readonly string[];
   readonly createdAt: number;
   /** After this moment (in the controller's clock) the proposal can no longer be approved. */
   readonly expiresAt: number;

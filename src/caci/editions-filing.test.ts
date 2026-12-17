@@ -133,6 +133,7 @@ describe('a new yearly edition is started only on approval (ED-AC-09)', () => {
     expect(first.editions).toEqual([expect.objectContaining({ edition: '2028', assumed: true })]);
     expect(first.newEditions).toEqual(['2028']);
     expect(first.text).toContain('Approving starts the 2028 edition.');
+    expect(first.editionOptions).toEqual(['2027', '2028']); // what the organiser may move a fact to (T-440)
     must(await s.w.caci.reject(s.w.tokens.ann, first.id));
     expect(await labels(s)).toEqual(['2027']);
     const second = must(await s.w.caci.propose(s.w.tokens.ann, { text: 'Rider1 has entered.', scope: scope(s.id) }));

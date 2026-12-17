@@ -5,6 +5,7 @@
 
 import { createChatSession } from './chat-session.js';
 import { AUDIENCE_HINT, audienceRows, changedAudiences, PREVIEW_CHANGED } from './audience-view.js';
+import { changedEditions, EDITION_HINT, latestKnown, levelRows, newEditionRows } from './edition-view.js';
 import { conflictText, dateLines, replaceLines } from './capture-view.js';
 import { chatModeNotice, CIRCLE_ORGANISERS_ADD, CIRCLE_READ_ONLY, CIRCLE_VISIBLE, CIRCLE_VISIBLE_MEMBER, CIRCLE_VISIBLE_ORGANISER } from './chat-view.js';
 import { createThreadDrawer } from './thread-view.js';
@@ -30,6 +31,11 @@ export function mountCircleChat(document, notes, onSignedOut, ledger, facts, ent
   // R-030 D13: the note waiting for someone to say who will see each fact
   const preview = { section: $('circle-preview'), heading: $('circle-preview-heading'), hint: $('circle-preview-hint'), facts: $('circle-preview-facts'), lines: $('circle-preview-lines'), error: $('circle-preview-error'), approve: $('circle-preview-approve'), discard: $('circle-preview-discard') };
   const audienceTemplate = $('audience-row-template');
+  // R-029: which time each fact is about, and an edition the note would start
+  const editionsUi = { hint: $('circle-preview-editions-hint'), list: $('circle-preview-editions'), starts: $('circle-preview-new-editions'), level: $('level-row-template'), start: $('new-edition-template') };
+  let levels = new Map();
+  let declined = new Set();
+  let dates = new Map();
   const optionTemplate = $('option-template');
   const previewLineTemplate = $('preview-line-template');
   let shown = null; // the proposal the choices below are about
@@ -51,17 +57,51 @@ export function mountCircleChat(document, notes, onSignedOut, ledger, facts, ent
       people = { circleId: null, items: [] };
       preview.facts.replaceChildren();
       preview.lines.replaceChildren();
+      editionsUi.list.replaceChildren();
+      editionsUi.starts.replaceChildren();
+      levels = new Map();
+      declined = new Set();
+      dates = new Map();
       setPreviewError('');
       return;
     }
     if (shown !== p) {
       shown = p;
       chosen = new Map();
+      levels = new Map();
+      declined = new Set();
+      dates = new Map();
     }
     const audiences = p.audiences ?? [];
-    if (people.circleId !== state.circle.circleId) void loadPeople(state.circle.circleId);
-    preview.hint.textContent = AUDIENCE_HINT;
+    if (audiences.length > 0 && people.circleId !== state.circle.circleId) void loadPeople(state.circle.circleId);
+    preview.heading.textContent = audiences.length > 0 ? 'Who will see this?' : 'Check this update';
+    preview.hint.textContent = audiences.length > 0 ? AUDIENCE_HINT : '';
+    preview.hint.hidden = audiences.length === 0;
     preview.facts.replaceChildren(...audienceRows({ rowTemplate: audienceTemplate, optionTemplate, audiences, entries: people.items, chosen, busy: state.busy, onChange: (fact, value) => void chosen.set(fact, value) }));
+    const editions = p.editions ?? [];
+    const offered = p.editionOptions ?? [];
+    const starts = p.newEditions ?? [];
+    editionsUi.hint.textContent = editions.length === 0 ? '' : EDITION_HINT;
+    editionsUi.hint.hidden = editions.length === 0;
+    editionsUi.list.hidden = editions.length === 0;
+    editionsUi.list.replaceChildren(...levelRows({ rowTemplate: editionsUi.level, optionTemplate, editions, offered, chosen: levels, busy: state.busy, onChange: (fact, value) => void levels.set(fact, value) }));
+    editionsUi.starts.hidden = starts.length === 0;
+    editionsUi.starts.replaceChildren(
+      ...newEditionRows({
+        rowTemplate: editionsUi.start,
+        newEditions: starts,
+        canDecline: latestKnown(offered, starts) !== undefined,
+        declined,
+        dates,
+        busy: state.busy,
+        onStart: (label, yes) => {
+          if (yes) declined.delete(label);
+          else declined.add(label);
+          if (active !== undefined) render(active.getState());
+        },
+        onDate: (label, value) => void dates.set(label, value),
+      }),
+    );
     const lines = [...dateLines(p.summary), ...replaceLines(p.summary), ...(p.conflicts ?? []).map((c) => `${conflictText(c)} Approving keeps what the brain holds; to use this note's, discard it and send it again starting with !`)];
     preview.lines.replaceChildren(
       ...lines.map((line) => {
@@ -147,7 +187,8 @@ export function mountCircleChat(document, notes, onSignedOut, ledger, facts, ent
   preview.approve.addEventListener('click', async () => {
     if (active === undefined) return;
     setPreviewError('');
-    const result = await active.approvePending(changedAudiences(shown?.audiences ?? [], chosen));
+    const level = changedEditions(shown?.editions ?? [], levels, declined, dates, shown?.newEditions ?? [], latestKnown(shown?.editionOptions ?? [], shown?.newEditions ?? []));
+    const result = await active.approvePending(changedAudiences(shown?.audiences ?? [], chosen), level.editions, level.newEditions);
     if (result.ok) {
       text.focus();
       onRecorded?.();

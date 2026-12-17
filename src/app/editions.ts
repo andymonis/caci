@@ -119,3 +119,19 @@ export function describeEditions(choices: readonly FactEditionChoice[], titleOf:
   });
   return `Editions:\n${lines.join('\n')}${starts.length === 0 ? '' : `\nApproving starts the ${starts.join(' and ')} edition${starts.length === 1 ? '' : 's'}.`}`;
 }
+
+const dayShift = (day: string, days: number): string => new Date(Date.parse(`${day}T12:00:00Z`) + days * 86_400_000).toISOString().slice(0, 10);
+const monthShift = (month: string, by: number): string => {
+  const n = Number(month.slice(0, 4)) * 12 + Number(month.slice(5, 7)) - 1 + by;
+  return `${String(Math.floor(n / 12)).padStart(4, '0')}-${String((n % 12) + 1).padStart(2, '0')}`;
+};
+
+/**
+ * The editions a person may choose for a fact in the preview (R-029 D5), oldest first: for a yearly brain those it has and those the
+ * note offers to start; for a weekly one this note's class and the classes a week either side; for a monthly one its month and the
+ * months either side; and in every case the editions the facts have now.
+ */
+export function editionOptions(filing: EditionFiling, offered: readonly string[], choices: readonly FactEditionChoice[]): string[] {
+  const near = filing.repeats === 'yearly' ? [...filing.known, ...offered] : filing.repeats === 'weekly' ? [-7, 0, 7].map((d) => dayShift(filing.current, d)) : [-1, 0, 1].map((m) => monthShift(filing.current, m));
+  return [...new Set([...near, ...choices.flatMap((c) => (c.edition === undefined ? [] : [c.edition]))])].sort();
+}

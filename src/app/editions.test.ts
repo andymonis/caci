@@ -70,3 +70,13 @@ describe('editionsToStart and describeEditions', () => {
     expect(describeEditions([{ item: 'a', edition: '2028' }], (id) => id, ['2028', '2029'])).toContain('Approving starts the 2028 and 2029 editions.');
   });
 });
+
+describe('editionOptions (T-440)', () => {
+  it('yearly: those the brain has and those offered; weekly: a week either side; monthly: a month either side; and the facts\' own', async () => {
+    const { editionOptions } = await import('./editions.js');
+    expect(editionOptions(YEARLY, ['2028'], [{ item: 'a', edition: '2028' }])).toEqual(['2027', '2028']);
+    expect(editionOptions({ repeats: 'weekly', weekday: 'thursday', current: '2027-01-07', known: [] }, [], [{ item: 'a', edition: '2027-02-04' }])).toEqual(['2026-12-31', '2027-01-07', '2027-01-14', '2027-02-04']);
+    expect(editionOptions({ repeats: 'monthly', current: '2027-01', known: [] }, [], [])).toEqual(['2026-12', '2027-01', '2027-02']);
+    expect(editionOptions({ repeats: 'monthly', current: '2027-12', known: [] }, [], [{ item: 'a', standing: true }])).toEqual(['2027-11', '2027-12', '2028-01']);
+  });
+});

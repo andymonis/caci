@@ -673,3 +673,71 @@ describe('who will see each fact, in the preview (R-030 D13)', () => {
     expect(svc.keys().filter((k) => k.includes('/entries'))).toEqual([]);
   });
 });
+
+describe('which time each fact is about, in the preview (R-029 D5, D7)', () => {
+  const scope = { kind: 'circle', circleId: 'c0000000000000001', circleName: 'Hydra' };
+  const editions = [{ fact: 1, title: 'A', summary: 'Rider1 has entered', edition: '2028', assumed: true }, { fact: 2, title: 'B', summary: 'The start is at 9am', standing: true }];
+  const NEW = { scope, editions, newEditions: ['2028'], editionOptions: ['2026', '2027', '2028'] };
+  const level = (page, i) => rows(page, 'capture-editions')[i].querySelector('[data-slot="level"]');
+  const startRow = (page) => rows(page, 'capture-new-editions')[0];
+  const approveBody = async (page, svc) => {
+    page.el('capture-approve').fire('click');
+    await settle();
+    return svc.calls.find((c) => c.key.endsWith('/approve')).body;
+  };
+
+  it('each fact shows every time or its edition, the assumed one marked and why; nothing changed sends nothing more', async () => {
+    const { page, svc } = await start({ 'POST /api/capture/propose': proposed(NEW), [`POST /api/capture/proposals/${P}/approve`]: written });
+    await propose(page);
+    expect(page.el('capture-editions-hint').hidden).toBe(false);
+    expect(rows(page, 'capture-editions').map(text)).toEqual(['Rider1 has entered', 'The start is at 9am']);
+    expect(level(page, 0).children.map((o) => [o.value, o.textContent])).toEqual([['standing', 'Every time'], ['edition:2026', 'The 2026 edition'], ['edition:2027', 'The 2027 edition'], ['edition:2028', "The 2028 edition (from the note's date)"]]);
+    expect(level(page, 0).value).toBe('edition:2028');
+    expect(level(page, 1).value).toBe('standing');
+    expect(level(page, 0).getAttribute('aria-label')).toBe('Which time: Rider1 has entered');
+    expect(rows(page, 'capture-editions')[0].querySelector('[data-slot="why"]').hidden).toBe(false);
+    expect(page.el('capture-new-editions').hidden).toBe(false);
+    expect(startRow(page).querySelector('[data-slot="startText"]').textContent).toBe('Start the 2028 edition');
+    expect(startRow(page).querySelector('[data-slot="start"]').checked).toBe(true);
+    expect(await approveBody(page, svc)).toBeUndefined();
+  });
+
+  it('a changed level is sent; a date for the new edition is sent with it', async () => {
+    const { page, svc } = await start({ 'POST /api/capture/propose': proposed(NEW), [`POST /api/capture/proposals/${P}/approve`]: written });
+    await propose(page);
+    level(page, 1).value = 'edition:2027';
+    level(page, 1).fire('change');
+    const date = startRow(page).querySelector('[data-slot="date"]');
+    expect(date.getAttribute('aria-label')).toBe('Date of the 2028 edition (optional)');
+    date.value = '2028-06-04';
+    date.fire('change');
+    expect(await approveBody(page, svc)).toEqual({ editions: [{ fact: 2, edition: '2027' }], newEditions: [{ edition: '2028', date: '2028-06-04' }] });
+  });
+
+  it('declining the new edition moves its facts to the latest the circle has, and sends no date for it', async () => {
+    const { page, svc } = await start({ 'POST /api/capture/propose': proposed(NEW), [`POST /api/capture/proposals/${P}/approve`]: written });
+    await propose(page);
+    const box = startRow(page).querySelector('[data-slot="start"]');
+    box.checked = false;
+    box.fire('change');
+    expect(startRow(page).querySelector('[data-slot="start"]').checked).toBe(false);
+    expect(startRow(page).querySelector('[data-slot="date"]').disabled).toBe(true);
+    expect(await approveBody(page, svc)).toEqual({ editions: [{ fact: 1, edition: '2027' }] });
+  });
+
+  it('a circle with no edition to fall back on cannot decline; a note for anywhere else shows none of it', async () => {
+    const first = await start({ 'POST /api/capture/propose': proposed({ ...NEW, editionOptions: ['2028'] }) });
+    await propose(first.page);
+    expect(startRow(first.page).querySelector('[data-slot="start"]').disabled).toBe(true);
+    const plain = await start({ 'POST /api/capture/propose': proposed() });
+    await propose(plain.page);
+    for (const id of ['capture-editions-hint', 'capture-editions', 'capture-new-editions']) expect(plain.page.el(id).hidden, id).toBe(true);
+  });
+
+  it('a fact\'s date shows on its "Date:" line (the Backlog item), through the client', async () => {
+    const summary = { ...SUMMARY, facts: [{ id: 'note-1', title: 'Water bill', summary: 'Due', date: '1 Feb 2027 (due)' }] };
+    const { page } = await start({ 'POST /api/capture/propose': proposed({ summary }) });
+    await propose(page);
+    expect(rows(page, 'capture-lines').map(text)).toContain('Date: Water bill, 1 Feb 2027 (due)');
+  });
+});

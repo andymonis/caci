@@ -493,6 +493,9 @@
           <ul id="capture-lines" class="plain"></ul>
           <p id="capture-audiences-hint" class="notice" hidden></p>
           <ul id="capture-audiences" class="plain" hidden></ul>
+          <p id="capture-editions-hint" class="notice" hidden></p>
+          <ul id="capture-editions" class="plain" hidden></ul>
+          <ul id="capture-new-editions" class="plain" hidden></ul>
           <p id="capture-conflicts-hint" class="notice" hidden></p>
           <ul id="capture-conflicts" class="plain" hidden></ul>
           <p id="capture-expires" class="hint"></p>
@@ -615,6 +618,14 @@
 
     <template id="audience-row-template">
       <li><span data-slot="text"></span> <select data-slot="who"></select> <span data-slot="why" class="hint"></span></li>
+    </template>
+
+    <template id="level-row-template">
+      <li><span data-slot="text"></span> <select data-slot="level"></select> <span data-slot="why" class="hint"></span></li>
+    </template>
+
+    <template id="new-edition-template">
+      <li><label><input type="checkbox" data-slot="start" checked> <span data-slot="startText"></span></label> <label>Its date <span class="optional">(optional)</span> <input type="date" data-slot="date" autocomplete="off"></label></li>
     </template>
 
     <template id="capture-conflict-template">

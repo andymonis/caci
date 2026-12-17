@@ -358,7 +358,7 @@ It is a plain web page, not an installable app: there is no manifest, no service
 
 ### What it is made of
 
-Plain HTML, CSS and JavaScript with **no build step and no dependency**: the files in `web/` are exactly the files the browser gets. The service sends only these sixty, from a fixed list in `src/service/web-app.ts`, and nothing else in the folder:
+Plain HTML, CSS and JavaScript with **no build step and no dependency**: the files in `web/` are exactly the files the browser gets. The service sends only these sixty-one, from a fixed list in `src/service/web-app.ts`, and nothing else in the folder:
 
 | File | Does |
 |---|---|
@@ -378,6 +378,7 @@ Plain HTML, CSS and JavaScript with **no build step and no dependency**: the fil
 | `session.js` | what the page is doing: loading, signed out, signed in |
 | `forms.js` | early checks of the forms (the service has the last word) |
 | `audience-view.js` | the choice of who will see each fact of a note, in the previews of both apps (R-030) |
+| `edition-view.js` | the choice of which time each fact of a note is about, and an edition it would start, in the previews of both apps (R-029) |
 | `entries-page.js` | "My entry" for a member and the list of entries for an organiser, on a circle's screen in the everyday app |
 | `entries-client.js` | the code that talks to the entry routes: the people taking part in a circle, what is filed about one, and their comments |
 | `api-client.js` | the code that talks to the account routes, and the one way every request is sent |
@@ -763,7 +764,7 @@ In the back office (`/admin`) the form that makes a circle asks **Does it repeat
 
 When a note is filed into such a circle, every new fact is either **standing** (true of every edition until changed, such as the usual start time, perhaps from a later day: "from March") or **about one edition**. The model says which, and names the edition only when the note does ("the 2027 ride"); otherwise the edition is worked out from when the note was made: the nearest class, the month, or for a yearly circle the latest edition until 14 days after its date. The preview lists each fact's level and marks an edition that was worked out ("from the note's date"). A note made more than 14 days after the yearly date starts the next edition, and the preview says so ("Approving starts the 2028 edition."): **nothing is started until the note is approved**, and rejecting it starts nothing.
 
-Before approving, the organiser may correct any of it: `POST /api/capture/proposals/:id/approve` also takes `editions: [{ fact, standing: true, from? }` or `{ fact, edition }]` (a fact by its number in the preview; a yearly edition must be one the circle has or one the note starts, and a label must be in the circle's form, on its weekday for a weekly class) and `newEditions: [{ edition, date? }]`, a date in its year for an edition the approval starts. To not start one, move its facts to an edition the circle has. Anything refused is 422 naming the field and writes nothing; a change to what the note replaces is 409 `PREVIEW_CHANGED`, as for audiences.
+Both apps' previews show it: each fact with "Every time" or its edition, the one worked out marked "from the note's date", which can be changed; and each edition approving would start, with a box to start it (untick it to keep its facts in the latest edition the circle has instead) and its date, optional. In the everyday app's chat a circle that repeats stops at this preview, even a shared one, so nothing is written, nor any edition started, until it is approved. Before approving, the organiser may correct any of it: `POST /api/capture/proposals/:id/approve` also takes `editions: [{ fact, standing: true, from? }` or `{ fact, edition }]` (a fact by its number in the preview; a yearly edition must be one the circle has or one the note starts, and a label must be in the circle's form, on its weekday for a weekly class) and `newEditions: [{ edition, date? }]`, a date in its year for an edition the approval starts. To not start one, move its facts to an edition the circle has. Anything refused is 422 naming the field and writes nothing; a change to what the note replaces is 409 `PREVIEW_CHANGED`, as for audiences.
 
 **A fact replaces, or is asked about against, only a fact at its own level**: standing with standing, an edition with the same edition. So the 2028 date sits beside a confirmed 2027 date without a question, and both stay current, each for its year; the preview lists what the model wanted replaced across levels as not replaced. A fact filed before the circle repeated has no level and may be replaced as before.
 

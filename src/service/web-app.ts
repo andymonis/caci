@@ -36,6 +36,7 @@ export const WEB_FILE_SPECS: readonly WebFileSpec[] = Object.freeze([
   { path: '/entries-client.js', file: 'entries-client.js', kind: 'js' },
   { path: '/entries-page.js', file: 'entries-page.js', kind: 'js' },
   { path: '/audience-view.js', file: 'audience-view.js', kind: 'js' },
+  { path: '/edition-view.js', file: 'edition-view.js', kind: 'js' },
   { path: '/facts-client.js', file: 'facts-client.js', kind: 'js' },
   { path: '/ledger-client.js', file: 'ledger-client.js', kind: 'js' },
   { path: '/ledger-page.js', file: 'ledger-page.js', kind: 'js' },

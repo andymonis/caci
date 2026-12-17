@@ -116,6 +116,8 @@ export interface ProposalView {
   readonly editions?: readonly EditionLevelView[];
   /** The yearly editions approving starts, by label (R-029 D7, ED-AC-09). Absent when it starts none. */
   readonly newEditions?: readonly string[];
+  /** The editions a fact may be given instead, oldest first (R-029 D5). Only for a circle that repeats. */
+  readonly editionOptions?: readonly string[];
 }
 
 /** One new fact's level, as the organiser sees it before approving. */
@@ -409,6 +411,7 @@ export function viewOf(proposal: PendingProposal, mode: 'demo' | 'anthropic', sc
     ...(proposal.audiences === undefined ? {} : { audiences: Object.freeze(proposal.audiences.map((c, i) => audienceView(proposal, c, i + 1))) }),
     ...(proposal.editions === undefined ? {} : { editions: Object.freeze(proposal.editions.map((c, i) => editionView(proposal, c, i + 1))) }),
     ...(proposal.newEditions === undefined || proposal.newEditions.length === 0 ? {} : { newEditions: proposal.newEditions }),
+    ...(proposal.editionOptions === undefined ? {} : { editionOptions: proposal.editionOptions }),
   });
 }
 

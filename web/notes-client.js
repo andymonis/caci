@@ -101,12 +101,13 @@ function summaryOf(json) {
   if (!lists.every((k) => strings(json[k]))) return undefined;
   if (!Array.isArray(json.newLinks) || !json.newLinks.every((l) => isObject(l) && typeof l.item === 'string' && typeof l.category === 'string')) return undefined;
   // `facts` (R-015): the new items with their title and summary; an answer without it means none.
-  if (json.facts !== undefined && !(Array.isArray(json.facts) && json.facts.every((f) => isObject(f) && typeof f.id === 'string' && typeof f.title === 'string' && typeof f.summary === 'string'))) return undefined;
+  if (json.facts !== undefined && !(Array.isArray(json.facts) && json.facts.every((f) => isObject(f) && typeof f.id === 'string' && typeof f.title === 'string' && typeof f.summary === 'string' && (f.date === undefined || typeof f.date === 'string')))) return undefined;
   // `removed` (R-014): the notes this one replaces; an answer without it means none.
   if (json.removed !== undefined && !(Array.isArray(json.removed) && json.removed.every((r) => isObject(r) && typeof r.id === 'string' && typeof r.title === 'string' && typeof r.summary === 'string'))) return undefined;
   return Object.freeze({
     ...Object.fromEntries(lists.map((k) => [k, Object.freeze([...json[k]])])),
-    facts: Object.freeze((json.facts ?? []).map((f) => Object.freeze({ id: f.id, title: f.title, summary: f.summary }))),
+    // a fact's date as the service wrote it (R-028 D12), for the preview's "Date:" lines
+    facts: Object.freeze((json.facts ?? []).map((f) => Object.freeze({ id: f.id, title: f.title, summary: f.summary, ...(f.date === undefined ? {} : { date: f.date }) }))),
     removed: Object.freeze((json.removed ?? []).map((r) => Object.freeze({ id: r.id, title: r.title, summary: r.summary }))),
     newLinks: Object.freeze(json.newLinks.map((l) => Object.freeze({ item: l.item, category: l.category }))),
   });
@@ -130,7 +131,34 @@ function proposalOf(json) {
   if (p.conflicts !== undefined && conflicts === undefined) return undefined;
   const audiences = p.audiences === undefined ? undefined : audiencesOf(p.audiences);
   if (p.audiences !== undefined && audiences === undefined) return undefined;
-  return Object.freeze({ id: p.id, createdAt: p.createdAt, expiresAt: p.expiresAt, mode: p.mode, text: p.text, summary, operations: Object.freeze(operations), ...(p.rationale === undefined || p.rationale === '' ? {} : { rationale: p.rationale }), ...(scope === undefined ? {} : { scope }), ...(conflicts === undefined ? {} : { conflicts }), ...(audiences === undefined ? {} : { audiences }) });
+  const editions = p.editions === undefined ? undefined : editionsOf(p.editions);
+  if (p.editions !== undefined && editions === undefined) return undefined;
+  const labels = (list) => Array.isArray(list) && list.length <= 400 && list.every((l) => typeof l === 'string' && LABEL.test(l));
+  if (!(p.newEditions === undefined || labels(p.newEditions)) || !(p.editionOptions === undefined || labels(p.editionOptions))) return undefined;
+  return Object.freeze({
+    id: p.id, createdAt: p.createdAt, expiresAt: p.expiresAt, mode: p.mode, text: p.text, summary, operations: Object.freeze(operations),
+    ...(p.rationale === undefined || p.rationale === '' ? {} : { rationale: p.rationale }), ...(scope === undefined ? {} : { scope }), ...(conflicts === undefined ? {} : { conflicts }), ...(audiences === undefined ? {} : { audiences }),
+    ...(editions === undefined ? {} : { editions }),
+    ...(p.newEditions === undefined ? {} : { newEditions: Object.freeze([...p.newEditions]) }),
+    ...(p.editionOptions === undefined ? {} : { editionOptions: Object.freeze([...p.editionOptions]) }),
+  });
+}
+
+/** An edition's label: a year, a month or a class's day (R-029 D6). */
+const LABEL = /^\d{4}(-\d{2}(-\d{2})?)?$/;
+
+/** Each new fact's level (R-029 D5), numbered from 1: only for a circle that repeats. Standing (perhaps from a day or month), or an edition, perhaps assumed. */
+function editionsOf(list) {
+  if (!Array.isArray(list) || list.length > 50) return undefined;
+  const out = [];
+  for (const [i, e] of list.entries()) {
+    if (!isObject(e) || e.fact !== i + 1 || typeof e.title !== 'string' || typeof e.summary !== 'string') return undefined;
+    const standing = e.standing === true;
+    if (!(e.standing === undefined || standing) || !(e.assumed === undefined || e.assumed === true) || !(e.from === undefined || (standing && typeof e.from === 'string' && LABEL.test(e.from)))) return undefined;
+    if (standing === (e.edition !== undefined) || !(e.edition === undefined || (typeof e.edition === 'string' && LABEL.test(e.edition)))) return undefined;
+    out.push(Object.freeze({ fact: e.fact, title: e.title, summary: e.summary, ...(standing ? { standing: true } : { edition: e.edition }), ...(e.from === undefined ? {} : { from: e.from }), ...(e.assumed === true ? { assumed: true } : {}) }));
+  }
+  return Object.freeze(out);
 }
 
 /** Who will see each new fact (R-030 D13), numbered from 1: only for a circle whose members see only their own entries. */
@@ -419,7 +447,11 @@ export function createNotesClient({ fetchFn }) {
     },
     getProposal: (id) => call({ method: 'GET', proposal: [id], path: (p) => `/api/capture/proposals/${p}`, parse: proposalOf }),
     /** Writes a proposal; `choices` (R-027 D15), when given, picks the note's value for conflicts: `[{ conflict, use: 'new' | 'current' }]`. `audiences` (R-030 D13) says who a fact is for: `[{ fact, audience, entry? or name? }]`. */
-    approve: (id, choices, audiences) => call({ method: 'POST', proposal: [id], path: (p) => `/api/capture/proposals/${p}/approve`, ...(filled(choices) || filled(audiences) ? { body: { ...(filled(choices) ? { choices } : {}), ...(filled(audiences) ? { audiences } : {}) } } : {}), parse: writtenOf, fields: ['choices', 'audiences'] }),
+    /** `editions` (R-029 D5) changes facts' levels: `[{ fact, standing: true } or { fact, edition }]`; `newEditions` dates the editions approving starts: `[{ edition, date }]`. */
+    approve: (id, choices, audiences, editions, newEditions) => {
+      const body = { ...(filled(choices) ? { choices } : {}), ...(filled(audiences) ? { audiences } : {}), ...(filled(editions) ? { editions } : {}), ...(filled(newEditions) ? { newEditions } : {}) };
+      return call({ method: 'POST', proposal: [id], path: (p) => `/api/capture/proposals/${p}/approve`, ...(Object.keys(body).length > 0 ? { body } : {}), parse: writtenOf, fields: ['choices', 'audiences', 'editions', 'newEditions'] });
+    },
     reject: (id) => call({ method: 'POST', proposal: [id], path: (p) => `/api/capture/proposals/${p}/reject`, parse: () => true }),
     categories: (page) => call({ method: 'GET', path: () => '/api/graph/categories', parse: pageOf(categoryOf), page, what: 'category', fields: ['limit', 'cursor'] }),
     categoryItems: (id, page) => call({ method: 'GET', path: () => '/api/graph/category', parse: categoryItemsOf, page, node: [id], what: 'category', fields: ['limit', 'cursor', 'id'] }),

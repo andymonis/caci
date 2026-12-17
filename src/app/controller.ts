@@ -10,7 +10,7 @@ import { createPendingStore, type NewProposal, type PendingProposal } from './pe
 import { readCategories, readExisting } from './read-graph.js';
 import { describeSummary, summarise } from './summary.js';
 import { withMonthLinks } from './month-links.js';
-import { describeEditions, editionsToStart, levelKey, sameLevel, takeEditions, withEditions, type EditionFiling, type FactEditionChoice } from './editions.js';
+import { describeEditions, editionOptions, editionsToStart, levelKey, sameLevel, takeEditions, withEditions, type EditionFiling, type FactEditionChoice } from './editions.js';
 
 /** Errors keep the type of the component that produced them; `source` says which. */
 export type ControllerError =
@@ -318,6 +318,7 @@ export function createController(init: ControllerInit): Controller {
       ...(audiences === undefined ? {} : { audiences: Object.freeze(audiences.map((c) => Object.freeze({ ...c }))) }),
       ...(editions === undefined ? {} : { editions: Object.freeze(editions.map((c) => Object.freeze({ ...c }))) }),
       ...(starts.length === 0 ? {} : { newEditions: Object.freeze(starts) }),
+      ...(editions === undefined || draft.edition === undefined ? {} : { editionOptions: Object.freeze(editionOptions(draft.edition, draft.offered ?? [], editions)) }),
       usage: draft.usage,
       model: draft.model,
       attempts: draft.attempts,

@@ -10,7 +10,8 @@
 //   the facts recorded and any fact replaced (D6). Any problem, refusal or failure records nothing, says why in the service's
 //   words, and rejects the proposal so no place is held.
 // - **A circle whose members see only their own entries** (R-030 D13) is the exception: there Send makes a preview that says who will see
-//   each fact, held here as `pending`, and nothing is recorded until `approvePending`; `discardPending` drops it.
+//   each fact, held here as `pending`, and nothing is recorded until `approvePending`; `discardPending` drops it. **So is a circle that
+//   repeats** (R-029 D5, D7): its preview says which time each fact is about, and an edition the note would start is started only then.
 // - One request at a time. The thread is in memory only: `reset()` (sign-out, leaving) clears it and drops late answers.
 // - **Verbs** (R-025): text beginning with `/` is a command and is never filed or asked (D17): `/pay 2` applies the verb `pay` to the
 //   fact behind point 2 of the last answer, `/pay` alone to a one-point answer, `/pay 2.1` to the first of several facts a point cites.
@@ -146,7 +147,7 @@ export function createChatSession({ notes, ledger, facts, onSignedOut, timeZone 
       say('cacci', 'error', 'Not recorded: the filing did not fit what is already there. Try again.');
       return Object.freeze({ ok: false, kind: 'refused', message: 'Not recorded' });
     }
-    if (preview) {
+    if (preview || Array.isArray(proposal.editions)) {
       pending = proposal;
       return Object.freeze({ ok: true, preview: true });
     }
@@ -345,12 +346,12 @@ export function createChatSession({ notes, ledger, facts, onSignedOut, timeZone 
      * does, nothing is recorded, the preview here is the new one, and the answer's kind is `changed`. Any other failure keeps it waiting,
      * unless the service no longer has it.
      */
-    async approvePending(audiences) {
+    async approvePending(audiences, editions, newEditions) {
       if (busy) return BUSY;
       if (pending === null) return Object.freeze({ ok: false, kind: 'invalid', message: 'There is nothing to approve.' });
       const held = pending;
       return exclusive(async (mine) => {
-        let done = await notes.approve(held.id, [], audiences);
+        let done = await notes.approve(held.id, [], audiences, editions, newEditions);
         if (mine !== epoch) return DROPPED;
         if (done.ok) {
           pending = null;
