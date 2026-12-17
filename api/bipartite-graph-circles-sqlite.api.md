@@ -8,6 +8,9 @@
 export function createSqliteCircleStore(options?: SqliteCircleStoreOptions): SqliteCircleStore;
 
 // @public
+export function createSqliteEditionStore(options?: SqliteEditionStoreOptions): SqliteEditionStore;
+
+// @public
 export function createSqliteEntryNoteStore(options?: SqliteEntryStoreOptions): SqliteEntryNoteStore;
 
 // @public
@@ -47,6 +50,20 @@ export interface SqliteCircleStore extends CircleStore {
 
 // @public (undocumented)
 export interface SqliteCircleStoreOptions {
+    readonly busyTimeoutMs?: number;
+    readonly path?: string;
+}
+
+// Warning: (ae-forgotten-export) The symbol "EditionStore" needs to be exported by the entry point index.d.ts
+//
+// @public
+export interface SqliteEditionStore extends EditionStore {
+    // (undocumented)
+    close(): void;
+}
+
+// @public (undocumented)
+export interface SqliteEditionStoreOptions {
     readonly busyTimeoutMs?: number;
     readonly path?: string;
 }

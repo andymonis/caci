@@ -336,9 +336,9 @@ describe('a circle made before there was a setting (IV-AC-07)', () => {
       const before = await all();
       expect(before.join('\n')).toContain('Gran has paid for the boiler');
       await old.close();
-      // back to the file as version 13 left it: no visibility, no entries, no comments
+      // back to the file as version 13 left it: no visibility, no entries, no comments, and none of version 17's repeats and editions
       const db = openDb({ path: join(dir, 'users.db') });
-      for (const sql of [...['end_with_circle', 'clear_user'].flatMap((t) => [`DROP TRIGGER circle_entry_notes_${t}`, `DROP TRIGGER circle_entries_${t}`]), 'DROP TABLE circle_entry_notes', 'DROP TABLE circle_entries', 'ALTER TABLE circles DROP COLUMN visibility', 'PRAGMA user_version = 13']) db.exec(sql);
+      for (const sql of ['DROP TRIGGER circle_editions_end_with_circle', 'DROP TABLE circle_editions', 'ALTER TABLE circles DROP COLUMN weekday', 'ALTER TABLE circles DROP COLUMN repeats', ...['end_with_circle', 'clear_user'].flatMap((t) => [`DROP TRIGGER circle_entry_notes_${t}`, `DROP TRIGGER circle_entries_${t}`]), 'DROP TABLE circle_entry_notes', 'DROP TABLE circle_entries', 'ALTER TABLE circles DROP COLUMN visibility', 'PRAGMA user_version = 13']) db.exec(sql);
       db.close();
       old = await startService(config, { clock: () => NOW });
       expect(await all()).toEqual(before);

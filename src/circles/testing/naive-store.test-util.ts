@@ -2,7 +2,7 @@ import { circlesError, type CirclesError } from '../errors.js';
 import { pageOf } from '../cursor.js';
 import { err, ok, type Result } from '../result.js';
 import type { AcceptLimits, CirclePage, CircleStore, Grant, GrantLimits, Invitation, InvitationRecord, InviteLimits, JoinLink, JoinLinkLimits, JoinLinkRecord, JoinOutcome, JoinRequest, JoinRequestLimits, Listing, Membership, RemoveUserOutcome, RequestOutcome } from '../store.js';
-import type { Circle, CircleRole } from '../types.js';
+import { scheduleOf, scheduleProblem, type Circle, type CircleRole } from '../types.js';
 
 /**
  * A small, plain circle store with one defect that can be switched on, so the conformance suite can
@@ -40,6 +40,9 @@ export const DEFECTS = [
   'update-forgets-description',
   'create-ignores-visibility',
   'update-resets-visibility',
+  'create-ignores-repeats',
+  'update-keeps-old-weekday',
+  'accepts-any-schedule',
   'update-ignores-visibility',
   'accept-wrong-error',
   'bad-cursor-accepted',
@@ -179,7 +182,9 @@ export function createNaiveCircleStore(defect?: Defect): CircleStore {
     createCircle: async (record, ownerId, limits): Promise<Result<Circle, CirclesError>> => {
       if (circles.has(record.id)) return err(circlesError('CONFLICT', 'exists'));
       if (!d('create-ignores-circle-cap') && circlesOf(ownerId).length >= limits.maxCirclesPerUser) return err(circlesError('LIMIT_REACHED', 'too many circles'));
-      const circle: Circle = { id: record.id, name: record.name, ...(record.description === undefined ? {} : { description: record.description }), visibility: d('create-ignores-visibility') ? 'shared' : record.visibility, createdAt: record.createdAt, updatedAt: record.createdAt };
+      const schedule = d('create-ignores-repeats') ? { repeats: 'no' as const } : scheduleOf(record);
+      if (!d('accepts-any-schedule') && scheduleProblem(schedule.repeats, schedule.weekday) !== undefined) return err(circlesError('INVALID_INPUT', 'bad schedule', { field: 'weekday' }));
+      const circle: Circle = { id: record.id, name: record.name, ...(record.description === undefined ? {} : { description: record.description }), visibility: d('create-ignores-visibility') ? 'shared' : record.visibility, ...schedule, createdAt: record.createdAt, updatedAt: record.createdAt };
       circles.set(circle.id, circle);
       members.set(circle.id, new Map([[ownerId, { circleId: circle.id, userId: ownerId, role: 'owner', joinedAt: record.createdAt }]]));
       return ok(out(circle));
@@ -192,7 +197,9 @@ export function createNaiveCircleStore(defect?: Defect): CircleStore {
       const c = circles.get(id);
       if (c === undefined) return err(nf('circle'));
       const description = patch.description === undefined ? (d('update-forgets-description') ? undefined : c.description) : patch.description === null ? undefined : patch.description;
-      const next: Circle = { id: c.id, name: patch.name ?? c.name, ...(description === undefined ? {} : { description }), visibility: d('update-resets-visibility') ? 'shared' : d('update-ignores-visibility') ? c.visibility : (patch.visibility ?? c.visibility), createdAt: c.createdAt, updatedAt: patch.updatedAt };
+      const schedule = d('update-keeps-old-weekday') && patch.repeats !== undefined && patch.weekday === undefined ? { repeats: patch.repeats, ...(c.weekday === undefined ? {} : { weekday: c.weekday }) } : scheduleOf(patch, c);
+      if (!d('accepts-any-schedule') && scheduleProblem(schedule.repeats, schedule.weekday) !== undefined) return err(circlesError('INVALID_INPUT', 'bad schedule', { field: 'weekday' }));
+      const next: Circle = { id: c.id, name: patch.name ?? c.name, ...(description === undefined ? {} : { description }), ...schedule, visibility: d('update-resets-visibility') ? 'shared' : d('update-ignores-visibility') ? c.visibility : (patch.visibility ?? c.visibility), createdAt: c.createdAt, updatedAt: patch.updatedAt };
       circles.set(id, next);
       return ok(out(next));
     },

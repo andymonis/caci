@@ -32,9 +32,12 @@ export interface Circle {
     // (undocumented)
     readonly name: string;
     // (undocumented)
+    readonly repeats: CircleRepeats;
+    // (undocumented)
     readonly updatedAt: number;
     // (undocumented)
     readonly visibility: CircleVisibility;
+    readonly weekday?: Weekday;
 }
 
 // @public
@@ -48,6 +51,9 @@ export const CIRCLE_ID_PATTERN: RegExp;
 
 // @public (undocumented)
 export const CIRCLE_NAME_MAX = 80;
+
+// @public
+export const CIRCLE_REPEATS: readonly ["no", "weekly", "monthly", "yearly"];
 
 // @public
 export const CIRCLE_ROLES: readonly ["owner", "manager", "member", "observer"];
@@ -138,9 +144,12 @@ export interface CirclePatch {
     readonly description?: string | null;
     // (undocumented)
     readonly name?: string;
+    readonly repeats?: CircleRepeats;
     // (undocumented)
     readonly updatedAt: number;
     readonly visibility?: 'individual';
+    // (undocumented)
+    readonly weekday?: Weekday;
 }
 
 // @public
@@ -165,14 +174,27 @@ export interface CircleRecord {
     readonly id: string;
     // (undocumented)
     readonly name: string;
+    readonly repeats?: CircleRepeats;
     readonly visibility: CircleVisibility;
+    readonly weekday?: Weekday;
 }
+
+// @public (undocumented)
+export type CircleRepeats = (typeof CIRCLE_REPEATS)[number];
 
 // @public (undocumented)
 export type CircleRole = (typeof CIRCLE_ROLES)[number];
 
 // @public
 export const CIRCLES_ERROR_CODES: readonly ["INVALID_INPUT", "NOT_FOUND", "FORBIDDEN", "CONFLICT", "UNAUTHENTICATED", "LAST_OWNER", "LIMIT_REACHED", "THROTTLED", "STORAGE_ERROR"];
+
+// @public (undocumented)
+export interface CircleSchedule {
+    // (undocumented)
+    readonly repeats: CircleRepeats;
+    // (undocumented)
+    readonly weekday?: Weekday;
+}
 
 // @public (undocumented)
 export interface CirclesError {
@@ -268,6 +290,9 @@ export interface CircleView {
 // @public (undocumented)
 export type CircleVisibility = (typeof CIRCLE_VISIBILITIES)[number];
 
+// @public (undocumented)
+export const compareEditions: (a: Edition, b: Edition) => number;
+
 // @public
 export const compareEntries: (a: Entry, b: Entry) => number;
 
@@ -326,6 +351,9 @@ export interface CreateJoinLinkInput {
 export function createMemoryCircleStore(): CircleStore;
 
 // @public
+export function createMemoryEditionStore(): EditionStore;
+
+// @public
 export function createMemoryEntryNoteStore(): EntryNoteStore;
 
 // @public
@@ -350,6 +378,32 @@ export const DEFAULT_HANDLE_WORD = "entry";
 
 // @public (undocumented)
 export const DEFAULT_PAGE_SIZE = 50;
+
+// @public (undocumented)
+export interface Edition {
+    // (undocumented)
+    readonly circleId: string;
+    readonly createdAt: number;
+    readonly date?: string;
+    readonly label: string;
+}
+
+// @public
+export function editionDateProblem(schedule: CircleSchedule, label: string, date: unknown, field?: string): string | undefined;
+
+// @public
+export function editionLabelProblem(schedule: CircleSchedule, label: unknown, field?: string): string | undefined;
+
+// @public
+export interface EditionStore {
+    create(edition: Edition): Promise<Result<Edition, CirclesError>>;
+    // (undocumented)
+    get(circleId: string, label: string): Promise<Edition | undefined>;
+    latest(circleId: string): Promise<Edition | undefined>;
+    list(circleId: string): Promise<readonly Edition[]>;
+    removeForCircle(circleId: string): Promise<number>;
+    setDate(circleId: string, label: string, date: string | null): Promise<Result<Edition, CirclesError>>;
+}
 
 // @public (undocumented)
 export interface Entry {
@@ -558,6 +612,9 @@ export interface InviteLimits {
 export const isCircleId: (value: unknown) => value is string;
 
 // @public (undocumented)
+export const isCircleRepeats: (value: unknown) => value is CircleRepeats;
+
+// @public (undocumented)
 export const isCircleRole: (value: unknown) => value is CircleRole;
 
 // @public (undocumented)
@@ -577,6 +634,9 @@ export const isJoinLinkId: (value: unknown) => value is string;
 
 // @public (undocumented)
 export const isJoinRequestId: (value: unknown) => value is string;
+
+// @public (undocumented)
+export const isWeekday: (value: unknown) => value is Weekday;
 
 // @public
 export const isWellFormedJoinToken: (value: unknown) => value is string;
@@ -754,6 +814,9 @@ export interface Listing<T> {
 
 // @public
 export const MAX_CATEGORY_ID = 256;
+
+// @public (undocumented)
+export const MAX_EDITIONS_PER_CIRCLE = 1000;
 
 // @public (undocumented)
 export const MAX_ENTRIES_PER_CIRCLE = 500;
@@ -938,6 +1001,15 @@ export type RequestOutcome = {
 export type Result<T, E> = Ok<T> | Err<E>;
 
 // @public
+export function scheduleOf(given: {
+    readonly repeats?: CircleRepeats;
+    readonly weekday?: Weekday;
+}, current?: CircleSchedule): CircleSchedule;
+
+// @public
+export function scheduleProblem(repeats: unknown, weekday: unknown): string | undefined;
+
+// @public
 export const seesEveryone: (role: CircleRole | undefined, visibility: unknown) => boolean;
 
 // @public (undocumented)
@@ -948,6 +1020,12 @@ export interface UpdateCircleInput {
     // (undocumented)
     readonly visibility?: CircleVisibility;
 }
+
+// @public (undocumented)
+export type Weekday = (typeof WEEKDAYS)[number];
+
+// @public
+export const WEEKDAYS: readonly ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"];
 
 // (No @packageDocumentation comment for this package)
 

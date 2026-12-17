@@ -1,6 +1,6 @@
 import type { CirclesError } from './errors.js';
 import type { Result } from './result.js';
-import type { Circle, CircleRole, CircleVisibility } from './types.js';
+import type { Circle, CircleRepeats, CircleRole, CircleVisibility, Weekday } from './types.js';
 
 /** What `createCircle` is given. The creator's membership as `owner` is made in the same step. */
 export interface CircleRecord {
@@ -9,6 +9,10 @@ export interface CircleRecord {
   readonly description?: string;
   /** Required, with no default here: whoever makes a circle says who sees what in it (R-030 D3). */
   readonly visibility: CircleVisibility;
+  /** Left out, the circle does not repeat (R-029 D4). */
+  readonly repeats?: CircleRepeats;
+  /** With `weekly` and only with it; the store refuses any other pairing as `INVALID_INPUT` naming `weekday`. */
+  readonly weekday?: Weekday;
   /** Milliseconds since 1970; also the first `updatedAt` and the owner's `joinedAt`. */
   readonly createdAt: number;
 }
@@ -48,6 +52,9 @@ export interface CirclePatch {
   readonly description?: string | null;
   /** Only ever to `individual` (R-030 D19): the other way would show everyone's entries at once, so no store can be asked for it. */
   readonly visibility?: 'individual';
+  /** Changes `repeats` and `weekday` together: the weekday given here, or none. A weekday alone changes it on a weekly circle only. */
+  readonly repeats?: CircleRepeats;
+  readonly weekday?: Weekday;
   readonly updatedAt: number;
 }
 
@@ -183,9 +190,10 @@ export interface RemoveUserOutcome {
  */
 export interface CircleStore {
   /** `CONFLICT` if the id exists; `LIMIT_REACHED` if the owner is already in `maxCirclesPerUser` circles. Adds the owner's membership atomically. */
+  /** `INVALID_INPUT` naming `weekday` when `repeats` and `weekday` do not go together. */
   createCircle(record: CircleRecord, ownerId: string, limits: CreateCircleLimits): Promise<Result<Circle, CirclesError>>;
   getCircle(id: string): Promise<Circle | undefined>;
-  /** `NOT_FOUND` for a missing circle. */
+  /** `NOT_FOUND` for a missing circle; `INVALID_INPUT` naming `weekday` when the schedule it would leave does not go together. */
   updateCircle(id: string, patch: CirclePatch): Promise<Result<Circle, CirclesError>>;
   /** Removes the circle, its memberships and its invitations. Idempotent: `false` if there was no such circle. */
   deleteCircle(id: string): Promise<boolean>;

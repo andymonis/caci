@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import type { CirclesError } from '../errors.js';
 import type { Result } from '../result.js';
 import type { CircleStore, Invitation, InvitationRecord, JoinLinkRecord, JoinRequest, Membership } from '../store.js';
-import type { CircleRole } from '../types.js';
+import type { CircleRepeats, CircleRole, Weekday } from '../types.js';
 import type { CircleStoreCase } from './types.js';
 
 const pad = (n: number | string): string => String(n).padStart(16, '0');
@@ -13,7 +13,11 @@ const NOW = 1_000_000;
 const DAY = 86_400_000;
 const LIMITS = { maxCirclesPerUser: 20, maxMembersPerCircle: 50, maxOpenInvitationsPerCircle: 50 };
 
-const circleRecord = (n: number | string, extra: { description?: string; visibility?: 'individual' | 'shared'; createdAt?: number } = {}) => ({ id: cid(n), name: `Circle ${n}`, visibility: 'shared' as const, createdAt: NOW + (typeof n === 'number' ? n : 0), ...extra });
+const circleRecord = (n: number | string, extra: { description?: string; visibility?: 'individual' | 'shared'; repeats?: CircleRepeats; weekday?: Weekday; createdAt?: number } = {}) => ({ id: cid(n), name: `Circle ${n}`, visibility: 'shared' as const, createdAt: NOW + (typeof n === 'number' ? n : 0), ...extra });
+/** The code and the field of a refusal; `undefined` for a success. */
+const why = (r: Result<unknown, CirclesError>): string | undefined => (r.ok ? undefined : r.error.field === undefined ? r.error.code : `${r.error.code} ${r.error.field}`);
+/** A circle's schedule alone, keys present only when set. */
+const pick = (c: { repeats?: unknown; weekday?: unknown } | undefined): object => ({ repeats: c?.repeats, ...(c?.weekday === undefined ? {} : { weekday: c.weekday }) });
 const invitation = (n: number | string, circle: number | string, username: string, role: CircleRole = 'member', extra: Partial<InvitationRecord> = {}): InvitationRecord => ({ id: iid(n), circleId: cid(circle), username, role, invitedBy: uid(1), createdAt: NOW, expiresAt: NOW + 7 * DAY, ...extra });
 
 const must = <T>(result: Result<T, CirclesError>): T => {
@@ -61,7 +65,7 @@ export function circleStoreCases(): readonly CircleStoreCase[] {
       name: 'create then get round-trips every field, and makes the creator the owner',
       run: async (store) => {
         const created = must(await store.createCircle(circleRecord(1, { description: 'About us' }), uid(1), LIMITS));
-        assert.deepEqual(created, { id: cid(1), name: 'Circle 1', description: 'About us', visibility: 'shared', createdAt: NOW + 1, updatedAt: NOW + 1 });
+        assert.deepEqual(created, { id: cid(1), name: 'Circle 1', description: 'About us', visibility: 'shared', repeats: 'no', createdAt: NOW + 1, updatedAt: NOW + 1 });
         assert.deepEqual(await store.getCircle(cid(1)), created);
         assert.deepEqual(await store.membershipOf(cid(1), uid(1)), { circleId: cid(1), userId: uid(1), role: 'owner', joinedAt: NOW + 1 });
       },
@@ -79,6 +83,46 @@ export function circleStoreCases(): readonly CircleStoreCase[] {
         const closed = must(await store.updateCircle(cid(2), { visibility: 'individual', updatedAt: NOW + 60 }));
         assert.deepEqual([closed.visibility, closed.name, closed.updatedAt], ['individual', 'Circle 2', NOW + 60]);
         assert.equal((await store.getCircle(cid(2)))?.visibility, 'individual');
+      },
+    },
+    {
+      name: 'keeps whether it repeats and a weekly circle\'s weekday, wherever it is read; one that does not repeat has no weekday key (R-029 D4)',
+      run: async (store) => {
+        assert.equal(must(await store.createCircle(circleRecord(1), uid(1), LIMITS)).repeats, 'no');
+        assert.equal('weekday' in ((await store.getCircle(cid(1))) as object), false);
+        assert.deepEqual(pick(must(await store.createCircle(circleRecord(2, { repeats: 'weekly', weekday: 'thursday' }), uid(1), LIMITS))), { repeats: 'weekly', weekday: 'thursday' });
+        must(await store.createCircle(circleRecord(3, { repeats: 'yearly' }), uid(1), LIMITS));
+        assert.deepEqual(pick(await store.getCircle(cid(2))), { repeats: 'weekly', weekday: 'thursday' });
+        assert.deepEqual((await store.listCirclesOf(uid(1), { limit: 5, cursor: null })).items.map((i) => pick(i.circle)), [{ repeats: 'no' }, { repeats: 'weekly', weekday: 'thursday' }, { repeats: 'yearly' }]);
+        must(await store.updateCircle(cid(2), { name: 'Renamed', updatedAt: NOW + 50 }));
+        assert.deepEqual(pick(await store.getCircle(cid(2))), { repeats: 'weekly', weekday: 'thursday' });
+      },
+    },
+    {
+      name: 'a weekday goes with weekly and only with it: anything else is refused naming weekday, and nothing is made or changed',
+      run: async (store) => {
+        assert.equal(why(await store.createCircle(circleRecord(1, { repeats: 'weekly' }), uid(1), LIMITS)), 'INVALID_INPUT weekday');
+        assert.equal(why(await store.createCircle(circleRecord(1, { repeats: 'yearly', weekday: 'monday' }), uid(1), LIMITS)), 'INVALID_INPUT weekday');
+        assert.equal(why(await store.createCircle(circleRecord(1, { weekday: 'monday' }), uid(1), LIMITS)), 'INVALID_INPUT weekday');
+        assert.equal(why(await store.createCircle(circleRecord(1, { repeats: 'weekly', weekday: 'Thursday' as 'thursday' }), uid(1), LIMITS)), 'INVALID_INPUT weekday');
+        assert.equal(await store.getCircle(cid(1)), undefined);
+        must(await store.createCircle(circleRecord(1, { repeats: 'yearly' }), uid(1), LIMITS));
+        assert.equal(why(await store.updateCircle(cid(1), { weekday: 'monday', updatedAt: NOW + 5 })), 'INVALID_INPUT weekday');
+        assert.equal(why(await store.updateCircle(cid(1), { repeats: 'weekly', name: 'Lost', updatedAt: NOW + 5 })), 'INVALID_INPUT weekday');
+        assert.deepEqual(pick(await store.getCircle(cid(1))), { repeats: 'yearly' });
+        assert.equal((await store.getCircle(cid(1)))?.name, 'Circle 1');
+      },
+    },
+    {
+      name: 'an update changes repeats and weekday together; a weekday alone changes a weekly circle\'s day; leaving weekly drops it',
+      run: async (store) => {
+        must(await store.createCircle(circleRecord(1), uid(1), LIMITS));
+        assert.deepEqual(pick(must(await store.updateCircle(cid(1), { repeats: 'weekly', weekday: 'thursday', updatedAt: NOW + 5 }))), { repeats: 'weekly', weekday: 'thursday' });
+        assert.deepEqual(pick(must(await store.updateCircle(cid(1), { weekday: 'tuesday', updatedAt: NOW + 6 }))), { repeats: 'weekly', weekday: 'tuesday' });
+        const monthly = must(await store.updateCircle(cid(1), { repeats: 'monthly', updatedAt: NOW + 7 }));
+        assert.deepEqual(pick(monthly), { repeats: 'monthly' });
+        assert.equal('weekday' in ((await store.getCircle(cid(1))) as object), false);
+        assert.deepEqual(pick(must(await store.updateCircle(cid(1), { repeats: 'no', updatedAt: NOW + 8 }))), { repeats: 'no' });
       },
     },
     {
@@ -135,7 +179,7 @@ export function circleStoreCases(): readonly CircleStoreCase[] {
       name: 'update changes only what it is given, null removes the description, and the id and creation time never change',
       run: async (store) => {
         must(await store.createCircle(circleRecord(1, { description: 'old' }), uid(1), LIMITS));
-        assert.deepEqual(must(await store.updateCircle(cid(1), { name: 'New', updatedAt: NOW + 50 })), { id: cid(1), name: 'New', description: 'old', visibility: 'shared', createdAt: NOW + 1, updatedAt: NOW + 50 });
+        assert.deepEqual(must(await store.updateCircle(cid(1), { name: 'New', updatedAt: NOW + 50 })), { id: cid(1), name: 'New', description: 'old', visibility: 'shared', repeats: 'no', createdAt: NOW + 1, updatedAt: NOW + 50 });
         assert.equal((must(await store.updateCircle(cid(1), { description: 'newer', updatedAt: NOW + 60 }))).name, 'New');
         const cleared = must(await store.updateCircle(cid(1), { description: null, updatedAt: NOW + 70 }));
         assert.equal('description' in cleared, false);
@@ -700,7 +744,7 @@ export function circleStoreCases(): readonly CircleStoreCase[] {
       run: async (store) => {
         const odd = { id: cid('odd'), name: 'Ünïcode 😀 <b>"quoted"</b> \\ / ?x=1&y=2', description: 'line one\nline two', visibility: 'shared' as const, createdAt: NOW };
         must(await store.createCircle(odd, uid(1), LIMITS));
-        assert.deepEqual(await store.getCircle(cid('odd')), { ...odd, updatedAt: NOW });
+        assert.deepEqual(await store.getCircle(cid('odd')), { ...odd, repeats: 'no', updatedAt: NOW });
       },
     },
     {

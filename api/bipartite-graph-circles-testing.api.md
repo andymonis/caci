@@ -28,6 +28,13 @@ export type MakeCircleStore = () => Promise<CircleStore> | CircleStore;
 // @public
 export function runCircleStoreConformance(makeStore: MakeCircleStore, testApi: TestApi, options?: ConformanceOptions): void;
 
+// Warning: (ae-forgotten-export) The symbol "EditionStore" needs to be exported by the entry point index.d.ts
+//
+// @public
+export function runEditionStoreConformance(makeStore: () => Promise<EditionStore> | EditionStore, testApi: TestApi, options?: {
+    readonly dispose?: (store: EditionStore) => Promise<void> | void;
+}): void;
+
 // Warning: (ae-forgotten-export) The symbol "EntryNoteStore" needs to be exported by the entry point index.d.ts
 //
 // @public

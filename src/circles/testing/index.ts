@@ -1,7 +1,9 @@
+import type { EditionStore } from '../editions.js';
 import type { EntryStore } from '../entries.js';
 import type { EntryNoteStore } from '../entry-notes.js';
 import type { CircleStore } from '../store.js';
 import { circleStoreCases } from './cases.js';
+import { editionStoreCases } from './edition-cases.js';
 import { entryStoreCases } from './entry-cases.js';
 import { entryNoteStoreCases } from './entry-note-cases.js';
 import type { ConformanceOptions, MakeCircleStore, TestApi } from './types.js';
@@ -68,6 +70,27 @@ export function runEntryNoteStoreConformance(makeStore: () => Promise<EntryNoteS
       testApi.it(testCase.name, async () => {
         const made: EntryNoteStore[] = [];
         const makeOne = async (): Promise<EntryNoteStore> => {
+          const store = await makeStore();
+          made.push(store);
+          return store;
+        };
+        try {
+          await testCase.run(await makeOne(), makeOne);
+        } finally {
+          for (const store of made) await options.dispose?.(store);
+        }
+      });
+    }
+  });
+}
+
+/** Registers the edition store conformance suite (R-029 D6, D15), used in the same way. Every `EditionStore` must pass it. */
+export function runEditionStoreConformance(makeStore: () => Promise<EditionStore> | EditionStore, testApi: TestApi, options: { readonly dispose?: (store: EditionStore) => Promise<void> | void } = {}): void {
+  testApi.describe('edition store conformance', () => {
+    for (const testCase of editionStoreCases()) {
+      testApi.it(testCase.name, async () => {
+        const made: EditionStore[] = [];
+        const makeOne = async (): Promise<EditionStore> => {
           const store = await makeStore();
           made.push(store);
           return store;

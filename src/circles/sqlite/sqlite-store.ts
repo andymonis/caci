@@ -5,7 +5,7 @@ import { normaliseCategories, SELF_GRANT } from '../grants.js';
 import { circlesError, type CirclesError } from '../errors.js';
 import { err, ok, type Result } from '../result.js';
 import type { AcceptLimits, CirclePage, CirclePatch, CircleRecord, CircleStore, CircleSummary, CreateCircleLimits, Grant, GrantLimits, Invitation, InvitationRecord, InviteLimits, JoinLink, JoinLinkLimits, JoinLinkRecord, JoinOutcome, JoinRequest, JoinRequestLimits, Listing, Membership, RemoveUserOutcome, RequestOutcome } from '../store.js';
-import type { Circle, CircleRole, CircleVisibility } from '../types.js';
+import { scheduleOf, scheduleProblem, type Circle, type CircleRepeats, type CircleRole, type CircleVisibility, type Weekday } from '../types.js';
 
 export interface SqliteCircleStoreOptions {
   /** The user database's file (circles live beside the accounts), or `:memory:` (the default). */
@@ -24,6 +24,8 @@ interface CircleRow {
   name: string;
   description: string | null;
   visibility: CircleVisibility;
+  repeats: CircleRepeats;
+  weekday: Weekday | null;
   created_at: number;
   updated_at: number;
 }
@@ -75,7 +77,7 @@ interface SummaryRow extends CircleRow {
   member_count: number;
 }
 
-const CIRCLE_COLUMNS = 'id, name, description, visibility, created_at, updated_at';
+const CIRCLE_COLUMNS = 'id, name, description, visibility, repeats, weekday, created_at, updated_at';
 const MEMBER_COLUMNS = 'circle_id, user_id, role, joined_at';
 const INVITATION_COLUMNS = 'id, circle_id, username, role, invited_by, created_at, expires_at';
 /** Owner first, then managers, members, observers: who inherits a circle. */
@@ -90,7 +92,7 @@ const linkOf = (row: JoinLinkRow): JoinLink => ({ id: row.id, circleId: row.circ
 const requestOf = (row: JoinRequestRow): JoinRequest => ({ id: row.id, circleId: row.circle_id, userId: row.user_id, role: row.role, createdAt: Number(row.created_at), expiresAt: Number(row.expires_at) });
 const GRANT_COLUMNS = 'circle_id, owner_id, grantee_id, categories, updated_at';
 const grantOf = (row: GrantRow): Grant => ({ circleId: row.circle_id, ownerId: row.owner_id, granteeId: row.grantee_id, categories: JSON.parse(row.categories) as string[], updatedAt: Number(row.updated_at) });
-const circleOf = (row: CircleRow): Circle => ({ id: row.id, name: row.name, ...(row.description === null ? {} : { description: row.description }), visibility: row.visibility, createdAt: Number(row.created_at), updatedAt: Number(row.updated_at) });
+const circleOf = (row: CircleRow): Circle => ({ id: row.id, name: row.name, ...(row.description === null ? {} : { description: row.description }), visibility: row.visibility, repeats: row.repeats, ...(row.weekday === null ? {} : { weekday: row.weekday }), createdAt: Number(row.created_at), updatedAt: Number(row.updated_at) });
 const memberOf = (row: MemberRow): Membership => ({ circleId: row.circle_id, userId: row.user_id, role: row.role, joinedAt: Number(row.joined_at) });
 const invitationOf = (row: InvitationRow): Invitation => ({ id: row.id, circleId: row.circle_id, username: row.username, role: row.role, invitedBy: row.invited_by, createdAt: Number(row.created_at), expiresAt: Number(row.expires_at) });
 const notFound = (what: string): CirclesError => circlesError('NOT_FOUND', `no such ${what}`);
@@ -149,8 +151,11 @@ export function createSqliteCircleStore(options: SqliteCircleStoreOptions = {}):
       try {
         return inTransaction(() => {
           if (circleRow(record.id) !== undefined) return err(circlesError('CONFLICT', 'that circle id already exists', { field: 'id' }));
+          const schedule = scheduleOf(record);
+          const problem = scheduleProblem(schedule.repeats, schedule.weekday);
+          if (problem !== undefined) return err(circlesError('INVALID_INPUT', problem, { field: 'weekday' }));
           if (circlesOfUser(ownerId) >= limits.maxCirclesPerUser) return err(circlesError('LIMIT_REACHED', `a person may be in at most ${limits.maxCirclesPerUser} circles`));
-          db.run(`INSERT INTO circles (${CIRCLE_COLUMNS}) VALUES (?, ?, ?, ?, ?, ?)`, record.id, record.name, record.description ?? null, record.visibility, record.createdAt, record.createdAt);
+          db.run(`INSERT INTO circles (${CIRCLE_COLUMNS}) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`, record.id, record.name, record.description ?? null, record.visibility, schedule.repeats, schedule.weekday ?? null, record.createdAt, record.createdAt);
           db.run(`INSERT INTO circle_members (${MEMBER_COLUMNS}) VALUES (?, ?, 'owner', ?)`, record.id, ownerId, record.createdAt);
           return ok(circleOf(circleRow(record.id) as CircleRow));
         });
@@ -168,7 +173,10 @@ export function createSqliteCircleStore(options: SqliteCircleStoreOptions = {}):
           const row = circleRow(id);
           if (row === undefined) return err(notFound('circle'));
           const description = patch.description === undefined ? row.description : patch.description;
-          db.run('UPDATE circles SET name = ?, description = ?, visibility = ?, updated_at = ? WHERE id = ?', patch.name ?? row.name, description, patch.visibility ?? row.visibility, patch.updatedAt, id);
+          const schedule = scheduleOf(patch, row.weekday === null ? { repeats: row.repeats } : { repeats: row.repeats, weekday: row.weekday });
+          const problem = scheduleProblem(schedule.repeats, schedule.weekday);
+          if (problem !== undefined) return err(circlesError('INVALID_INPUT', problem, { field: 'weekday' }));
+          db.run('UPDATE circles SET name = ?, description = ?, visibility = ?, repeats = ?, weekday = ?, updated_at = ? WHERE id = ?', patch.name ?? row.name, description, patch.visibility ?? row.visibility, schedule.repeats, schedule.weekday ?? null, patch.updatedAt, id);
           return ok(circleOf(circleRow(id) as CircleRow));
         });
       } catch (cause) {
@@ -185,7 +193,7 @@ export function createSqliteCircleStore(options: SqliteCircleStoreOptions = {}):
       listing<SummaryRow, CircleSummary>(
         page,
         (after, take) => {
-          const select = `SELECT c.id, c.name, c.description, c.visibility, c.created_at, c.updated_at, m.role, m.joined_at,
+          const select = `SELECT c.id, c.name, c.description, c.visibility, c.repeats, c.weekday, c.created_at, c.updated_at, m.role, m.joined_at,
                             (SELECT count(*) FROM circle_members x WHERE x.circle_id = c.id) AS member_count
                           FROM circle_members m JOIN circles c ON c.id = m.circle_id`;
           return after === undefined ? db.all<SummaryRow>(`${select} WHERE m.user_id = ? ORDER BY c.id LIMIT ?`, userId, take) : db.all<SummaryRow>(`${select} WHERE m.user_id = ? AND c.id > ? ORDER BY c.id LIMIT ?`, userId, after, take);

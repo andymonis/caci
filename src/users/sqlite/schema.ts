@@ -2,7 +2,7 @@ import type { Db } from '../../sqlite/db.js';
 import { prepareSchema, type Migration, type PrepareResult } from '../../sqlite/prepare.js';
 
 /** The schema version this component writes, recorded with `PRAGMA user_version`. */
-export const USERS_SCHEMA_VERSION = 16;
+export const USERS_SCHEMA_VERSION = 17;
 
 /** "CaUs": says "this is a CaCi user database" in the file header, so it is never mistaken for the graph database (or any other). */
 export const USERS_APPLICATION_ID = 0x43615573;
@@ -498,7 +498,34 @@ const V16: Migration = Object.freeze({
   ]),
 });
 
-export const USERS_MIGRATIONS: readonly Migration[] = Object.freeze([V1, V2, V3, V4, V5, V6, V7, V8, V9, V10, V11, V12, V13, V14, V15, V16]);
+/**
+ * Version 17: circles that repeat, and their editions (R-029 D4, D6, D15). A circle made before this does not repeat. A weekday goes with
+ * `weekly` and only with it; an edition's label has one of the three forms of D6 and goes with its circle, by trigger, as entries do.
+ */
+const V17: Migration = Object.freeze({
+  to: 17,
+  creates: Object.freeze(['circle_editions']),
+  sql: Object.freeze([
+    "ALTER TABLE circles ADD COLUMN repeats TEXT NOT NULL DEFAULT 'no' CHECK (repeats IN ('no', 'weekly', 'monthly', 'yearly'))",
+    // a CHECK that comes out NULL passes, and \`NULL IN (...)\` is NULL: hence \`IS NOT NULL\` first, and a CASE that is never NULL
+    `ALTER TABLE circles ADD COLUMN weekday TEXT CHECK (CASE WHEN repeats = 'weekly'
+       THEN weekday IS NOT NULL AND weekday IN ('monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday')
+       ELSE weekday IS NULL END)`,
+    `CREATE TABLE circle_editions (
+       circle_id TEXT NOT NULL,
+       label TEXT NOT NULL CHECK (label GLOB '[0-9][0-9][0-9][0-9]' OR label GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]' OR label GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]'),
+       date TEXT CHECK (date IS NULL OR date GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]'),
+       created_at INTEGER NOT NULL,
+       PRIMARY KEY (circle_id, label)
+     ) WITHOUT ROWID`,
+    `CREATE TRIGGER circle_editions_end_with_circle AFTER DELETE ON circles
+     BEGIN
+       DELETE FROM circle_editions WHERE circle_id = old.id;
+     END`,
+  ]),
+});
+
+export const USERS_MIGRATIONS: readonly Migration[] = Object.freeze([V1, V2, V3, V4, V5, V6, V7, V8, V9, V10, V11, V12, V13, V14, V15, V16, V17]);
 
 export function prepareUsersDatabase(db: Db): PrepareResult {
   return prepareSchema(db, { applicationId: USERS_APPLICATION_ID, migrations: USERS_MIGRATIONS, foreignCode: 'NOT_A_USERS_DATABASE' });
