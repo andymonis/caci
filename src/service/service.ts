@@ -10,7 +10,7 @@ import { createSqliteUsageStore } from '../usage/sqlite/index.js';
 import { createSqliteResolutionStore } from '../resolutions/sqlite/index.js';
 import { afterAccountDeletion, createScopeResolver, reconcileCircleGraphs, withCircleGraphs, type ReconcileReport, type ScopesResult } from '../scopes/index.js';
 import { createSharing } from '../sharing/index.js';
-import { createSqliteCircleStore, createSqliteEntryNoteStore, createSqliteEntryStore } from '../circles/sqlite/index.js';
+import { createSqliteCircleStore, createSqliteEditionStore, createSqliteEntryNoteStore, createSqliteEntryStore } from '../circles/sqlite/index.js';
 import { createSqliteAdapter } from '../graph_store/adapters/sqlite/index.js';
 import { createDemoModelClient, createLlm, type ModelClient } from '../llm/index.js';
 import { createUserController } from '../users/index.js';
@@ -118,6 +118,8 @@ export async function startService(config: ServiceConfig, options: ServiceOption
     closers.push(() => circleStore.close());
     const entryStore = createSqliteEntryStore({ path: join(dataDir, 'users.db') }); // the people taking part in a circle (R-030), beside the circles for the same reason
     closers.push(() => entryStore.close());
+    const editionStore = createSqliteEditionStore({ path: join(dataDir, 'users.db') }); // the editions of circles that repeat (R-029)
+    closers.push(() => editionStore.close());
     const entryNotes = createSqliteEntryNoteStore({ path: join(dataDir, 'users.db') });
     closers.push(() => entryNotes.close());
 
@@ -194,6 +196,7 @@ export async function startService(config: ServiceConfig, options: ServiceOption
       users: controller,
       directory: users,
       store: circleStore,
+      editions: editionStore,
       limits: { maxCirclesPerUser: config.maxCirclesPerUser, maxMembersPerCircle: config.maxMembersPerCircle, invitationDays: config.invitationDays },
       clock,
     }), graphs);

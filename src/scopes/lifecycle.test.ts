@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { createCircleController, type CircleController } from '../circles/index.js';
+import { createCircleController, createMemoryEditionStore, type CircleController } from '../circles/index.js';
 import { createMemoryAdapter } from '../graph_store/adapters/memory/index.js';
 import { createGraph, describeGraph, listGraphs, write, type StorageAdapter } from '../graph_store/index.js';
 import type { UserController } from '../users/index.js';
@@ -16,7 +16,7 @@ afterEach(() => {
 function setup(kind: 'memory' | 'sqlite' = 'memory', adapter: StorageAdapter = createMemoryAdapter()) {
   const w = world(kind);
   kept.push(w);
-  const base = createCircleController({ users: w.users as never, directory: { get: async () => undefined }, store: w.store, clock: () => 1_700_000_000_000 });
+  const base = createCircleController({ users: w.users as never, directory: { get: async () => undefined }, store: w.store, editions: createMemoryEditionStore(), clock: () => 1_700_000_000_000 });
   const lifecycle = withCircleGraphs(base, adapter);
   return { w, base, lifecycle, adapter };
 }

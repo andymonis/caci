@@ -1,5 +1,5 @@
 import { request as httpRequest } from 'node:http';
-import { createCircleController, createMemoryCircleStore, type CircleController, type CircleStore } from '../circles/index.js';
+import { createCircleController, createMemoryCircleStore, createMemoryEditionStore, type CircleController, type CircleStore } from '../circles/index.js';
 import { createLoginThrottle, createMemorySessionStore, createMemoryUserStore, createPasswordHasher, createRegistrationThrottle, createUserController } from '../users/index.js';
 import { createMemoryAdapter } from '../graph_store/adapters/memory/index.js';
 import { createCircleRoutes } from './circle-routes.js';
@@ -41,7 +41,7 @@ export async function startCircleApp(extra: { store?: CircleStore; limits?: Para
     clock: () => now.value,
   });
   const store = extra.store ?? createMemoryCircleStore();
-  const circles = createCircleController({ users, directory: userStore, store, clock: () => now.value, ...(extra.limits === undefined ? {} : { limits: extra.limits }) });
+  const circles = createCircleController({ users, directory: userStore, store, editions: createMemoryEditionStore(), clock: () => now.value, ...(extra.limits === undefined ? {} : { limits: extra.limits }) });
   const secureCookies = extra.secure ?? false;
   const api = createApiServer({ ...(extra.trustedProxies === undefined ? {} : { trustedProxies: extra.trustedProxies }), routes: [...createAccountRoutes({ controller: users, secureCookies }), ...createCircleRoutes({ circles, secureCookies }), ...createInvitationRoutes({ circles, secureCookies }), ...(extra.more?.({ circles, now, users, directory: userStore, store, graphs }) ?? [])] });
   const port = await api.listen(0);

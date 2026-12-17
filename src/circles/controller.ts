@@ -5,8 +5,9 @@ import { isWellFormedJoinToken, newCircleId, newInvitationId, newJoinLinkId, new
 import { circlesError, type CirclesError } from './errors.js';
 import { err, ok, type Result } from './result.js';
 import type { CirclePage, CircleStore, CircleSummary, Invitation, JoinLink, JoinRequest, Membership } from './store.js';
-import type { Circle, CircleRole, CircleVisibility } from './types.js';
-import { parseCreateCircle, parseCreateJoinLink, parseInvite, parseJoinToken, parseRoleChange, parseUpdateCircle } from './validate.js';
+import type { Edition, EditionStore } from './editions.js';
+import type { Circle, CircleRepeats, CircleRole, CircleVisibility, Weekday } from './types.js';
+import { parseCreateCircle, parseCreateJoinLink, parseEditionDate, parseInvite, parseJoinToken, parseRoleChange, parseUpdateCircle } from './validate.js';
 
 /** What a new circle is when its maker does not say (R-030 D4): the one that shows a member less. */
 const DEFAULT_VISIBILITY: CircleVisibility = 'individual';
@@ -18,11 +19,21 @@ export interface CircleView {
   readonly description?: string;
   /** Who sees what in its brain (R-030): `individual` or `shared`. */
   readonly visibility: CircleVisibility;
+  /** Whether its event repeats (R-029 D4): `no`, `weekly`, `monthly` or `yearly`. */
+  readonly repeats: CircleRepeats;
+  /** A weekly circle's day; no key otherwise. */
+  readonly weekday?: Weekday;
   readonly createdAt: number;
   readonly updatedAt: number;
   /** The caller's role in it. */
   readonly role: CircleRole;
   readonly memberCount: number;
+}
+
+/** One time of a circle's event (R-029 D6, D15): its label, and for a yearly one the date an organiser gave it. */
+export interface EditionView {
+  readonly label: string;
+  readonly date?: string;
 }
 
 /** One person in a circle: names for people to recognise them by, never an email, a hash or a graph. */
@@ -139,6 +150,8 @@ export interface CircleControllerInit {
   /** Only `get` is used, to put names to user ids; only a username and a display name are ever shown. */
   readonly directory: Pick<UserStore, 'get'>;
   readonly store: CircleStore;
+  /** Where the editions of circles that repeat are kept (R-029). */
+  readonly editions: EditionStore;
   readonly limits?: CircleControllerLimits;
   /** Milliseconds since 1970. */
   readonly clock?: () => number;
@@ -163,8 +176,20 @@ export interface CircleController {
   get(token: unknown, circleId: unknown): Promise<Result<CircleView, CirclesError>>;
   /** The circles the caller is in, by id, a page at a time. */
   list(token: unknown, page?: PageRequest): Promise<Result<Page<CircleView>, CirclesError>>;
-  /** Owners and managers. `{ name?, description? }`; `description: null` removes it. */
+  /**
+   * Owners and managers. `{ name?, description?, visibility?, repeats?, weekday?, firstEdition?, firstDate? }`; `description: null` removes
+   * it. Only owners change the visibility (one way) and whether the circle repeats; that cannot change once it has editions, which its
+   * facts are labelled by. Changing to `yearly` makes the first edition.
+   */
   update(token: unknown, circleId: unknown, input: unknown): Promise<Result<CircleView, CirclesError>>;
+  /**
+   * The editions of a circle that repeats, oldest first (R-029 D17): for its owners and managers, and in a `shared` circle for everyone in
+   * it. In an `individual` circle a member or observer is refused, as they are its people, because a date an organiser set may not be
+   * announced yet.
+   */
+  editions(token: unknown, circleId: unknown): Promise<Result<{ readonly items: readonly EditionView[] }, CirclesError>>;
+  /** Owners and managers, yearly circles only. `{ date }`, a real day in the edition's year, or `null` to clear it (D15). */
+  setEditionDate(token: unknown, circleId: unknown, label: unknown, input: unknown): Promise<Result<EditionView, CirclesError>>;
   /** Owners only. Removes the circle, its members and its invitations. */
   delete(token: unknown, circleId: unknown): Promise<Result<true, CirclesError>>;
   members(token: unknown, circleId: unknown, page?: PageRequest): Promise<Result<Page<MemberView>, CirclesError>>;
@@ -248,10 +273,10 @@ function whole(value: number | undefined, fallback: number, name: string): numbe
 }
 
 export function createCircleController(init: CircleControllerInit): CircleController {
-  if (typeof init?.users?.resolve !== 'function' || typeof init.directory?.get !== 'function' || init.store === undefined) {
-    throw new TypeError('createCircleController needs a user controller (resolve), a directory (get) and a circle store');
+  if (typeof init?.users?.resolve !== 'function' || typeof init.directory?.get !== 'function' || init.store === undefined || init.editions === undefined) {
+    throw new TypeError('createCircleController needs a user controller (resolve), a directory (get), a circle store and an edition store');
   }
-  const { users, directory, store } = init;
+  const { users, directory, store, editions } = init;
   const maxCircles = whole(init.limits?.maxCirclesPerUser, DEFAULT_CIRCLE_LIMITS.maxCirclesPerUser, 'maxCirclesPerUser');
   const maxMembers = whole(init.limits?.maxMembersPerCircle, DEFAULT_CIRCLE_LIMITS.maxMembersPerCircle, 'maxMembersPerCircle');
   const maxInvitations = whole(init.limits?.maxOpenInvitationsPerCircle, DEFAULT_CIRCLE_LIMITS.maxOpenInvitationsPerCircle, 'maxOpenInvitationsPerCircle');
@@ -354,7 +379,10 @@ export function createCircleController(init: CircleControllerInit): CircleContro
   }
 
   const view = (circle: Circle, role: CircleRole, memberCount: number): CircleView =>
-    Object.freeze({ id: circle.id, name: circle.name, ...(circle.description === undefined ? {} : { description: circle.description }), visibility: circle.visibility, createdAt: circle.createdAt, updatedAt: circle.updatedAt, role, memberCount });
+    Object.freeze({ id: circle.id, name: circle.name, ...(circle.description === undefined ? {} : { description: circle.description }), visibility: circle.visibility, repeats: circle.repeats, ...(circle.weekday === undefined ? {} : { weekday: circle.weekday }), createdAt: circle.createdAt, updatedAt: circle.updatedAt, role, memberCount });
+  const editionView = (e: Edition): EditionView => Object.freeze({ label: e.label, ...(e.date === undefined ? {} : { date: e.date }) });
+  /** Makes a yearly circle's first edition; `false` when it could not, and then the caller undoes what it did. */
+  const firstEdition = async (circleId: string, label: string, date: string | undefined, createdAt: number): Promise<boolean> => (await editions.create({ circleId, label, ...(date === undefined ? {} : { date }), createdAt })).ok;
   const summaryView = async (s: CircleSummary, userId: string): Promise<CircleView> => view(s.circle, s.role, seesEveryone(s.role, s.circle.visibility) ? s.memberCount : await countPeople(s.circle, s.role, userId));
 
   function pageOf(request: PageRequest | undefined): Result<CirclePage, CirclesError> {
@@ -375,8 +403,16 @@ export function createCircleController(init: CircleControllerInit): CircleContro
         if (!parsed.ok) return parsed;
         for (let attempt = 0; attempt < ID_ATTEMPTS; attempt++) {
           const createdAt = clock();
-          const made = await store.createCircle({ id: makeId(), name: parsed.value.name, ...(parsed.value.description === undefined ? {} : { description: parsed.value.description }), visibility: parsed.value.visibility ?? DEFAULT_VISIBILITY, createdAt }, who.value.id, { maxCirclesPerUser: maxCircles });
-          if (made.ok) return ok(view(made.value, 'owner', 1));
+          const { repeats, weekday, firstEdition: label, firstDate } = parsed.value;
+          const made = await store.createCircle({ id: makeId(), name: parsed.value.name, ...(parsed.value.description === undefined ? {} : { description: parsed.value.description }), visibility: parsed.value.visibility ?? DEFAULT_VISIBILITY, ...(repeats === undefined ? {} : { repeats }), ...(weekday === undefined ? {} : { weekday }), createdAt }, who.value.id, { maxCirclesPerUser: maxCircles });
+          if (made.ok) {
+            // a yearly circle is made with its first edition, or not at all (R-029 D15): the two stores are separate, so a failed second step undoes the first
+            if (label !== undefined && !(await firstEdition(made.value.id, label, firstDate, createdAt))) {
+              await store.deleteCircle(made.value.id);
+              return err(storageFailure());
+            }
+            return ok(view(made.value, 'owner', 1));
+          }
           if (made.error.code !== 'CONFLICT') return made;
         }
         return err(storageFailure());
@@ -415,17 +451,50 @@ export function createCircleController(init: CircleControllerInit): CircleContro
         if (!authorise(m.value.role, 'updateCircle')) return err(forbidden());
         const parsed = parseUpdateCircle(input);
         if (!parsed.ok) return parsed;
-        const { visibility, ...rest } = parsed.value;
-        if (visibility !== undefined) {
-          if (!authorise(m.value.role, 'changeVisibility')) return err(forbidden());
-          const now = await store.getCircle(m.value.circleId);
-          if (now === undefined) return err(notFound());
-          // one way only (R-030 D19); saying `shared` about a shared circle changes nothing, and is never written
-          if (visibility === 'shared' && now.visibility !== 'shared') return err(circlesError('INVALID_INPUT', 'members of this circle see only their own entries: that cannot be changed to everything, because it would show everyone\'s entries at once', { field: 'visibility' }));
-        }
-        const updated = await store.updateCircle(m.value.circleId, { ...rest, ...(visibility === 'individual' ? { visibility } : {}), updatedAt: clock() });
+        const { visibility, repeats, weekday, firstEdition: label, firstDate, ...rest } = parsed.value;
+        const scheduling = repeats !== undefined || weekday !== undefined;
+        if (visibility !== undefined && !authorise(m.value.role, 'changeVisibility')) return err(forbidden());
+        if (scheduling && !authorise(m.value.role, 'changeRepeats')) return err(forbidden());
+        const now = visibility !== undefined || scheduling ? await store.getCircle(m.value.circleId) : undefined;
+        if ((visibility !== undefined || scheduling) && now === undefined) return err(notFound());
+        // one way only (R-030 D19); saying `shared` about a shared circle changes nothing, and is never written
+        if (visibility === 'shared' && now?.visibility !== 'shared') return err(circlesError('INVALID_INPUT', 'members of this circle see only their own entries: that cannot be changed to everything, because it would show everyone\'s entries at once', { field: 'visibility' }));
+        const changesKind = repeats !== undefined && repeats !== now?.repeats;
+        // its facts are labelled by its editions, so once it has one the kind stays (R-029 D6); saying the same kind again changes nothing
+        if (changesKind && (await editions.latest(m.value.circleId)) !== undefined) return err(circlesError('INVALID_INPUT', 'this circle has editions, and its facts are labelled by them, so whether and how it repeats cannot change', { field: 'repeats' }));
+        const at = clock();
+        const updated = await store.updateCircle(m.value.circleId, { ...rest, ...(visibility === 'individual' ? { visibility } : {}), ...(changesKind ? { repeats } : {}), ...(weekday === undefined ? {} : { weekday }), updatedAt: at });
         if (!updated.ok) return updated.error.code === 'NOT_FOUND' ? err(notFound()) : updated;
+        if (changesKind && label !== undefined && !(await firstEdition(m.value.circleId, label, firstDate, at))) {
+          await store.updateCircle(m.value.circleId, { repeats: now?.repeats ?? 'no', ...(now?.weekday === undefined ? {} : { weekday: now.weekday }), updatedAt: at });
+          return err(storageFailure());
+        }
         return ok(view(updated.value, m.value.role, await countPeople(updated.value, m.value.role, m.value.userId)));
+      }),
+
+    editions: (token, circleId) =>
+      guarded(async () => {
+        const m = await member(token, circleId);
+        if (!m.ok) return m;
+        const circle = await store.getCircle(m.value.circleId);
+        if (circle === undefined) return err(notFound());
+        if (!authorise(m.value.role, 'listEditions') || !seesEveryone(m.value.role, circle.visibility)) return err(forbidden());
+        return ok(Object.freeze({ items: Object.freeze((await editions.list(circle.id)).map(editionView)) }));
+      }),
+
+    setEditionDate: (token, circleId, label, input) =>
+      guarded(async () => {
+        const m = await member(token, circleId);
+        if (!m.ok) return m;
+        if (!authorise(m.value.role, 'setEditionDate')) return err(forbidden());
+        const edition = typeof label === 'string' ? await editions.get(m.value.circleId, label) : undefined;
+        if (edition === undefined) return err(circlesError('NOT_FOUND', 'no such edition'));
+        const circle = await store.getCircle(m.value.circleId);
+        if (circle?.repeats !== 'yearly') return err(circlesError('INVALID_INPUT', 'only an edition of a circle that repeats yearly has a date', { field: 'date' }));
+        const date = parseEditionDate(input, edition.label);
+        if (!date.ok) return date;
+        const set = await editions.setDate(m.value.circleId, edition.label, date.value);
+        return set.ok ? ok(editionView(set.value)) : set;
       }),
 
     delete: (token, circleId) =>

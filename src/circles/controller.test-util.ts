@@ -1,6 +1,7 @@
 import { ok, err, type Result } from './result.js';
 import { circlesError } from './errors.js';
 import { createCircleController, type CircleController, type CircleControllerInit } from './controller.js';
+import { createMemoryEditionStore, type EditionStore } from './editions.js';
 import { createMemoryCircleStore } from './memory-store.js';
 import type { CircleStore } from './store.js';
 
@@ -16,6 +17,7 @@ export interface Person {
 export interface World {
   controller: CircleController;
   store: CircleStore;
+  editions: EditionStore;
   now: { value: number };
   /** Token for a person. */
   token(name: string): string;
@@ -33,6 +35,7 @@ const NAMES = ['ann', 'bob', 'cat', 'dan', 'eve', 'fay', 'gus', 'hal', 'ivy', 'j
 
 export function world(extra: { store?: CircleStore; limits?: CircleControllerInit['limits']; newCircleId?: () => string; newInvitationId?: () => string; people?: readonly string[]; more?: Partial<CircleControllerInit> } = {}): World {
   const store = extra.store ?? createMemoryCircleStore();
+  const editions = extra.more?.editions ?? createMemoryEditionStore();
   const now = { value: T0 };
   const people = new Map<string, Person>();
   for (const [index, name] of (extra.people ?? NAMES).entries()) people.set(name, { id: `u${String(index + 1).padStart(16, '0')}`, username: name, displayName: `Display ${name}`.toUpperCase() });
@@ -57,6 +60,7 @@ export function world(extra: { store?: CircleStore; limits?: CircleControllerIni
       },
     },
     store,
+    editions,
     ...(extra.limits === undefined ? {} : { limits: extra.limits }),
     clock: () => now.value,
     ...(extra.newCircleId === undefined ? {} : { newCircleId: extra.newCircleId }),
@@ -66,6 +70,7 @@ export function world(extra: { store?: CircleStore; limits?: CircleControllerIni
   return {
     controller,
     store,
+    editions,
     now,
     token: (name) => `tok-${name}`,
     id: (name) => (people.get(name) as Person).id,

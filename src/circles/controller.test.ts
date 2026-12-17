@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { createCircleController } from './controller.js';
+import { createMemoryEditionStore } from './editions.js';
 import { createMemoryCircleStore } from './memory-store.js';
 import type { CircleStore } from './store.js';
 import { addMember, code, must, T0, world } from './controller.test-util.js';
@@ -12,7 +13,7 @@ describe('creating a circle', () => {
   it('makes the caller its owner, with the name and description given', async () => {
     const w = world();
     const made = await must(w.controller.create(ann, { name: '  Book club ', description: 'Every second Tuesday' }));
-    expect(made).toEqual({ id: made.id, name: 'Book club', description: 'Every second Tuesday', visibility: 'individual', createdAt: T0, updatedAt: T0, role: 'owner', memberCount: 1 });
+    expect(made).toEqual({ id: made.id, name: 'Book club', description: 'Every second Tuesday', visibility: 'individual', repeats: 'no', createdAt: T0, updatedAt: T0, role: 'owner', memberCount: 1 });
     expect(made.id).toMatch(/^c[a-z0-9]{16}$/);
     expect(await w.store.membershipOf(made.id, w.id('ann'))).toMatchObject({ role: 'owner', joinedAt: T0 });
     expect(Object.isFrozen(made)).toBe(true);
@@ -520,21 +521,23 @@ describe('sessions and failures', () => {
 
   it('a session check that throws, or fails in its own way, is STORAGE_ERROR, and says nothing of why', async () => {
     const store = createMemoryCircleStore();
-    const throwing = createCircleController({ users: { resolve: async () => { throw new Error('secret'); } }, directory: { get: async () => undefined }, store });
+    const throwing = createCircleController({ users: { resolve: async () => { throw new Error('secret'); } }, directory: { get: async () => undefined }, store, editions: createMemoryEditionStore() });
     expect(await throwing.get(ann, 'c0000000000000001')).toEqual({ ok: false, error: { code: 'STORAGE_ERROR', message: 'the circle service could not complete the request' } });
-    const failing = createCircleController({ users: { resolve: async () => ({ ok: false, error: { code: 'STORAGE_ERROR', message: 'secret' } }) as never }, directory: { get: async () => undefined }, store });
+    const failing = createCircleController({ users: { resolve: async () => ({ ok: false, error: { code: 'STORAGE_ERROR', message: 'secret' } }) as never }, directory: { get: async () => undefined }, store, editions: createMemoryEditionStore() });
     expect(await failing.list(ann)).toEqual({ ok: false, error: { code: 'STORAGE_ERROR', message: 'the circle service could not complete the request' } });
   });
 
-  it('is built from a user controller, a directory and a store, and nonsense settings are refused with a TypeError', () => {
+  it('is built from a user controller, a directory, a store and an edition store, and nonsense settings are refused with a TypeError', () => {
     const store = createMemoryCircleStore();
     const users = { resolve: async () => ({ ok: false, error: { code: 'UNAUTHENTICATED', message: '' } }) as never };
     const directory = { get: async () => undefined };
-    expect(() => createCircleController({ users, directory, store })).not.toThrow();
-    expect(() => createCircleController({ directory, store } as never)).toThrow(TypeError);
-    expect(() => createCircleController({ users, store } as never)).toThrow(TypeError);
-    expect(() => createCircleController({ users, directory } as never)).toThrow(TypeError);
-    for (const bad of [0, -1, 1.5, Number.NaN]) expect(() => createCircleController({ users, directory, store, limits: { maxCirclesPerUser: bad } })).toThrow(TypeError);
+    const editions = createMemoryEditionStore();
+    expect(() => createCircleController({ users, directory, store, editions })).not.toThrow();
+    expect(() => createCircleController({ directory, store, editions } as never)).toThrow(TypeError);
+    expect(() => createCircleController({ users, store, editions } as never)).toThrow(TypeError);
+    expect(() => createCircleController({ users, directory, editions } as never)).toThrow(TypeError);
+    expect(() => createCircleController({ users, directory, store } as never)).toThrow(TypeError);
+    for (const bad of [0, -1, 1.5, Number.NaN]) expect(() => createCircleController({ users, directory, store, editions, limits: { maxCirclesPerUser: bad } })).toThrow(TypeError);
   });
 
   it('two people creating circles at the same moment each get their own, and none is shared', async () => {

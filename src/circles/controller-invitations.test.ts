@@ -476,9 +476,10 @@ describe('failures', () => {
   it('nonsense settings are refused with a TypeError', async () => {
     const { createCircleController } = await import('./controller.js');
     const { createMemoryCircleStore } = await import('./memory-store.js');
+    const editions = (await import('./editions.js')).createMemoryEditionStore();
     const users = { resolve: async () => ({ ok: false, error: { code: 'UNAUTHENTICATED', message: '' } }) as never };
     for (const key of ['maxMembersPerCircle', 'maxOpenInvitationsPerCircle', 'invitationsPerHour', 'invitationDays'] as const) {
-      for (const bad of [0, -1, 1.5, Number.NaN]) expect(() => createCircleController({ users, directory: { get: async () => undefined }, store: createMemoryCircleStore(), limits: { [key]: bad } })).toThrow(TypeError);
+      for (const bad of [0, -1, 1.5, Number.NaN]) expect(() => createCircleController({ users, directory: { get: async () => undefined }, store: createMemoryCircleStore(), editions, limits: { [key]: bad } })).toThrow(TypeError);
     }
   });
 });

@@ -41,7 +41,7 @@ export interface Circle {
 }
 
 // @public
-export const CIRCLE_ACTIONS: readonly ["viewCircle", "listMembers", "leave", "updateCircle", "changeVisibility", "deleteCircle", "invite", "revokeInvitation", "changeRole", "removeMember"];
+export const CIRCLE_ACTIONS: readonly ["viewCircle", "listMembers", "leave", "updateCircle", "changeVisibility", "changeRepeats", "deleteCircle", "invite", "revokeInvitation", "changeRole", "removeMember", "listEditions", "setEditionDate"];
 
 // @public (undocumented)
 export const CIRCLE_DESCRIPTION_MAX = 500;
@@ -76,6 +76,9 @@ export interface CircleController {
     decline(token: unknown, invitationId: unknown): Promise<Result<true, CirclesError>>;
     declineJoin(token: unknown, circleId: unknown, requestId: unknown): Promise<Result<true, CirclesError>>;
     delete(token: unknown, circleId: unknown): Promise<Result<true, CirclesError>>;
+    editions(token: unknown, circleId: unknown): Promise<Result<{
+        readonly items: readonly EditionView[];
+    }, CirclesError>>;
     // (undocumented)
     get(token: unknown, circleId: unknown): Promise<Result<CircleView, CirclesError>>;
     invitations(token: unknown, circleId: unknown, page?: PageRequest): Promise<Result<Page<InvitationView>, CirclesError>>;
@@ -95,6 +98,7 @@ export interface CircleController {
     removeMember(token: unknown, circleId: unknown, userId: unknown): Promise<Result<true, CirclesError>>;
     revokeInvitation(token: unknown, circleId: unknown, invitationId: unknown): Promise<Result<true, CirclesError>>;
     revokeJoinLink(token: unknown, circleId: unknown, linkId: unknown): Promise<Result<true, CirclesError>>;
+    setEditionDate(token: unknown, circleId: unknown, label: unknown, input: unknown): Promise<Result<EditionView, CirclesError>>;
     update(token: unknown, circleId: unknown, input: unknown): Promise<Result<CircleView, CirclesError>>;
 }
 
@@ -103,6 +107,7 @@ export interface CircleControllerInit {
     readonly clock?: () => number;
     // Warning: (ae-forgotten-export) The symbol "UserStore" needs to be exported by the entry point index.d.ts
     readonly directory: Pick<UserStore, 'get'>;
+    readonly editions: EditionStore;
     // (undocumented)
     readonly limits?: CircleControllerLimits;
     readonly newCircleId?: () => string;
@@ -281,10 +286,12 @@ export interface CircleView {
     readonly memberCount: number;
     // (undocumented)
     readonly name: string;
+    readonly repeats: CircleRepeats;
     readonly role: CircleRole;
     // (undocumented)
     readonly updatedAt: number;
     readonly visibility: CircleVisibility;
+    readonly weekday?: Weekday;
 }
 
 // @public (undocumented)
@@ -299,8 +306,10 @@ export const compareEntries: (a: Entry, b: Entry) => number;
 // @public (undocumented)
 export function createCircleController(init: CircleControllerInit): CircleController;
 
+// Warning: (ae-forgotten-export) The symbol "ScheduleInput" needs to be exported by the entry point index.d.ts
+//
 // @public (undocumented)
-export interface CreateCircleInput {
+export interface CreateCircleInput extends ScheduleInput {
     // (undocumented)
     readonly description?: string;
     // (undocumented)
@@ -1013,7 +1022,7 @@ export function scheduleProblem(repeats: unknown, weekday: unknown): string | un
 export const seesEveryone: (role: CircleRole | undefined, visibility: unknown) => boolean;
 
 // @public (undocumented)
-export interface UpdateCircleInput {
+export interface UpdateCircleInput extends ScheduleInput {
     readonly description?: string | null;
     // (undocumented)
     readonly name?: string;
@@ -1026,6 +1035,10 @@ export type Weekday = (typeof WEEKDAYS)[number];
 
 // @public
 export const WEEKDAYS: readonly ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"];
+
+// Warnings were encountered during analysis:
+//
+// dist/circles/controller.d.ts:201:9 - (ae-forgotten-export) The symbol "EditionView" needs to be exported by the entry point index.d.ts
 
 // (No @packageDocumentation comment for this package)
 

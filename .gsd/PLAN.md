@@ -459,7 +459,7 @@ Owner (2026-12-15): standing facts against occurrence facts, an earlier occurren
 
 **The setting**
 - [x] T-429 (R-029) Circles store `repeats`, a weekday and editions — acceptance: `Circle` gains `repeats` (`no`, `weekly`, `monthly`, `yearly`) and, for weekly only, `weekday`; an edition store (circle, label, optional date) with memory and SQLite stores and a conformance suite; labels checked by form (D6); `users.db` takes schema 17 and existing circles become `no` (a test migrates a real version 16 file; a killed migration leaves 16)
-- [ ] T-430 (R-029) Set it in the controller (after T-429) — acceptance: `create` takes `repeats`, `weekday` and a first edition with an optional date, and refuses any other value by name; the owner may change `repeats`; owners and managers list editions and set or clear a yearly edition's date (D15); members and observers get D17's view; a non-repeating circle is unchanged
+- [x] T-430 (R-029) Set it in the controller (after T-429) — acceptance: `create` takes `repeats`, `weekday` and a first edition with an optional date, and refuses any other value by name; the owner may change `repeats`; owners and managers list editions and set or clear a yearly edition's date (D15); members and observers get D17's view; a non-repeating circle is unchanged
 - [ ] T-431 (R-029) HTTP routes (after T-430) — acceptance: `repeats` and `weekday` on the circle routes; `GET` and `PATCH` under `/api/circles/:id/editions`; unknown fields refused by name; a stranger, a made-up circle and a made-up edition get identical answers
 
 **The calendar**

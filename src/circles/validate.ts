@@ -1,7 +1,8 @@
 import { parseUsername } from '../users/index.js';
 import { circlesError, type CirclesError } from './errors.js';
 import { err, ok, type Result } from './result.js';
-import { CIRCLE_DESCRIPTION_MAX, CIRCLE_NAME_MAX, isCircleRole, isCircleVisibility, JOIN_LABEL_MAX, type CircleRole, type CircleVisibility } from './types.js';
+import { editionDateProblem, editionLabelProblem } from './editions.js';
+import { CIRCLE_DESCRIPTION_MAX, CIRCLE_NAME_MAX, CIRCLE_REPEATS, isCircleRepeats, isCircleRole, isCircleVisibility, isWeekday, JOIN_LABEL_MAX, WEEKDAYS, type CircleRepeats, type CircleRole, type CircleVisibility, type Weekday } from './types.js';
 
 const invalid = (field: string, message: string): Result<never, CirclesError> => err(circlesError('INVALID_INPUT', message, { field }));
 
@@ -55,14 +56,57 @@ export function parseVisibility(raw: unknown): Result<CircleVisibility, CirclesE
   return ok(raw);
 }
 
-export interface CreateCircleInput {
+/** Whether a circle repeats, and what goes with it (R-029 D4, D15): a weekday for `weekly`, and a first edition with an optional date for `yearly`. */
+export interface ScheduleInput {
+  readonly repeats?: CircleRepeats;
+  readonly weekday?: Weekday;
+  /** Yearly only: the label of the first edition, such as `2028`. */
+  readonly firstEdition?: string;
+  /** Yearly only, and optional: the first edition's day, in its year. */
+  readonly firstDate?: string;
+}
+const SCHEDULE_FIELDS = ['repeats', 'weekday', 'firstEdition', 'firstDate'] as const;
+
+/**
+ * `repeats`, `weekday`, `firstEdition` and `firstDate` from a body, each refused by name when it does not go with the rest: a weekday with
+ * `weekly` and only with it, a first edition (required) and a date (optional) with `yearly` and only with it. With `weekdayAlone`, a
+ * weekday may come without `repeats` (changing a weekly circle's day; whether the circle is weekly is the store's to say).
+ */
+function parseSchedule(body: Record<string, unknown>, weekdayAlone: boolean): Result<ScheduleInput, CirclesError> {
+  const { repeats, weekday, firstEdition, firstDate } = body;
+  if (repeats !== undefined && !isCircleRepeats(repeats)) return invalid('repeats', `repeats must be one of: ${CIRCLE_REPEATS.join(', ')}`);
+  if (weekday !== undefined && !isWeekday(weekday)) return invalid('weekday', `weekday must be one of: ${WEEKDAYS.join(', ')}`);
+  const kind = repeats ?? (weekdayAlone && weekday !== undefined ? 'weekly' : 'no');
+  if (kind === 'weekly' && weekday === undefined) return invalid('weekday', 'a circle that repeats weekly needs a weekday');
+  if (kind !== 'weekly' && weekday !== undefined) return invalid('weekday', 'only a circle that repeats weekly has a weekday');
+  if (kind !== 'yearly') {
+    if (firstEdition !== undefined) return invalid('firstEdition', 'only a circle that repeats yearly is given a first edition');
+    if (firstDate !== undefined) return invalid('firstDate', 'only a circle that repeats yearly is given a first date');
+  } else {
+    const labelProblem = firstEdition === undefined ? 'a circle that repeats yearly needs its first edition, such as "2028"' : editionLabelProblem({ repeats: 'yearly' }, firstEdition, 'firstEdition');
+    if (labelProblem !== undefined) return invalid('firstEdition', labelProblem);
+    const dateProblem = firstDate === undefined ? undefined : editionDateProblem({ repeats: 'yearly' }, firstEdition as string, firstDate, 'firstDate');
+    if (dateProblem !== undefined) return invalid('firstDate', dateProblem);
+  }
+  return ok(Object.freeze({
+    ...(repeats === undefined ? {} : { repeats: repeats as CircleRepeats }),
+    ...(weekday === undefined ? {} : { weekday: weekday as Weekday }),
+    ...(firstEdition === undefined ? {} : { firstEdition: firstEdition as string }),
+    ...(firstDate === undefined ? {} : { firstDate: firstDate as string }),
+  }));
+}
+
+export interface CreateCircleInput extends ScheduleInput {
   readonly name: string;
   readonly description?: string;
   readonly visibility?: CircleVisibility;
 }
-/** `{ name, description?, visibility? }`, nothing else. A visibility left out stays left out: the default is the controller's. */
+/**
+ * `{ name, description?, visibility?, repeats?, weekday?, firstEdition?, firstDate? }`, nothing else. A visibility left out stays left
+ * out: the default is the controller's. `repeats` left out is `no`.
+ */
 export function parseCreateCircle(input: unknown): Result<CreateCircleInput, CirclesError> {
-  const body = strict(input, ['name', 'description', 'visibility']);
+  const body = strict(input, ['name', 'description', 'visibility', ...SCHEDULE_FIELDS]);
   if (!body.ok) return body;
   const name = parseCircleName(body.value.name);
   if (!name.ok) return name;
@@ -70,20 +114,28 @@ export function parseCreateCircle(input: unknown): Result<CreateCircleInput, Cir
   if (!description.ok) return description;
   const visibility = body.value.visibility === undefined ? undefined : parseVisibility(body.value.visibility);
   if (visibility?.ok === false) return visibility;
-  return ok(Object.freeze({ name: name.value, ...(description.value === undefined ? {} : { description: description.value }), ...(visibility === undefined ? {} : { visibility: visibility.value }) }));
+  const schedule = parseSchedule(body.value, false);
+  if (!schedule.ok) return schedule;
+  return ok(Object.freeze({ name: name.value, ...(description.value === undefined ? {} : { description: description.value }), ...(visibility === undefined ? {} : { visibility: visibility.value }), ...schedule.value }));
 }
 
-export interface UpdateCircleInput {
+export interface UpdateCircleInput extends ScheduleInput {
   readonly name?: string;
   /** `null` removes the description. */
   readonly description?: string | null;
   readonly visibility?: CircleVisibility;
 }
-/** `{ name?, description?, visibility? }` with at least one; `description: null` (or empty) removes it. */
+/**
+ * `{ name?, description?, visibility?, repeats?, weekday?, firstEdition?, firstDate? }` with at least one of the first five;
+ * `description: null` (or empty) removes it. A weekday alone changes a weekly circle's day.
+ */
 export function parseUpdateCircle(input: unknown): Result<UpdateCircleInput, CirclesError> {
-  const body = strict(input, ['name', 'description', 'visibility']);
+  const body = strict(input, ['name', 'description', 'visibility', ...SCHEDULE_FIELDS]);
   if (!body.ok) return body;
-  if (body.value.name === undefined && body.value.description === undefined && body.value.visibility === undefined) return invalid('body', 'nothing to change: give a name, a description or a visibility');
+  if (body.value.name === undefined && body.value.description === undefined && body.value.visibility === undefined && body.value.repeats === undefined && body.value.weekday === undefined) {
+    if (body.value.firstEdition !== undefined || body.value.firstDate !== undefined) return invalid('repeats', 'a first edition goes with repeats: yearly');
+    return invalid('body', 'nothing to change: give a name, a description, a visibility, repeats or a weekday');
+  }
   let name: string | undefined;
   if (body.value.name !== undefined) {
     const parsed = parseCircleName(body.value.name);
@@ -99,7 +151,9 @@ export function parseUpdateCircle(input: unknown): Result<UpdateCircleInput, Cir
   }
   const visibility = body.value.visibility === undefined ? undefined : parseVisibility(body.value.visibility);
   if (visibility?.ok === false) return visibility;
-  return ok(Object.freeze({ ...(name === undefined ? {} : { name }), ...(description === undefined ? {} : { description }), ...(visibility === undefined ? {} : { visibility: visibility.value }) }));
+  const schedule = parseSchedule(body.value, true);
+  if (!schedule.ok) return schedule;
+  return ok(Object.freeze({ ...(name === undefined ? {} : { name }), ...(description === undefined ? {} : { description }), ...(visibility === undefined ? {} : { visibility: visibility.value }), ...schedule.value }));
 }
 
 export interface InviteInput {
@@ -165,4 +219,13 @@ export function parseJoinToken(input: unknown): Result<string, CirclesError> {
   if (!body.ok) return body;
   if (typeof body.value.token !== 'string') return invalid('token', 'token must be text');
   return ok(body.value.token);
+}
+
+/** `{ date }`: a real day in the edition's year, or `null` to clear it (R-029 D15). Whether the edition exists is the controller's. */
+export function parseEditionDate(input: unknown, label: string): Result<string | null, CirclesError> {
+  const body = strict(input, ['date']);
+  if (!body.ok) return body;
+  if (body.value.date === null) return ok(null);
+  const problem = editionDateProblem({ repeats: 'yearly' }, label, body.value.date);
+  return problem === undefined ? ok(body.value.date as string) : invalid('date', problem);
 }

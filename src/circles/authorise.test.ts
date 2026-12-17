@@ -16,9 +16,9 @@ const allowed = new Set<string>();
 for (const actor of ROLES) for (const action of CIRCLE_ACTIONS) for (const role of OTHER_ROLES) for (const target of OTHER_ROLES) for (const self of SELF) {
   const add = (): void => void allowed.add(key(actor, action, role, target, self));
   if (actor === undefined) continue; // not a member: nothing, ever
-  if (action === 'viewCircle' || action === 'listMembers' || action === 'leave') add();
-  if (action === 'updateCircle' && (actor === 'owner' || actor === 'manager')) add();
-  if ((action === 'deleteCircle' || action === 'changeVisibility') && actor === 'owner') add();
+  if (action === 'viewCircle' || action === 'listMembers' || action === 'leave' || action === 'listEditions') add();
+  if ((action === 'updateCircle' || action === 'setEditionDate') && (actor === 'owner' || actor === 'manager')) add();
+  if ((action === 'deleteCircle' || action === 'changeVisibility' || action === 'changeRepeats') && actor === 'owner') add();
   if ((action === 'invite' || action === 'revokeInvitation') && role !== undefined) {
     if (actor === 'owner') add();
     if (actor === 'manager' && (LOW as readonly string[]).includes(role)) add();
@@ -34,8 +34,8 @@ for (const actor of ROLES) for (const action of CIRCLE_ACTIONS) for (const role 
 }
 
 describe('the circle permission table', () => {
-  it('has the nine actions R-004 lists and the one R-030 adds', () => {
-    expect([...CIRCLE_ACTIONS].sort()).toEqual(['changeRole', 'changeVisibility', 'deleteCircle', 'invite', 'leave', 'listMembers', 'removeMember', 'revokeInvitation', 'updateCircle', 'viewCircle']);
+  it('has the nine actions R-004 lists, the one R-030 adds and the three of R-029', () => {
+    expect([...CIRCLE_ACTIONS].sort()).toEqual(['changeRepeats', 'changeRole', 'changeVisibility', 'deleteCircle', 'invite', 'leave', 'listEditions', 'listMembers', 'removeMember', 'revokeInvitation', 'setEditionDate', 'updateCircle', 'viewCircle']);
   });
 
   it('agrees with the table for every role, action, offered role, target role and self flag', () => {
@@ -51,7 +51,7 @@ describe('the circle permission table', () => {
       if (got !== want) wrong.push(`${key(actor, action, role, target, self)}: got ${got}, want ${want}`);
       checked++;
     }
-    expect(checked).toBe(5 * 10 * 5 * 5 * 3);
+    expect(checked).toBe(5 * 13 * 5 * 5 * 3);
     expect(wrong.slice(0, 5)).toEqual([]);
     expect(allowed.size).toBeGreaterThan(300);
   });
@@ -69,11 +69,14 @@ describe('the circle permission table', () => {
     // nobody changes their own role
     for (const actor of CIRCLE_ROLES) for (const role of CIRCLE_ROLES) expect(authorise(actor, 'changeRole', { target: actor, role, self: true })).toBe(false);
     // members and observers run nothing
-    for (const actor of LOW) for (const action of ['updateCircle', 'deleteCircle', 'invite', 'revokeInvitation', 'changeRole', 'removeMember'] as const) {
+    for (const actor of LOW) for (const action of ['updateCircle', 'changeRepeats', 'setEditionDate', 'deleteCircle', 'invite', 'revokeInvitation', 'changeRole', 'removeMember'] as const) {
       expect(authorise(actor, action, { role: 'member', target: 'member', self: false }), `${actor} ${action}`).toBe(false);
     }
     // only owners delete
     expect(CIRCLE_ROLES.filter((r) => authorise(r, 'deleteCircle'))).toEqual(['owner']);
+    // only owners change whether a circle repeats (R-029 D4); owners and managers date an edition (D15)
+    expect(CIRCLE_ROLES.filter((r) => authorise(r, 'changeRepeats'))).toEqual(['owner']);
+    expect(CIRCLE_ROLES.filter((r) => authorise(r, 'setEditionDate'))).toEqual(['owner', 'manager']);
     // a non-member can do nothing, even with a full context
     for (const action of CIRCLE_ACTIONS) expect(authorise(undefined, action, { role: 'member', target: 'member', self: false })).toBe(false);
   });
