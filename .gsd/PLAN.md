@@ -463,7 +463,7 @@ Owner (2026-12-15): standing facts against occurrence facts, an earlier occurren
 - [x] T-431 (R-029) HTTP routes (after T-430) — acceptance: `repeats` and `weekday` on the circle routes; `GET` and `PATCH` under `/api/circles/:id/editions`; unknown fields refused by name; a stranger, a made-up circle and a made-up edition get identical answers
 
 **The calendar**
-- [ ] T-432 (R-029) The default edition as one pure function (after T-429) — acceptance: `defaultEdition(repeats, weekday, editions, noteAt, timeZone)` follows D7 and D16 and says whether it proposes a new edition; a table test runs every note of both draft scenarios (ED-AC-08), a note exactly 14 days after the date and one a minute later, a time zone where the day differs from UTC, a weekly tie; mutation-checked
+- [x] T-432 (R-029) The default edition as one pure function (after T-429) — acceptance: `defaultEdition(repeats, weekday, editions, noteAt, timeZone)` follows D7 and D16 and says whether it proposes a new edition; a table test runs every note of both draft scenarios (ED-AC-08), a note exactly 14 days after the date and one a minute later, a time zone where the day differs from UTC, a weekly tie; mutation-checked
 
 **Filing**
 - [ ] T-433 (R-029) The model says standing or which edition (after T-429) — acceptance: for a repeating brain only, the categorise reply may give each fact `standing`, `occurrence` (D6's form) and `from`; the guard refuses them elsewhere and refuses the hidden index categories by name (ED-02); the controls explain it; the demo model sets them; the request tells the model the current edition; every other brain's prompt is unchanged (snapshots)

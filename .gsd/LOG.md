@@ -611,3 +611,6 @@ A yearly circle must be given its first edition (`firstEdition`, `firstDate` opt
 
 ## 2026-12-17 T-431 edition routes (B6)
 `GET /api/circles/:id/editions` and `PATCH /api/circles/:id/editions/:label` (`{ date }`, `null` clears). "A made-up edition answers the same as a stranger" is read as: to anyone not in the circle, every edition path is "no such circle", whether the edition exists or not; to an owner or manager a made-up label is "no such edition", which tells them nothing they cannot list. The everyday app's README line now allows seventeen circle routes, though only the back office (T-439) will use the edition ones.
+
+## 2026-12-17 T-432 the default edition (B6)
+`defaultEdition` lives in `circles/` with its own local-day helper (the boundary forbids importing the LLM's). "More than 14 days past" is by day in the person's time zone: the 2027-06-06 edition is current through 20 June and the next is proposed from 00:00 on 21 June. The next edition is the latest plus one, or the note's year if later (a skipped year). A weekly note can never tie (the classes either side are 3 and 4 days away, or 0 and 7). Only yearly proposes; weekly and monthly labels are worked out and not stored. With no edition yet a yearly circle proposes the note's year, though T-430 always makes the first.

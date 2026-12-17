@@ -21,6 +21,8 @@ export { compareEntries, createMemoryEntryStore, DEFAULT_HANDLE_WORD, ENTRY_HAND
 export type { Entry, EntryStore } from './entries.js';
 export { compareEditions, createMemoryEditionStore, editionDateProblem, editionLabelProblem, MAX_EDITIONS_PER_CIRCLE } from './editions.js';
 export type { Edition, EditionStore } from './editions.js';
+export { defaultEdition, EDITION_CURRENT_DAYS } from './default-edition.js';
+export type { DefaultEdition } from './default-edition.js';
 export { createEntryController } from './entry-controller.js';
 export type { EntryController, EntryControllerInit, EntryNoteView, EntryView } from './entry-controller.js';
 export { createCirclePeople } from './people.js';

@@ -388,6 +388,18 @@ export const DEFAULT_HANDLE_WORD = "entry";
 // @public (undocumented)
 export const DEFAULT_PAGE_SIZE = 50;
 
+// @public
+export interface DefaultEdition {
+    readonly label: string;
+    readonly proposesNew: boolean;
+}
+
+// @public
+export function defaultEdition(repeats: CircleRepeats, weekday: Weekday | undefined, editions: readonly {
+    readonly label: string;
+    readonly date?: string;
+}[], noteAt: number, timeZone: string): DefaultEdition | undefined;
+
 // @public (undocumented)
 export interface Edition {
     // (undocumented)
@@ -396,6 +408,9 @@ export interface Edition {
     readonly date?: string;
     readonly label: string;
 }
+
+// @public
+export const EDITION_CURRENT_DAYS = 14;
 
 // @public
 export function editionDateProblem(schedule: CircleSchedule, label: string, date: unknown, field?: string): string | undefined;
