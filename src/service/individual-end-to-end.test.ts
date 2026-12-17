@@ -144,6 +144,7 @@ const CASES: Readonly<Record<string, { readonly at: () => string[]; readonly org
   '/api/circles': { at: () => ['/api/circles'], organisersSee: false },
   '/api/circles/:id': { at: () => [`/api/circles/${w.id}`], organisersSee: false },
   '/api/circles/:id/members': { at: () => [`/api/circles/${w.id}/members`, `/api/circles/${w.id}/members?limit=1`], organisersSee: true },
+  '/api/circles/:id/editions': { at: () => [`/api/circles/${w.id}/editions`], organisersSee: false },
   '/api/circles/:id/invitations': { at: () => [`/api/circles/${w.id}/invitations`], organisersSee: true },
   '/api/circles/:id/entries': { at: () => [`/api/circles/${w.id}/entries`], organisersSee: true },
   '/api/circles/:id/entries/:handle/facts': { at: () => [w.mine, w.theirs].map((h) => `/api/circles/${w.id}/entries/${h}/facts`), organisersSee: true },

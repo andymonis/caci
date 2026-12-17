@@ -427,7 +427,7 @@ A file you add to `web/` is not served until you list it, and the tests fail if 
 
 ### What it sends and keeps
 
-- It talks only to the account routes on the same address (`POST /api/register`, `POST /api/login`, `POST /api/logout` and `GET /api/me`) to the fifteen circle and invitation routes listed under **Circles**, and to the capture and browse routes listed under **Notes in the web app**. Nothing goes anywhere else, and nothing is loaded from anywhere else (no fonts, scripts or images from other sites).
+- It talks only to the account routes on the same address (`POST /api/register`, `POST /api/login`, `POST /api/logout` and `GET /api/me`) to the seventeen circle and invitation routes listed under **Circles**, and to the capture and browse routes listed under **Notes in the web app**. Nothing goes anywhere else, and nothing is loaded from anywhere else (no fonts, scripts or images from other sites).
 - It keeps **nothing in the browser**: no local or session storage (circle data lives in memory while the page is open and is dropped when you leave a screen or sign out), and it never reads the session cookie, which the browser holds and the page cannot see (`HttpOnly`). The password lives only in the form field and the one request, and the fields are emptied once it is used.
 - Everything the service says (your name, an error message) is shown **as text, never as markup**.
 
@@ -680,10 +680,12 @@ All need the session cookie, with the same rules as the other routes.
 
 | Route | What it does |
 |---|---|
-| `POST /api/circles` | `{ name, description?, visibility? }`; 201 with the circle; you are its owner. `visibility` is `individual` unless you say `shared` |
+| `POST /api/circles` | `{ name, description?, visibility?, repeats?, weekday?, firstEdition?, firstDate? }`; 201 with the circle; you are its owner. `visibility` is `individual` unless you say `shared`. `repeats` is `no` (the default), `weekly` (with a `weekday`, `monday` to `sunday`), `monthly` or `yearly` (with `firstEdition`, a year like `2028`, and an optional `firstDate` in that year) |
 | `GET /api/circles` | The circles you are in, with your role in each; `limit` and `cursor` |
 | `GET /api/circles/:id` | One circle |
-| `PATCH /api/circles/:id` | Rename or describe (owner, manager); `visibility: "individual"` (owner) |
+| `PATCH /api/circles/:id` | Rename or describe (owner, manager); `visibility: "individual"` (owner); `repeats` or `weekday` (owner; a circle that has editions keeps how it repeats, though a weekly one can move to another day) |
+| `GET /api/circles/:id/editions` | The editions of a circle that repeats, oldest first: `{ items: [{ label, date? }] }`; owners and managers, and everyone in a `shared` circle |
+| `PATCH /api/circles/:id/editions/:label` | `{ date }`, a day in that year or `null` to clear it: when a yearly edition takes place (owner, manager); 200 with the edition |
 | `DELETE /api/circles/:id` | Delete it (owner); 204 |
 | `GET /api/circles/:id/members` | Who is in it: user id, username, display name, role, when they joined |
 | `PATCH /api/circles/:id/members/:userId` | `{ role }`: change someone's role |

@@ -191,7 +191,7 @@ describe('the circles section of the README', () => {
     const real = [...createCircleRoutes({ circles: {} as never }), ...createInvitationRoutes({ circles: {} as never })].map((r) => `${r.method} ${r.path}`);
     const documented = [...circlesSection.matchAll(/^\| `((?:GET|POST|PATCH|PUT|DELETE) \/api\/[^`]+)` \|/gm)].map((m) => m[1] as string);
     expect(documented.sort()).toEqual([...real].sort());
-    expect(real).toHaveLength(15);
+    expect(real).toHaveLength(17);
   });
 
   it('names exactly the roles there are, each in the roles table', () => {
@@ -260,10 +260,10 @@ describe('the web app section of the README', () => {
     for (const route of named) expect(real, route).toContain(route);
   });
 
-  it('says it uses the fifteen circle and invitation routes, and there are fifteen', () => {
+  it('says it uses the seventeen circle and invitation routes, and there are seventeen', () => {
     const real = [...createCircleRoutes({ circles: {} as never }), ...createInvitationRoutes({ circles: {} as never })];
-    expect(real).toHaveLength(15);
-    expect(webSection).toContain('the fifteen circle and invitation routes');
+    expect(real).toHaveLength(17);
+    expect(webSection).toContain('the seventeen circle and invitation routes');
   });
 
   it('lists exactly the seven addresses the router knows, and each one is a screen the router returns', async () => {

@@ -132,6 +132,22 @@ export function createCircleRoutes(options: CircleRoutesOptions): readonly Route
     },
     {
       method: 'GET',
+      path: '/api/circles/:id/editions',
+      handler: route({ body: [] }, async (ctx, token) => {
+        const listed = await circles.editions(token, ctx.params.id);
+        return listed.ok ? ok({ status: 200, body: asJson(listed.value) }) : listed;
+      }),
+    },
+    {
+      method: 'PATCH',
+      path: '/api/circles/:id/editions/:label',
+      handler: route({}, async (ctx, token) => {
+        const set = await circles.setEditionDate(token, ctx.params.id, ctx.params.label, ctx.body);
+        return set.ok ? ok({ status: 200, body: { edition: asJson(set.value) } }) : set;
+      }),
+    },
+    {
+      method: 'GET',
       path: '/api/circles/:id/members',
       handler: route({ body: [], query: ['limit', 'cursor'] }, async (ctx, token) => {
         const listed = await circles.members(token, ctx.params.id, pageOf(ctx.query));

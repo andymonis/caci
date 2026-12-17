@@ -91,12 +91,14 @@ describe('creating and seeing circles', () => {
 describe('a stranger', () => {
   it('gets exactly the answer for a circle that does not exist, from every route', async () => {
     const { a, ann, bob } = await started();
-    const id = (await call(a.port, 'POST', '/api/circles', { token: ann, body: { name: 'Private' } })).json.circle.id;
+    const id = (await call(a.port, 'POST', '/api/circles', { token: ann, body: { name: 'Private', repeats: 'yearly', firstEdition: '2028' } })).json.circle.id;
     const routes: Array<[string, string, unknown?]> = [
       ['GET', `/api/circles/${id}`],
       ['PATCH', `/api/circles/${id}`, { name: 'x' }],
       ['DELETE', `/api/circles/${id}`],
       ['GET', `/api/circles/${id}/members`],
+      ['GET', `/api/circles/${id}/editions`],
+      ['PATCH', `/api/circles/${id}/editions/2028`, { date: '2028-06-01' }],
       ['PATCH', `/api/circles/${id}/members/${a.ids.ann}`, { role: 'member' }],
       ['DELETE', `/api/circles/${id}/members/${a.ids.ann}`],
       ['POST', `/api/circles/${id}/leave`],
@@ -265,7 +267,7 @@ describe('members', () => {
 describe('sessions, methods and the rules shared with the other routes', () => {
   it('every route is 401 without a session, and 401 with a stale cookie that is cleared', async () => {
     const { a } = await started();
-    const routes: Array<[string, string]> = [['GET', '/api/circles'], ['POST', '/api/circles'], ['GET', '/api/circles/cx'], ['PATCH', '/api/circles/cx'], ['DELETE', '/api/circles/cx'], ['GET', '/api/circles/cx/members'], ['PATCH', '/api/circles/cx/members/ux'], ['DELETE', '/api/circles/cx/members/ux'], ['POST', '/api/circles/cx/leave']];
+    const routes: Array<[string, string]> = [['GET', '/api/circles'], ['POST', '/api/circles'], ['GET', '/api/circles/cx'], ['PATCH', '/api/circles/cx'], ['DELETE', '/api/circles/cx'], ['GET', '/api/circles/cx/members'], ['GET', '/api/circles/cx/editions'], ['PATCH', '/api/circles/cx/editions/2028'], ['PATCH', '/api/circles/cx/members/ux'], ['DELETE', '/api/circles/cx/members/ux'], ['POST', '/api/circles/cx/leave']];
     for (const [method, path] of routes) {
       const none = await call(a.port, method, path, method === 'POST' || method === 'PATCH' ? { body: {} } : {});
       expect(none.status, `${method} ${path}`).toBe(401);
