@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { createEditionFiling, createMemoryEditionStore, type EditionStore } from '../circles/index.js';
-import { query } from '../graph_store/index.js';
+import { query, write } from '../graph_store/index.js';
+import { withEditions, type FactEditionChoice } from '../app/index.js';
 import { circleGraphId } from '../scopes/index.js';
 import { world, type World } from './controller.test-util.js';
 
@@ -26,17 +27,20 @@ interface Setup {
   started: string[];
   failStart: { value: boolean };
   failFiling: { value: boolean };
+  asked: Array<{ circleId: string; at: number; zone: string }>;
 }
 async function setup(repeats: 'yearly' | 'weekly' | 'no' = 'yearly'): Promise<Setup> {
   const editions = createMemoryEditionStore();
   const started: string[] = [];
   const failStart = { value: false };
   const failFiling = { value: false };
+  const asked: Array<{ circleId: string; at: number; zone: string }> = [];
   const late: { filing?: ReturnType<typeof createEditionFiling> } = {};
   const w = await world({
     people: ['ann', 'bob'],
     editions: {
       filing: async (circleId, at, zone) => {
+        asked.push({ circleId, at, zone });
         if (failFiling.value) throw new Error('down');
         return (late.filing as ReturnType<typeof createEditionFiling>).filing(circleId, at, zone);
       },
@@ -51,7 +55,7 @@ async function setup(repeats: 'yearly' | 'weekly' | 'no' = 'yearly'): Promise<Se
   const id = await w.circle(1, 'ann', [['bob', 'member']], 'shared');
   if (repeats !== 'no') must(await w.circleStore.updateCircle(id, repeats === 'weekly' ? { repeats: 'weekly', weekday: 'thursday', updatedAt: 0 } : { repeats: 'yearly', updatedAt: 0 }));
   if (repeats === 'yearly') must(await editions.create({ circleId: id, label: '2027', date: '2027-06-06', createdAt: 0 }));
-  return { w, id, editions, started, failStart, failFiling };
+  return { w, id, editions, started, failStart, failFiling, asked };
 }
 /** Moves the clock and signs everyone in again, as sessions do not last for years. */
 async function when(s: Setup, iso: string): Promise<void> {
@@ -321,5 +325,40 @@ describe('the organiser corrects levels and dates before approving (T-436)', () 
     const plain = await setup('no');
     const other = must(await plain.w.caci.propose(plain.w.tokens.ann, { text: 'Rider1 has paid.', scope: scope(plain.id) }));
     expect(await plain.w.caci.approve(plain.w.tokens.ann, other.id, { editions: [{ fact: 1, edition: '2027' }] })).toMatchObject({ ok: false, error: { error: { field: 'editions' } } });
+  });
+});
+
+describe('answers read through the edition index (T-437)', () => {
+  it('a status over a circle that repeats asks for its edition, with the person\'s zone, and reads its standing facts; a failure answers as before', async () => {
+    const s = await setup();
+    await when(s, '2027-04-12T10:00:00Z');
+    must(await s.w.caci.approve(s.w.tokens.ann, must(await s.w.caci.propose(s.w.tokens.ann, { text: 'The start is usually at 9am.', scope: scope(s.id) })).id));
+    s.asked.length = 0;
+    const answered = must(await s.w.caci.status(s.w.tokens.ann, { text: 'When does it start?', scope: scope(s.id), timeZone: 'Europe/London' }));
+    expect(s.asked).toEqual([{ circleId: s.id, at: s.w.now.value, zone: 'Europe/London' }]);
+    expect(JSON.stringify(s.w.modelCalls.at(-1))).toContain('usually at 9am');
+    expect(answered).toBeDefined();
+    s.failFiling.value = true;
+    expect((await s.w.caci.status(s.w.tokens.ann, { text: 'When does it start?', scope: scope(s.id) })).ok).toBe(true);
+  });
+
+  it('behind 250 newer facts, the standing fact still reaches the model; without the edition it would not', async () => {
+    const s = await setup();
+    await when(s, '2027-04-12T10:00:00Z');
+    const at = (i: number) => `note-${(Date.parse('2027-01-01') + i * 60_000).toString(36).padStart(9, '0')}-00-aaaaaa`;
+    const ops: unknown[] = [{ op: 'upsertNode', partition: 'category', id: 'entries', mode: 'merge', data: { name: 'Entries' } }];
+    const levels: FactEditionChoice[] = [];
+    for (let i = 0; i <= 250; i++) {
+      ops.push({ op: 'upsertNode', partition: 'item', id: at(i), mode: 'merge', data: i === 0 ? { title: 'Usual start', summary: 'The ride usually starts at 9am.' } : { title: `Entry ${i}`, summary: `Rider${i} has entered.` } });
+      ops.push({ op: 'link', item: at(i), category: 'entries', ensureNodes: false });
+      levels.push(i === 0 ? { item: at(i), standing: true } : { item: at(i), edition: '2027' });
+    }
+    const done = await write(s.w.graphs, withEditions({ version: 1, kind: 'mutation', graphId: circleGraphId(s.id), createIfMissing: false, ops } as never, levels));
+    if (!done.ok) throw new Error(done.error.message);
+    must(await s.w.caci.status(s.w.tokens.ann, { text: 'Anything I should know?', scope: scope(s.id) }));
+    expect(JSON.stringify(s.w.modelCalls.at(-1))).toContain('usually starts at 9am');
+    s.failFiling.value = true;
+    must(await s.w.caci.status(s.w.tokens.ann, { text: 'Anything I should know?', scope: scope(s.id) }));
+    expect(JSON.stringify(s.w.modelCalls.at(-1))).not.toContain('usually starts at 9am');
   });
 });

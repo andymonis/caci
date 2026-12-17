@@ -1,8 +1,8 @@
 import type { JsonObject, StorageAdapter } from '../graph_store/index.js';
 import { err, ok, query, type Result } from '../graph_store/index.js';
-import { isCurrentFact, wordsOf } from '../app/index.js';
+import { isCurrentFact, levelKey, sameLevel, wordsOf } from '../app/index.js';
 import type { StatusEntry } from '../llm/index.js';
-import { factDateText, factRange, isDue, isIndexCategoryId, monthCategoryId, monthsOf, overlaps, type DateRange } from '../llm/index.js';
+import { editionCategoryId, factDateText, factRange, isDue, isIndexCategoryId, monthCategoryId, monthsOf, overlaps, type DateRange } from '../llm/index.js';
 import type { Provenance, ResolvedScope } from '../scopes/index.js';
 import type { CaciError } from './errors.js';
 
@@ -51,6 +51,39 @@ export interface StatusContext {
   readonly entriesOutsideWindow: number;
   /** For a check: how many month reads stopped at `maxPerMonth` (so older facts of that month were not read). 0 otherwise. */
   readonly monthsCapped: number;
+}
+
+/** A scope that repeats (R-029): the edition a request is about when it names none, as `defaultEdition` gives it for now. */
+export interface ScopeEdition {
+  readonly current: string;
+}
+
+/** The most years of editions one request reads through their index categories (R-029 D12). */
+export const MAX_ASKED_YEARS = 3;
+/** Facts read from one index category, newest first (R-027 D17: bounded). */
+export const INDEX_READ = 500;
+
+/**
+ * The calendar years a request is about (R-029 D11, D12): "the current one unless the question names another". The years the words
+ * name ("2027"), and the year before or after the current one for "last year" or "next year", in that order and at most
+ * `MAX_ASKED_YEARS`; when they name none, the current edition's year.
+ */
+export function askedYears(current: string, question?: string): string[] {
+  const base = Number(current.slice(0, 4));
+  const years: string[] = [];
+  const text = question ?? '';
+  for (const m of text.matchAll(/\b(19|20|21)\d{2}\b/gu)) years.push(m[0]);
+  if (/\b(last|previous) year\b/iu.test(text)) years.push(String(base - 1));
+  if (/\bnext year\b/iu.test(text)) years.push(String(base + 1));
+  return years.length === 0 ? [String(base)] : [...new Set(years)].slice(0, MAX_ASKED_YEARS);
+}
+
+/** Where a fact stands in a repeating brain's order (D11): 0 an asked year's edition, 1 standing, 2 anything else (and every fact elsewhere). */
+function levelRank(data: JsonObject | undefined, years: readonly string[] | undefined): number {
+  if (years === undefined) return 2;
+  const level = levelKey(data);
+  if (level === 'standing') return 1;
+  return level !== undefined && years.includes(level.slice('edition:'.length, 'edition:'.length + 4)) ? 0 : 2;
 }
 
 /** The window of a check (R-028 D8): its first and last day, `YYYY-MM-DD`, in the asker's zone (R-018 D6, D7). */
@@ -102,6 +135,14 @@ interface Earlier {
   readonly id: string;
   readonly text: string;
   readonly until: number | undefined;
+  /** Its level in a brain that repeats (R-029), as `levelKey` says it. */
+  readonly level?: string;
+}
+
+/** An earlier version as it is kept: what it said, when it was replaced, and its level (R-029). */
+function earlierFrom(n: { readonly id: string; readonly data?: JsonObject }, said: string, at: unknown): Earlier {
+  const level = levelKey(n.data);
+  return { id: n.id, text: said, until: typeof at === 'number' && Number.isSafeInteger(at) ? at : undefined, ...(level === undefined ? {} : { level }) };
 }
 
 /** At most this many earlier versions go with a fact into the context (R-027 D11). */
@@ -111,7 +152,7 @@ const MAX_EARLIER = 3;
  * The earlier versions of a fact, newest first: the facts it superseded, and the facts those superseded, as far as they were
  * read. `byReplacer` maps a fact's id to the facts it replaced.
  */
-function earlierOf(id: string, byReplacer: ReadonlyMap<string, readonly Earlier[]>): Earlier[] {
+function earlierOf(id: string, byReplacer: ReadonlyMap<string, readonly Earlier[]>, level?: string): Earlier[] {
   const out: Earlier[] = [];
   const seen = new Set([id]);
   let frontier = [id];
@@ -124,7 +165,10 @@ function earlierOf(id: string, byReplacer: ReadonlyMap<string, readonly Earlier[
     }
     frontier = next;
   }
-  return out.sort((a, b) => (b.until ?? -1) - (a.until ?? -1) || byText(a.id, b.id)).slice(0, MAX_EARLIER);
+  const sorted = out.sort((a, b) => (b.until ?? -1) - (a.until ?? -1) || byText(a.id, b.id));
+  // R-029 (failure 3): versions of another edition do not take the places of this fact's own; they follow, as many again at most
+  const own = sorted.filter((e) => sameLevel(e.level, level));
+  return [...own.slice(0, MAX_EARLIER), ...sorted.filter((e) => !own.includes(e)).slice(0, MAX_EARLIER)];
 }
 
 /** One line for the earlier versions: `earlier: "about 8am" until 2027-02-08; "…" until …`. */
@@ -197,7 +241,7 @@ export function createStatusContext(adapter: StorageAdapter, limits: StatusConte
           const by = n.data?.['supersededBy'];
           const at = n.data?.['supersededAt'];
           const said = typeof n.data?.['summary'] === 'string' ? oneLine(n.data['summary']) : typeof n.data?.['title'] === 'string' ? oneLine(n.data['title']) : '';
-          if (typeof by === 'string' && said !== '') earlier.set(by, [...(earlier.get(by) ?? []), { id: n.id, text: said, until: typeof at === 'number' && Number.isSafeInteger(at) ? at : undefined }]);
+          if (typeof by === 'string' && said !== '') earlier.set(by, [...(earlier.get(by) ?? []), earlierFrom(n, said, at)]);
           continue;
         }
         if (undatedOnly && factRange(n.data) !== undefined) {
@@ -251,7 +295,7 @@ export function createStatusContext(adapter: StorageAdapter, limits: StatusConte
           const by = n.data?.['supersededBy'];
           const at = n.data?.['supersededAt'];
           const said = typeof n.data?.['summary'] === 'string' ? oneLine(n.data['summary']) : typeof n.data?.['title'] === 'string' ? oneLine(n.data['title']) : '';
-          if (typeof by === 'string' && said !== '' && !(earlier.get(by) ?? []).some((e) => e.id === n.id)) earlier.set(by, [...(earlier.get(by) ?? []), { id: n.id, text: said, until: typeof at === 'number' && Number.isSafeInteger(at) ? at : undefined }]);
+          if (typeof by === 'string' && said !== '' && !(earlier.get(by) ?? []).some((e) => e.id === n.id)) earlier.set(by, [...(earlier.get(by) ?? []), earlierFrom(n, said, at)]);
           continue;
         }
         const range = factRange(n.data);
@@ -312,7 +356,7 @@ export function createStatusContext(adapter: StorageAdapter, limits: StatusConte
           const by = n.data?.['supersededBy'];
           const at = n.data?.['supersededAt'];
           const said = typeof n.data?.['summary'] === 'string' ? oneLine(n.data['summary']) : typeof n.data?.['title'] === 'string' ? oneLine(n.data['title']) : '';
-          if (typeof by === 'string' && said !== '' && !(earlier.get(by) ?? []).some((e) => e.id === n.id)) earlier.set(by, [...(earlier.get(by) ?? []), { id: n.id, text: said, until: typeof at === 'number' && Number.isSafeInteger(at) ? at : undefined }]);
+          if (typeof by === 'string' && said !== '' && !(earlier.get(by) ?? []).some((e) => e.id === n.id)) earlier.set(by, [...(earlier.get(by) ?? []), earlierFrom(n, said, at)]);
           continue;
         }
         const known = facts.get(n.id);
@@ -337,6 +381,40 @@ export function createStatusContext(adapter: StorageAdapter, limits: StatusConte
         })
         .sort((a, b) => b.score - a.score || b.hits - a.hits || (b.when ?? -1) - (a.when ?? -1) || byText(a.id, b.id)),
     );
+  }
+
+  /**
+   * The facts of a repeating scope read through its index categories (R-029 D12): the asked years' editions and the standing facts,
+   * each newest first and at most `INDEX_READ`, so an old fact that still holds, or another year's, is not lost behind the newest 200
+   * of a subject (failure 4). Superseded facts become earlier versions; facts the asker has resolved are left out. Reads only.
+   */
+  async function indexed(r: ResolvedScope, scopeIndex: number, years: readonly string[], now: number, earlier: Map<string, Earlier[]>, resolvedLookup?: ResolvedLookup): Promise<Result<Candidate[], CaciError>> {
+    const found = new Map<string, Candidate>();
+    for (const category of [...years.map((year) => editionCategoryId({ edition: year })), editionCategoryId({ standing: true })]) {
+      const listed = await read(r, { from: { partition: 'category', ids: [category] }, traverse: { depth: 1 }, filter: { partition: 'item' }, return: { shape: 'nodes', includeData: true }, page: { limit: INDEX_READ, order: 'desc' } });
+      if (!listed.ok) return listed;
+      for (const n of (listed.value as NodesOut).nodes) {
+        if (n.partition !== 'item' || found.has(n.id)) continue;
+        if (!isCurrentFact(n.data)) {
+          const by = n.data?.['supersededBy'];
+          const said = typeof n.data?.['summary'] === 'string' ? oneLine(n.data['summary']) : typeof n.data?.['title'] === 'string' ? oneLine(n.data['title']) : '';
+          if (typeof by === 'string' && said !== '' && !(earlier.get(by) ?? []).some((e) => e.id === n.id)) earlier.set(by, [...(earlier.get(by) ?? []), earlierFrom(n, said, n.data?.['supersededAt'])]);
+          continue;
+        }
+        found.set(n.id, { scopeIndex, id: n.id, when: timeOf(n.id, n.data, now), data: n.data });
+      }
+    }
+    let ids = [...found.keys()];
+    if (resolvedLookup !== undefined && ids.length > 0) {
+      try {
+        const done = new Set<string>();
+        for (let at = 0; at < ids.length; at += RESOLVED_BATCH) for (const id of await resolvedLookup(r, ids.slice(at, at + RESOLVED_BATCH))) done.add(id);
+        ids = ids.filter((id) => !done.has(id));
+      } catch {
+        // as for the newest facts: without the lookup nothing is left out for that reason
+      }
+    }
+    return ok(ids.map((id) => found.get(id) as Candidate));
   }
 
   /** Category names (or ids) for the given items, from edges read through named seeds. */
@@ -369,7 +447,11 @@ export function createStatusContext(adapter: StorageAdapter, limits: StatusConte
      * the window by date, then undated facts newest first; any other dated fact is left out and counted. With no dated facts the
      * context is the same as without a window.
      */
-    async read(readable: readonly ResolvedScope[], now: number, resolvedLookup?: ResolvedLookup, question?: string, window?: CheckWindow): Promise<Result<StatusContext, CaciError>> {
+    /**
+     * `editions`, in the order of `readable`, says which scopes repeat and their current edition (R-029): their asked years' and
+     * standing facts are read through the index categories and come before the newest, the asked edition first (D11, D12).
+     */
+    async read(readable: readonly ResolvedScope[], now: number, resolvedLookup?: ResolvedLookup, question?: string, window?: CheckWindow, editions: ReadonlyArray<ScopeEdition | undefined> = []): Promise<Result<StatusContext, CaciError>> {
       const perScope: Array<{ items: Candidate[]; read: number; resolved: number; unavailable: boolean; earlier: Map<string, Earlier[]>; datedSkipped: Set<string> } | undefined> = [];
       for (let at = 0; at < readable.length; at += settings.maxConcurrentReads) {
         const chunk = readable.slice(at, at + settings.maxConcurrentReads);
@@ -384,6 +466,24 @@ export function createStatusContext(adapter: StorageAdapter, limits: StatusConte
       const newest = perScope.flatMap((s) => s?.items ?? []);
       const totalRead = perScope.reduce((n, s) => n + (s?.read ?? 0), 0);
       newest.sort((a, b) => (b.when ?? -1) - (a.when ?? -1) || a.scopeIndex - b.scopeIndex || byText(a.id, b.id));
+      // R-029 D12: a repeating scope's asked years and standing facts, through its index categories
+      const yearsOf = editions.map((e) => (e === undefined ? undefined : askedYears(e.current, question)));
+      const rankOf = (c: Candidate): number => levelRank(c.data, yearsOf[c.scopeIndex]);
+      const fromIndex: Candidate[] = [];
+      for (const [index, r] of readable.entries()) {
+        const years = yearsOf[index];
+        const scope = perScope[index];
+        if (years === undefined || scope === undefined) continue;
+        const got = await indexed(r, index, years, now, scope.earlier, resolvedLookup);
+        if (!got.ok) {
+          if (r.scope.kind === 'circle' && isMissingGraph(got.error)) continue;
+          return got;
+        }
+        // at most as many as a scope's newest (`maxPerScope`) of the asked editions, and as many again of the standing facts, each
+        // newest first, so the index widens what can be chosen without making every answer much longer to read
+        const newestFirst = (a: Candidate, b: Candidate): number => (b.when ?? -1) - (a.when ?? -1) || byText(a.id, b.id);
+        fromIndex.push(...got.value.filter((c) => rankOf(c) === 0).sort(newestFirst).slice(0, settings.maxPerScope), ...got.value.filter((c) => rankOf(c) === 1).sort(newestFirst).slice(0, settings.maxPerScope));
+      }
       let found: Array<Candidate & { readonly score: number; readonly hits: number }> = [];
       if (question !== undefined) {
         for (const [index, r] of readable.entries()) {
@@ -393,7 +493,16 @@ export function createStatusContext(adapter: StorageAdapter, limits: StatusConte
           if (!got.ok) return got;
           found.push(...got.value);
         }
-        found = found.sort((a, b) => b.score - a.score || b.hits - a.hits || (b.when ?? -1) - (a.when ?? -1) || a.scopeIndex - b.scopeIndex || byText(a.id, b.id));
+        // the index's facts are ranked with those found by words (R-029 D11): what the question's words match first, then the asked
+        // edition, standing facts and the rest; a scope that does not repeat has one rank, so its order is as before
+        const wanted = wordsOf(question);
+        const textWords = (data: JsonObject | undefined): Set<string> => wordsOf(['title', 'summary', 'key'].map((k) => (typeof data?.[k] === 'string' ? data[k] : '')).join(' '));
+        const there = new Set(found.map((c) => `${c.scopeIndex}:${c.id}`));
+        for (const c of fromIndex) if (!there.has(`${c.scopeIndex}:${c.id}`)) found.push({ ...c, score: [...textWords(c.data)].filter((w) => wanted.has(w)).length, hits: 0 });
+        found = found.sort((a, b) => Number(a.score === 0) - Number(b.score === 0) || rankOf(a) - rankOf(b) || b.score - a.score || b.hits - a.hits || (b.when ?? -1) - (a.when ?? -1) || a.scopeIndex - b.scopeIndex || byText(a.id, b.id));
+      } else {
+        // a check or a plain status: the asked edition's facts, then the standing ones, each newest first, before the newest of all
+        found = fromIndex.map((c) => ({ ...c, score: 0, hits: 0 })).sort((a, b) => rankOf(a) - rankOf(b) || (b.when ?? -1) - (a.when ?? -1) || a.scopeIndex - b.scopeIndex || byText(a.id, b.id));
       }
       // a check (R-028 D8, D9): the dated facts of its window come first, read through the months
       let dated: Candidate[] = [];
@@ -421,7 +530,9 @@ export function createStatusContext(adapter: StorageAdapter, limits: StatusConte
         datedRead = dated.length;
       }
       const first = new Set([...dated, ...found].map((c) => `${c.scopeIndex}:${c.id}`));
-      const all: Candidate[] = [...dated, ...found.filter((c) => !dated.some((d) => d.scopeIndex === c.scopeIndex && d.id === c.id)), ...newest.filter((c) => !first.has(`${c.scopeIndex}:${c.id}`))];
+      // a check takes its dated facts from the months only: an index fact with a date outside the window stays out, as before
+      const inChecks = (c: Candidate): boolean => window === undefined || factRange(c.data) === undefined;
+      const all: Candidate[] = [...dated, ...found.filter((c) => !dated.some((d) => d.scopeIndex === c.scopeIndex && d.id === c.id) && inChecks(c)), ...newest.filter((c) => !first.has(`${c.scopeIndex}:${c.id}`))];
 
       // Take the facts found for the question, then the newest, until the budget is spent. Category names are read only for the
       // items that were taken.
@@ -432,7 +543,7 @@ export function createStatusContext(adapter: StorageAdapter, limits: StatusConte
       let undatedUsed = 0;
       for (const c of all) {
         const where = whereOf((readable[c.scopeIndex] as ResolvedScope).provenance);
-        const size = textOf(c.data, [], settings.maxEntryChars, earlierOf(c.id, perScope[c.scopeIndex]?.earlier ?? new Map())).length + where.length + 30; // 30 for the category names that may be added
+        const size = textOf(c.data, [], settings.maxEntryChars, earlierOf(c.id, perScope[c.scopeIndex]?.earlier ?? new Map(), levelKey(c.data))).length + where.length + 30; // 30 for the category names that may be added
         if (used + size > budget) break;
         if (window !== undefined && !isDated.has(`${c.scopeIndex}:${c.id}`)) {
           if (undatedUsed + size > settings.maxCheckUndatedChars) break; // the undated come last, so nothing after this one is taken
@@ -452,7 +563,7 @@ export function createStatusContext(adapter: StorageAdapter, limits: StatusConte
       }
       for (const c of chosen) {
         const scope = readable[c.scopeIndex] as ResolvedScope;
-        const history = earlierOf(c.id, perScope[c.scopeIndex]?.earlier ?? new Map());
+        const history = earlierOf(c.id, perScope[c.scopeIndex]?.earlier ?? new Map(), levelKey(c.data));
         entries.push(Object.freeze({ where: whereOf(scope.provenance), text: textOf(c.data, names.get(c.scopeIndex)?.get(c.id) ?? [], settings.maxEntryChars, history), ...(c.when === undefined ? {} : { when: c.when }) }));
         provenance.push(scope.provenance);
         ids.push(c.id);

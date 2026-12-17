@@ -945,7 +945,15 @@ export function createCaciController(init: CaciControllerInit): CaciController {
           if (!w.ok) return err({ source: 'llm' as const, error: w.error });
           window = { fromDay: w.value.fromDay, toDay: w.value.toDay };
         }
-        const context = await statusContext.read(all.value, clock(), lookup, check === undefined && pulse !== true ? text : undefined, window);
+        // R-029 D12: which scopes repeat, and the edition a request is about when it names none; one that cannot be read is answered as before
+        const editions = await Promise.all(
+          all.value.map(async (r) => {
+            if (r.scope.kind !== 'circle' || init.editions === undefined) return undefined;
+            const filing = await init.editions.filing(r.scope.circleId, clock(), timeZone).catch(() => undefined);
+            return filing === undefined ? undefined : { current: filing.current };
+          }),
+        );
+        const context = await statusContext.read(all.value, clock(), lookup, check === undefined && pulse !== true ? text : undefined, window, editions);
         if (!context.ok) return context;
         reportResolutions(context.value.resolutionsUnavailable);
         statusHourly.record(userId, clock()); // the model is about to be asked

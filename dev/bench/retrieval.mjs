@@ -41,6 +41,23 @@ try {
   const started = Date.now();
   await writeSeedFacts(lib, adapter, 'g', all);
   const built = Date.now() - started;
+  // R-029 D12: half the facts filed under an edition's year (2026 and 2027 alternately) and one in ten standing, as filing links them
+  const ids = [];
+  let cursor = null;
+  do {
+    const items = await graph.query(adapter, { version: 1, graphId: 'g', from: { all: true }, filter: { partition: 'item' }, return: { shape: 'ids' }, page: { limit: 1000, cursor } });
+    if (!items.ok) throw new Error(items.error.message);
+    ids.push(...items.value.ids.map((x) => x.id));
+    cursor = items.value.nextCursor;
+  } while (cursor !== null);
+  const levels = ids.flatMap((id, i) => (i % 10 === 0 ? [{ item: id, standing: true }] : i % 2 === 0 ? [{ item: id, edition: i % 4 === 0 ? '2027' : '2026' }] : []));
+  const editionFacts = levels.length;
+  for (let at = 0; at < levels.length; at += 400) {
+    const part = levels.slice(at, at + 400);
+    const linked = app.withEditions({ version: 1, kind: 'mutation', graphId: 'g', createIfMissing: false, ops: part.map((l) => ({ op: 'upsertNode', partition: 'item', id: l.item, mode: 'merge', data: {} })) }, part);
+    const done = await graph.write(adapter, linked);
+    if (!done.ok) throw new Error(done.error.message);
+  }
   // what one member of an individual brain of this size might see; a new view for each answer, as a request makes
   const hidden = (data) => (/hydra/.test(data?.key ?? '') ? /rider\d/i.test(data?.summary ?? '') : [...String(data?.key)].reduce((h, ch) => (h * 31 + ch.charCodeAt(0)) >>> 0, 7) % 20 !== 0);
   const readers = { '': () => (a) => a, ', as a member': () => { const view = viewOfGraph(adapter, 'g', (data) => !hidden(data)); return () => view; } };
@@ -58,6 +75,17 @@ try {
     const p50 = percentile(times, 50);
     const p95 = percentile(times, 95);
     process.stdout.write(`retrieval on SQLite${as}: ${all.length} facts (built in ${(built / 1000).toFixed(1)} s); ${samples} questions: p50 ${p50.toFixed(1)} ms, p95 ${p95.toFixed(1)} ms, max ${times.at(-1).toFixed(1)} ms; target under ${TARGET_MS} ms at p95: ${p95 < TARGET_MS ? 'ok' : 'OVER TARGET'}\n`);
+    // the same questions in a brain that repeats (R-029 D12): the asked years' and the standing index categories are read as well
+    const yearly = [];
+    for (let i = 0; i < samples; i++) {
+      const t = performance.now();
+      const r = await createStatusContext(adapter).read([scopeFor(reader)], Date.now(), undefined, `${questions[i % questions.length]} And in 2026?`, undefined, [{ current: '2027' }]);
+      yearly.push(performance.now() - t);
+      if (!r.ok) throw new Error(JSON.stringify(r.error));
+    }
+    yearly.sort((a, b) => a - b);
+    const y95 = percentile(yearly, 95);
+    process.stdout.write(`retrieval on SQLite${as}, as a brain that repeats (${editionFacts} facts in the index): p50 ${percentile(yearly, 50).toFixed(1)} ms, p95 ${y95.toFixed(1)} ms, max ${yearly.at(-1).toFixed(1)} ms; target under ${TARGET_MS} ms at p95: ${y95 < TARGET_MS ? 'ok' : 'OVER TARGET'}\n`);
     // a check (R-028 D15): Coming up from 20 May 2027, through the window's months and the lookback, then the newest undated facts
     const checks = [];
     for (let i = 0; i < samples; i++) {
