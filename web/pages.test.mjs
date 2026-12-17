@@ -89,7 +89,7 @@ describe('nothing is kept in the browser and nothing is sent anywhere else', () 
   it('the only requests are to the account, circle and invitation routes, by path', () => {
     const paths = new Set();
     for (const name of scripts) for (const m of code(read(name)).matchAll(/['"`](\/[^'"`\s]*)['"`]/g)) paths.add(m[1]);
-    expect([...paths].sort()).toEqual(['/api/brain', '/api/brain/categories', '/api/brain/category', '/api/brain/item', '/api/brain/scopes', '/api/capture/mode', '/api/capture/proposals/${p}', '/api/capture/proposals/${p}/approve', '/api/capture/proposals/${p}/reject', '/api/capture/propose', '/api/circles', '/api/circles/${c}', '/api/circles/${c}/entries', '/api/circles/${c}/entries/${h}/facts', '/api/circles/${c}/entries/${h}/notes', '/api/circles/${c}/entries/${h}/notes/${n}', '/api/circles/${c}/entries/${h}/person', '/api/circles/${c}/grants', '/api/circles/${c}/grants/${u}', '/api/circles/${c}/invitations', '/api/circles/${c}/invitations/${i}', '/api/circles/${c}/join-links', '/api/circles/${c}/join-links/${l}', '/api/circles/${c}/join-requests', '/api/circles/${c}/join-requests/${r}/approve', '/api/circles/${c}/join-requests/${r}/decline', '/api/circles/${c}/leave', '/api/circles/${c}/members', '/api/circles/${c}/members/${u}', '/api/circles/${c}/shared', '/api/circles/${c}/shared/${u}/categories', '/api/circles/${c}/shared/${u}/category', '/api/circles/${c}/shared/${u}/item', '/api/facts/resolve', '/api/facts/unresolve', '/api/facts/verbs', '/api/graph/categories', '/api/graph/category', '/api/graph/item', '/api/invitations', '/api/invitations/${i}/accept', '/api/invitations/${i}/decline', '/api/join', '/api/join-requests', '/api/join/preview', '/api/ledger${q.text}', '/api/ledger/source?scope=${text}&id=${encodeURIComponent(id)}', '/api/login', '/api/logout', '/api/me', '/api/me/agent-tokens', '/api/me/agent-tokens/${id}', '/api/me/password', '/api/register', '/api/status']);
+    expect([...paths].sort()).toEqual(['/api/brain', '/api/brain/categories', '/api/brain/category', '/api/brain/item', '/api/brain/scopes', '/api/capture/mode', '/api/capture/proposals/${p}', '/api/capture/proposals/${p}/approve', '/api/capture/proposals/${p}/reject', '/api/capture/propose', '/api/circles', '/api/circles/${c}', '/api/circles/${c}/editions', '/api/circles/${c}/editions/${l}', '/api/circles/${c}/entries', '/api/circles/${c}/entries/${h}/facts', '/api/circles/${c}/entries/${h}/notes', '/api/circles/${c}/entries/${h}/notes/${n}', '/api/circles/${c}/entries/${h}/person', '/api/circles/${c}/grants', '/api/circles/${c}/grants/${u}', '/api/circles/${c}/invitations', '/api/circles/${c}/invitations/${i}', '/api/circles/${c}/join-links', '/api/circles/${c}/join-links/${l}', '/api/circles/${c}/join-requests', '/api/circles/${c}/join-requests/${r}/approve', '/api/circles/${c}/join-requests/${r}/decline', '/api/circles/${c}/leave', '/api/circles/${c}/members', '/api/circles/${c}/members/${u}', '/api/circles/${c}/shared', '/api/circles/${c}/shared/${u}/categories', '/api/circles/${c}/shared/${u}/category', '/api/circles/${c}/shared/${u}/item', '/api/facts/resolve', '/api/facts/unresolve', '/api/facts/verbs', '/api/graph/categories', '/api/graph/category', '/api/graph/item', '/api/invitations', '/api/invitations/${i}/accept', '/api/invitations/${i}/decline', '/api/join', '/api/join-requests', '/api/join/preview', '/api/ledger${q.text}', '/api/ledger/source?scope=${text}&id=${encodeURIComponent(id)}', '/api/login', '/api/logout', '/api/me', '/api/me/agent-tokens', '/api/me/agent-tokens/${id}', '/api/me/password', '/api/register', '/api/status']);
   });
 });
 
@@ -138,7 +138,7 @@ describe('the page', () => {
 
   it('every form is a post with browser validation off, so a failed script can never put a password in an address', () => {
     const forms = tags.filter((t) => t.name === 'form');
-    expect(forms).toHaveLength(8);
+    expect(forms).toHaveLength(9); // with the date form of each edition (R-029), in its template
     for (const f of forms) {
       expect(attr(f, 'method')).toBe('post');
       expect(f.attrs).toMatch(/\bnovalidate\b/);
@@ -179,10 +179,19 @@ describe('the page', () => {
   it('gives every field a visible label, a name and the right autocomplete value', () => {
     const labels = new Set(tags.filter((t) => t.name === 'label').map((t) => attr(t, 'for')));
     const inputs = tags.filter((t) => t.name === 'input' && Boolean(attr(t, 'id')));
-    expect(inputs).toHaveLength(16);
-    // the choice of who sees what is two radio buttons in a group with a legend, the one that shows less chosen, each with a line that explains it
+    expect(inputs).toHaveLength(22);
+    // the choice of who sees what is two radio buttons in a group with a legend, the one that shows less chosen, each with a line that explains it;
+    // whether it repeats (R-029) is four in a group whose legend and hint describe them all, "Does not repeat" chosen
     const radios = inputs.filter((t) => attr(t, 'type') === 'radio');
-    expect(radios.map((t) => [attr(t, 'id'), attr(t, 'name'), attr(t, 'value'), attr(t, 'aria-describedby')])).toEqual(['individual', 'shared'].map((v) => [`create-visibility-${v}`, 'visibility', v, `create-visibility-${v}-hint`]));
+    expect(radios.map((t) => [attr(t, 'id'), attr(t, 'name'), attr(t, 'value'), attr(t, 'aria-describedby')])).toEqual([
+      ...['individual', 'shared'].map((v) => [`create-visibility-${v}`, 'visibility', v, `create-visibility-${v}-hint`]),
+      ...['no', 'weekly', 'monthly', 'yearly'].map((v) => [`create-repeats-${v}`, 'repeats', v, undefined]),
+    ]);
+    expect(html).toMatch(/<fieldset class="field" aria-describedby="create-repeats-hint create-repeats-error">\s*<legend>Does it repeat\?<\/legend>/);
+    expect(html).toMatch(/id="create-repeats-no"[^>]* checked>/);
+    for (const v of ['weekly', 'monthly', 'yearly']) expect(html).not.toMatch(new RegExp(`id="create-repeats-${v}"[^>]* checked>`));
+    expect(html).toMatch(/<select id="create-weekday" name="weekday"/);
+    expect(html).toMatch(/<label for="create-weekday">Day of the week<\/label>/);
     expect(html).toMatch(/<legend>Who sees what<\/legend>/);
     expect(html).toMatch(/id="create-visibility-individual"[^>]* checked>/);
     expect(html).not.toMatch(/id="create-visibility-shared"[^>]* checked>/);
@@ -203,6 +212,12 @@ describe('the page', () => {
       'join-uses': ['text', 'off'],
       'create-visibility-individual': ['radio', 'off'],
       'create-visibility-shared': ['radio', 'off'],
+      'create-repeats-no': ['radio', 'off'],
+      'create-repeats-weekly': ['radio', 'off'],
+      'create-repeats-monthly': ['radio', 'off'],
+      'create-repeats-yearly': ['radio', 'off'],
+      'create-first-edition': ['text', 'off'],
+      'create-first-date': ['date', 'off'],
     };
     for (const input of inputs) {
       const id = attr(input, 'id');
@@ -239,8 +254,8 @@ describe('the page', () => {
 describe('the templates and the address bar', () => {
   const templates = [...html.matchAll(/<template\b[^>]*\bid="([^"]+)"[^>]*>([\s\S]*?)<\/template>/g)].map((m) => ({ id: m[1], body: m[2] }));
 
-  it('there are nineteen row templates, with no ids (a clone would repeat them), no scripts, no handlers and no links of their own', () => {
-    expect(templates.map((t) => t.id).sort()).toEqual(['audience-row-template', 'capture-conflict-template', 'capture-line-template', 'capture-op-template', 'capture-scope-option-template', 'category-row-template', 'circle-invitation-row-template', 'circle-row-template', 'data-row-template', 'invitation-row-template', 'item-category-row-template', 'item-row-template', 'join-link-row-template', 'join-request-row-template', 'member-row-template', 'my-request-row-template', 'share-choice-template', 'share-row-template', 'shared-person-row-template']);
+  it('there are twenty row templates, with no ids (a clone would repeat them), no scripts, no handlers and no links of their own', () => {
+    expect(templates.map((t) => t.id).sort()).toEqual(['audience-row-template', 'capture-conflict-template', 'capture-line-template', 'capture-op-template', 'capture-scope-option-template', 'category-row-template', 'circle-invitation-row-template', 'circle-row-template', 'data-row-template', 'edition-row-template', 'invitation-row-template', 'item-category-row-template', 'item-row-template', 'join-link-row-template', 'join-request-row-template', 'member-row-template', 'my-request-row-template', 'share-choice-template', 'share-row-template', 'shared-person-row-template']);
     for (const t of templates) {
       expect(t.body, t.id).not.toMatch(/\sid\s*=/i);
       expect(t.body, t.id).not.toMatch(/<script|\son[a-z]+\s*=|\sstyle\s*=|\shref\s*=|\ssrc\s*=/i);
@@ -263,7 +278,9 @@ describe('the templates and the address bar', () => {
   it('the one tick box in a template is inside its label, so the whole line is its label', () => {
     const boxes = templates.flatMap((t) => [...t.body.matchAll(/<label>[\s\S]*?<input type="checkbox"[^>]*>[\s\S]*?<\/label>/g)]);
     expect(boxes).toHaveLength(1);
-    expect(templates.flatMap((t) => [...t.body.matchAll(/<input\b/g)])).toHaveLength(1);
+    // and the one other input is an edition's date (R-029), inside its label too
+    expect(templates.flatMap((t) => [...t.body.matchAll(/<input\b/g)])).toHaveLength(2);
+    expect(html).toMatch(/<label>Date <input data-slot="input" type="date" autocomplete="off"><\/label>/);
   });
 
   it('only the entry point touches the address bar', () => {

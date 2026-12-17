@@ -34,8 +34,32 @@ export function checkCircle(input) {
   const description = typeof raw.description === 'string' ? raw.description.trim() : '';
   if (raw.description !== undefined && typeof raw.description !== 'string') errors.description = 'Please check the description.';
   else if (length(description) > DESCRIPTION_MAX) errors.description = `A description is at most ${DESCRIPTION_MAX} characters.`;
+  // R-029: whether it repeats, with what each kind needs; only checked when it is given (renaming never sends it)
+  const repeat = {};
+  if (raw.repeats !== undefined && raw.repeats !== 'no') {
+    if (!['weekly', 'monthly', 'yearly'].includes(raw.repeats)) errors.repeats = 'Choose whether the circle repeats.';
+    else if (raw.repeats === 'weekly') {
+      if (!WEEKDAYS.includes(raw.weekday)) errors.weekday = 'Choose the day of the week.';
+      else Object.assign(repeat, { repeats: 'weekly', weekday: raw.weekday });
+    } else if (raw.repeats === 'monthly') Object.assign(repeat, { repeats: 'monthly' });
+    else {
+      const year = typeof raw.firstEdition === 'string' ? raw.firstEdition.trim() : '';
+      const date = typeof raw.firstDate === 'string' ? raw.firstDate.trim() : '';
+      if (!/^\d{4}$/.test(year)) errors.firstEdition = 'Enter the year of the first edition, such as 2027.';
+      else if (date !== '' && !(realDay(date) && date.startsWith(`${year}-`))) errors.firstDate = `The date must be a day in ${year}.`;
+      else Object.assign(repeat, { repeats: 'yearly', firstEdition: year, ...(date === '' ? {} : { firstDate: date }) });
+    }
+  }
   if (Object.keys(errors).length > 0) return { ok: false, errors };
-  return { ok: true, value: { name, ...(description === '' ? {} : { description }), ...(raw.visibility === 'individual' || raw.visibility === 'shared' ? { visibility: raw.visibility } : {}) } };
+  return { ok: true, value: { name, ...(description === '' ? {} : { description }), ...(raw.visibility === 'individual' || raw.visibility === 'shared' ? { visibility: raw.visibility } : {}), ...repeat } };
+}
+
+const WEEKDAYS = Object.freeze(['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday']);
+/** A real calendar day written `YYYY-MM-DD`. */
+export function realDay(text) {
+  if (typeof text !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(text)) return false;
+  const d = new Date(`${text}T12:00:00Z`);
+  return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === text;
 }
 
 const emptyList = () => ({ status: 'idle', items: [], nextCursor: null, error: null, stale: false });

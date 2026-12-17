@@ -412,3 +412,23 @@ describe('construction', () => {
     expect(() => createCirclesSession({ client: {} })).toThrow(TypeError);
   });
 });
+
+describe('checkCircle and whether it repeats (R-029)', async () => {
+  const { checkCircle } = await import('./circles-session.js');
+  const { checkEditionDate } = await import('./circle-session.js');
+  it('each kind with what it needs; refusals name the field', () => {
+    expect(checkCircle({ name: 'x', repeats: 'weekly', weekday: 'friday' })).toEqual({ ok: true, value: { name: 'x', repeats: 'weekly', weekday: 'friday' } });
+    expect(checkCircle({ name: 'x', repeats: 'monthly', weekday: 'friday' })).toEqual({ ok: true, value: { name: 'x', repeats: 'monthly' } });
+    expect(checkCircle({ name: 'x', repeats: 'yearly', firstEdition: ' 2027 ', firstDate: '2027-02-28' })).toEqual({ ok: true, value: { name: 'x', repeats: 'yearly', firstEdition: '2027', firstDate: '2027-02-28' } });
+    expect(checkCircle({ name: 'x', repeats: 'no' })).toEqual({ ok: true, value: { name: 'x' } });
+    expect(checkCircle({ name: 'x', repeats: 'daily' }).errors).toEqual({ repeats: 'Choose whether the circle repeats.' });
+    expect(checkCircle({ name: 'x', repeats: 'weekly', weekday: 'Friday' }).errors).toEqual({ weekday: 'Choose the day of the week.' });
+    expect(checkCircle({ name: 'x', repeats: 'yearly', firstEdition: '27' }).errors).toEqual({ firstEdition: 'Enter the year of the first edition, such as 2027.' });
+    for (const d of ['2027-02-29', '2028-01-01', '6 June']) expect(checkCircle({ name: 'x', repeats: 'yearly', firstEdition: '2027', firstDate: d }).errors, d).toEqual({ firstDate: 'The date must be a day in 2027.' });
+  });
+  it('an edition\'s date: empty clears it, else a real day in its year', () => {
+    expect(checkEditionDate('2027', '')).toEqual({ ok: true, value: null });
+    expect(checkEditionDate('2027', ' 2027-06-06 ')).toEqual({ ok: true, value: '2027-06-06' });
+    for (const d of ['2028-06-06', '2027-02-30', 'soon']) expect(checkEditionDate('2027', d), d).toEqual({ ok: false, message: 'The date must be a day in 2027.' });
+  });
+});

@@ -346,3 +346,45 @@ describe('what a person is told', () => {
     for (const bad of [undefined, null, 'fetch', {}]) expect(() => createCirclesClient({ fetchFn: bad })).toThrow(TypeError);
   });
 });
+
+describe('circles that repeat (R-029)', () => {
+  it('a circle says how it repeats and its day; a wrong value is a server problem', async () => {
+    const { client } = fake({ status: 200, body: { circle: { ...CIRCLE, repeats: 'weekly', weekday: 'thursday' } } });
+    expect((await client.getCircle(C)).value).toMatchObject({ repeats: 'weekly', weekday: 'thursday' });
+    for (const bad of [{ repeats: 'daily' }, { weekday: 'Thursday' }]) {
+      const { client: c2 } = fake({ status: 200, body: { circle: { ...CIRCLE, ...bad } } });
+      expect((await c2.getCircle(C)).error.kind, JSON.stringify(bad)).toBe('server');
+    }
+  });
+
+  it('creating sends only what the kind needs', async () => {
+    const { calls, client } = fake({ status: 201, body: { circle: CIRCLE } });
+    await client.createCircle({ name: 'a', repeats: 'weekly', weekday: 'monday', firstEdition: '2027' });
+    await client.createCircle({ name: 'b', repeats: 'yearly', weekday: 'monday', firstEdition: '2027', firstDate: '' });
+    await client.createCircle({ name: 'c', repeats: 'no', weekday: 'monday' });
+    await client.createCircle({ name: 'd', repeats: 'sometimes' });
+    expect(calls.map((c) => c.body)).toEqual([{ name: 'a', repeats: 'weekly', weekday: 'monday' }, { name: 'b', repeats: 'yearly', firstEdition: '2027' }, { name: 'c' }, { name: 'd' }]);
+  });
+
+  it('editions are listed and dated by their routes; a label not in an edition\'s shape is never put in a path', async () => {
+    const { calls, client } = fake((path) => (path.endsWith('/editions') ? { status: 200, body: { items: [{ label: '2027', date: '2027-06-06' }, { label: '2028' }] } } : { status: 200, body: { edition: { label: '2028', date: '2028-06-04' } } }));
+    expect((await client.listEditions(C)).value.items).toEqual([{ label: '2027', date: '2027-06-06' }, { label: '2028' }]);
+    expect((await client.setEditionDate(C, '2028', '2028-06-04')).value).toEqual({ label: '2028', date: '2028-06-04' });
+    await client.setEditionDate(C, '2028', null);
+    expect(calls.map((c) => [c.init.method, c.path, c.body])).toEqual([['GET', `/api/circles/${C}/editions`, undefined], ['PATCH', `/api/circles/${C}/editions/2028`, { date: '2028-06-04' }], ['PATCH', `/api/circles/${C}/editions/2028`, { date: null }]]);
+    for (const bad of ['../x', '2028/1', '28', '2028-6', '']) {
+      const r = await client.setEditionDate(C, bad, '2028-06-04');
+      expect(r.error, bad).toMatchObject({ kind: 'not-found', what: 'edition' });
+    }
+    expect(calls).toHaveLength(3);
+  });
+
+  it('a list or an edition that is not shaped right is a server problem, and a missing edition is said in words', async () => {
+    for (const body of [{ items: [{ label: '2027', date: 'June' }] }, { items: [{ label: 'x' }] }, { items: 'no' }]) {
+      const { client } = fake({ status: 200, body });
+      expect((await client.listEditions(C)).error.kind, JSON.stringify(body)).toBe('server');
+    }
+    const { client } = fake(err(404, { code: 'NOT_FOUND', message: 'no such edition' }));
+    expect((await client.setEditionDate(C, '2031', null)).error).toMatchObject({ kind: 'not-found', what: 'edition', message: 'No such edition in this circle.' });
+  });
+});

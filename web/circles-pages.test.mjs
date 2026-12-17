@@ -163,6 +163,79 @@ describe('making a circle', () => {
     expect(page.el('create-visibility-individual').checked).toBe(true);
   });
 
+  it('whether it repeats (R-029): the day shows only for weekly, the year and date only for yearly, and what each needs is sent', async () => {
+    const { page, svc } = await start({ 'POST /api/circles': { status: 201, body: { circle: circle(7, { repeats: 'weekly', weekday: 'thursday' }) } } }, '#/circles');
+    const sent = () => svc.calls.filter((c) => c.key === 'POST /api/circles').map((c) => c.body);
+    expect(page.el('create-weekday-field').hidden).toBe(true);
+    expect(page.el('create-yearly-fields').hidden).toBe(true);
+    page.el('create-repeats-weekly').checked = true;
+    page.el('create-repeats-weekly').fire('change');
+    expect(page.el('create-weekday-field').hidden).toBe(false);
+    expect(page.el('create-yearly-fields').hidden).toBe(true);
+    fill(page, 'create', { name: 'Yoga', weekday: 'thursday' });
+    page.el('create-form').fire('submit');
+    await settle();
+    expect(sent()).toEqual([{ name: 'Yoga', visibility: 'individual', repeats: 'weekly', weekday: 'thursday' }]);
+    // back to the start for the next one
+    expect(page.el('create-repeats-no').checked).toBe(true);
+    expect(page.el('create-repeats-weekly').checked).toBe(false);
+    expect(page.el('create-weekday-field').hidden).toBe(true);
+    expect(page.el('create-weekday').value).toBe('');
+  });
+
+  it('yearly sends the first edition and its date, or no date; monthly sends nothing more; "does not repeat" sends nothing of it', async () => {
+    const answers = { 'POST /api/circles': { status: 201, body: { circle: circle(7) } } };
+    const make = async (choice, values) => {
+      const { page, svc } = await start(answers, '#/circles');
+      page.el(`create-repeats-${choice}`).checked = true;
+      page.el(`create-repeats-${choice}`).fire('change');
+      fill(page, 'create', { name: 'Hydra', ...values });
+      page.el('create-form').fire('submit');
+      await settle();
+      return { page, body: svc.calls.find((c) => c.key === 'POST /api/circles')?.body };
+    };
+    const y = await make('yearly', { 'first-edition': ' 2027 ', 'first-date': '2027-06-06' });
+    expect(y.body).toEqual({ name: 'Hydra', visibility: 'individual', repeats: 'yearly', firstEdition: '2027', firstDate: '2027-06-06' });
+    expect(y.page.el('create-first-edition').value).toBe('');
+    expect((await make('yearly', { 'first-edition': '2027' })).body).toEqual({ name: 'Hydra', visibility: 'individual', repeats: 'yearly', firstEdition: '2027' });
+    expect((await make('monthly', {})).body).toEqual({ name: 'Hydra', visibility: 'individual', repeats: 'monthly' });
+    expect((await make('no', {})).body).toEqual({ name: 'Hydra', visibility: 'individual' });
+  });
+
+  it('a missing day, year or a date outside the year is refused before anything is sent, beside its field, with the focus there', async () => {
+    const { page, svc } = await start({}, '#/circles');
+    page.el('create-repeats-weekly').checked = true;
+    fill(page, 'create', { name: 'Yoga' });
+    page.el('create-form').fire('submit');
+    await settle();
+    expect(page.el('create-weekday-error').textContent).toBe('Choose the day of the week.');
+    expect(page.el('create-weekday').getAttribute('aria-invalid')).toBe('true');
+    expect(page.focused().id).toBe('create-weekday');
+    page.el('create-repeats-weekly').checked = false;
+    page.el('create-repeats-yearly').checked = true;
+    page.el('create-form').fire('submit');
+    await settle();
+    expect(page.el('create-weekday-error').hidden).toBe(true);
+    expect(page.el('create-first-edition-error').textContent).toBe('Enter the year of the first edition, such as 2027.');
+    expect(page.focused().id).toBe('create-first-edition');
+    fill(page, 'create', { 'first-edition': '2027', 'first-date': '2028-06-06' });
+    page.el('create-form').fire('submit');
+    await settle();
+    expect(page.el('create-first-date-error').textContent).toBe('The date must be a day in 2027.');
+    expect(page.focused().id).toBe('create-first-date');
+    expect(svc.keys().filter((k) => k.startsWith('POST'))).toEqual([]);
+  });
+
+  it("the service's refusal of a repeat field is shown beside that field", async () => {
+    const { page } = await start({ 'POST /api/circles': refuse(422, 'INVALID_INPUT', 'firstDate must be a day in 2027', { field: 'firstDate' }) }, '#/circles');
+    page.el('create-repeats-yearly').checked = true;
+    fill(page, 'create', { name: 'Hydra', 'first-edition': '2027', 'first-date': '2027-06-06' });
+    page.el('create-form').fire('submit');
+    await settle();
+    expect(page.el('create-first-date-error').textContent).toBe('firstDate must be a day in 2027');
+    expect(page.focused().id).toBe('create-first-date');
+  });
+
   it('an empty or too-long name is refused before anything is sent, beside its field, with the focus there', async () => {
     const { page, svc } = await start({}, '#/circles');
     page.el('create-form').fire('submit');

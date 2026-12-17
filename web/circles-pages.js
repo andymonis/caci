@@ -26,10 +26,28 @@ export function mountCirclesPages(document, { client, go, onSignedOut }) {
     form: $('create-form'),
     general: $('create-error'),
     submit: $('create-submit'),
-    fields: { name: { input: $('create-name'), error: $('create-name-error') }, description: { input: $('create-description'), error: $('create-description-error') } },
+    fields: {
+      name: { input: $('create-name'), error: $('create-name-error') },
+      description: { input: $('create-description'), error: $('create-description-error') },
+      weekday: { input: $('create-weekday'), error: $('create-weekday-error') },
+      firstEdition: { input: $('create-first-edition'), error: $('create-first-edition-error') },
+      firstDate: { input: $('create-first-date'), error: $('create-first-date-error') },
+    },
   };
   const shared = $('create-visibility-shared');
   const individual = $('create-visibility-individual');
+  // R-029: whether it repeats; the weekday shows for a weekly circle, the first edition and its date for a yearly one
+  const repeatsChoice = { no: $('create-repeats-no'), weekly: $('create-repeats-weekly'), monthly: $('create-repeats-monthly'), yearly: $('create-repeats-yearly') };
+  const repeatsError = $('create-repeats-error');
+  const weekdayField = $('create-weekday-field');
+  const yearlyFields = $('create-yearly-fields');
+  const chosenRepeats = () => ['weekly', 'monthly', 'yearly'].find((k) => repeatsChoice[k].checked === true) ?? 'no';
+  function showRepeats() {
+    const kind = chosenRepeats();
+    weekdayField.hidden = kind !== 'weekly';
+    yearlyFields.hidden = kind !== 'yearly';
+  }
+  for (const radio of Object.values(repeatsChoice)) radio.addEventListener('change', showRepeats);
   const invitationsStatus = $('invitations-status');
   const invitationsError = $('invitations-error');
   const invitationsEmpty = $('invitations-empty');
@@ -144,30 +162,46 @@ export function mountCirclesPages(document, { client, go, onSignedOut }) {
       error.hidden = true;
       input.removeAttribute('aria-invalid');
     }
+    repeatsError.textContent = '';
+    repeatsError.hidden = true;
   }
 
   create.form.addEventListener('submit', async (event) => {
     event.preventDefault();
     clearCreate();
-    const r = await session.createCircle({ name: create.fields.name.input.value, description: create.fields.description.input.value, visibility: shared.checked === true ? 'shared' : 'individual' });
+    const kind = chosenRepeats();
+    const r = await session.createCircle({
+      name: create.fields.name.input.value,
+      description: create.fields.description.input.value,
+      visibility: shared.checked === true ? 'shared' : 'individual',
+      repeats: kind,
+      ...(kind === 'weekly' ? { weekday: create.fields.weekday.input.value } : {}),
+      ...(kind === 'yearly' ? { firstEdition: create.fields.firstEdition.input.value, firstDate: create.fields.firstDate.input.value } : {}),
+    });
     if (r.ok) {
-      create.fields.name.input.value = '';
-      create.fields.description.input.value = '';
+      for (const { input } of Object.values(create.fields)) input.value = '';
       individual.checked = true;
+      shared.checked = false;
+      for (const [k, radio] of Object.entries(repeatsChoice)) radio.checked = k === 'no';
+      showRepeats();
       go({ name: 'circle', id: r.circle.id });
       return;
     }
     if (r.kind === 'busy' || r.kind === 'signed-out') return;
     const errors = r.errors ?? {};
     let first = null;
-    for (const field of ['name', 'description']) {
+    for (const field of ['name', 'description', 'weekday', 'firstEdition', 'firstDate']) {
       if (errors[field] === undefined) continue;
       create.fields[field].error.textContent = errors[field];
       create.fields[field].error.hidden = false;
       create.fields[field].input.setAttribute('aria-invalid', 'true');
       first ??= field;
     }
-    if (first !== null) create.fields[first].input.focus();
+    if (first === null && errors.repeats !== undefined) {
+      repeatsError.textContent = errors.repeats;
+      repeatsError.hidden = false;
+      repeatsChoice[chosenRepeats()].focus();
+    } else if (first !== null) create.fields[first].input.focus();
     else {
       create.general.textContent = r.message;
       create.general.hidden = false;
@@ -193,9 +227,10 @@ export function mountCirclesPages(document, { client, go, onSignedOut }) {
     reset() {
       invitationsNotice = '';
       clearCreate();
-      create.fields.name.input.value = '';
-      create.fields.description.input.value = '';
+      for (const { input } of Object.values(create.fields)) input.value = '';
       individual.checked = true;
+      for (const [k, radio] of Object.entries(repeatsChoice)) radio.checked = k === 'no';
+      showRepeats();
       session.reset();
     },
   });

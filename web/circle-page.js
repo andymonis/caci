@@ -4,7 +4,7 @@
 // (through the session's state); the service decides, and its refusals are shown in its own words.
 
 import { createCircleSession } from './circle-session.js';
-import { circleInvitationRow, CLOSE_TEXT, DELETE_TEXT, LEAVE_TEXT, memberRow, NO_INVITATIONS_HERE, PRIVACY_MEMBER, PRIVACY_ORGANISER, PRIVACY_SHARED, VISIBILITY_TEXT } from './circles-view.js';
+import { circleInvitationRow, CLOSE_TEXT, DELETE_TEXT, editionDateText, EDITIONS_EMPTY, EDITIONS_HINT, LEAVE_TEXT, memberRow, NO_INVITATIONS_HERE, PRIVACY_MEMBER, PRIVACY_ORGANISER, PRIVACY_SHARED, repeatsText, VISIBILITY_TEXT } from './circles-view.js';
 import { can, ROLE_WORDS, ROLES } from './permissions.js';
 
 export function mountCirclePage(document, { client, go, onSignedOut }) {
@@ -26,6 +26,14 @@ export function mountCirclePage(document, { client, go, onSignedOut }) {
   const visibility = $('circle-visibility');
   const privacy = $('circle-privacy');
   const visibilitySection = $('visibility-section');
+  const repeats = $('circle-repeats');
+  const editionsSection = $('editions-section');
+  const editionsHint = $('editions-hint');
+  const editionsError = $('editions-error');
+  const editionsNotice = $('editions-notice');
+  const editionsEmpty = $('editions-empty');
+  const editionsList = $('editions-list');
+  const editionTemplate = $('edition-row-template');
   const membersSection = $('members-section');
   const shareSection = $('share-section');
   const refresh = $('circle-refresh');
@@ -70,6 +78,9 @@ export function mountCirclePage(document, { client, go, onSignedOut }) {
   let message = ''; // a problem to show about people (a failed role change or removal)
   let invMessage = '';
   let topMessage = ''; // a problem with leaving or deleting
+  let editionsMessage = ''; // a problem with an edition's date
+  let editionsNoticeText = '';
+  let editionsFilled = null; // which list the date inputs were last filled from, so typing is not overwritten
 
   const slot = (row, name) => {
     const element = row.querySelector(`[data-slot="${name}"]`);
@@ -81,6 +92,56 @@ export function mountCirclePage(document, { client, go, onSignedOut }) {
   function setError(target, text) {
     target.textContent = text;
     target.hidden = text === '';
+  }
+
+  /** A yearly circle's editions (R-029 D15, D17): each with its date, and for an owner or manager a form to set it. */
+  function renderEditions(state) {
+    const e = state.editions;
+    editionsSection.hidden = !e.visible;
+    editionsHint.textContent = EDITIONS_HINT;
+    setError(editionsError, editionsMessage !== '' ? editionsMessage : e.error === null ? '' : e.error);
+    editionsNotice.textContent = editionsNoticeText;
+    editionsNotice.hidden = editionsNoticeText === '';
+    editionsEmpty.textContent = EDITIONS_EMPTY;
+    editionsEmpty.hidden = !(e.visible && e.error === null && e.items.length === 0);
+    const version = JSON.stringify(e.items);
+    if (version === editionsFilled && editionsList.children.length === e.items.length) {
+      for (const row of editionsList.children) slot(row, 'save').disabled = state.busy;
+      return;
+    }
+    editionsFilled = version;
+    editionsList.replaceChildren(
+      ...e.items.map((edition) => {
+        const row = rowOf(editionTemplate);
+        slot(row, 'label').textContent = `The ${edition.label} edition`;
+        slot(row, 'date').textContent = editionDateText(edition.date);
+        const form = slot(row, 'form');
+        const input = slot(row, 'input');
+        const save = slot(row, 'save');
+        form.hidden = !state.controls.setEditionDate;
+        input.value = edition.date ?? '';
+        input.setAttribute('aria-label', `Date of the ${edition.label} edition`);
+        save.setAttribute('aria-label', `Save the date of the ${edition.label} edition`);
+        save.disabled = state.busy;
+        form.addEventListener('submit', async (event) => {
+          event.preventDefault();
+          editionsMessage = '';
+          editionsNoticeText = '';
+          const r = await session.setEditionDate(edition.label, input.value);
+          if (r.ok) {
+            editionsNoticeText = r.notice;
+            render(session.getState());
+            editionsNotice.focus();
+            return;
+          }
+          if (r.kind === 'busy' || r.kind === 'signed-out') return;
+          editionsMessage = r.message;
+          render(session.getState());
+          editionsError.focus();
+        });
+        return row;
+      }),
+    );
   }
 
   function render(state) {
@@ -98,6 +159,8 @@ export function mountCirclePage(document, { client, go, onSignedOut }) {
       // nothing of a circle that is not shown stays in the page
       membersList.replaceChildren();
       invList.replaceChildren();
+      editionsList.replaceChildren();
+      editionsFilled = null;
       return;
     }
 
@@ -111,6 +174,9 @@ export function mountCirclePage(document, { client, go, onSignedOut }) {
     visibility.textContent = VISIBILITY_TEXT[closed ? 'individual' : 'shared'];
     privacy.textContent = state.peopleHidden ? PRIVACY_MEMBER : closed ? PRIVACY_ORGANISER : PRIVACY_SHARED;
     visibilitySection.hidden = !state.controls.close;
+    repeats.textContent = repeatsText(c);
+    repeats.hidden = repeats.textContent === '';
+    renderEditions(state);
     membersSection.hidden = state.peopleHidden;
     shareSection.hidden = state.peopleHidden;
 
@@ -351,6 +417,9 @@ export function mountCirclePage(document, { client, go, onSignedOut }) {
       message = '';
       invMessage = '';
       topMessage = '';
+      editionsMessage = '';
+      editionsNoticeText = '';
+      editionsFilled = null;
       for (const form of [rename, invite]) clear(form);
       rename.fields.name.input.value = '';
       rename.fields.description.input.value = '';
@@ -363,6 +432,9 @@ export function mountCirclePage(document, { client, go, onSignedOut }) {
       message = '';
       invMessage = '';
       topMessage = '';
+      editionsMessage = '';
+      editionsNoticeText = '';
+      editionsFilled = null;
       for (const form of [rename, invite]) clear(form);
       rename.fields.name.input.value = '';
       rename.fields.description.input.value = '';

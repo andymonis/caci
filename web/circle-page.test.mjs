@@ -742,3 +742,87 @@ describe('who sees what in a circle (R-030 D3, D17, D19)', () => {
     }
   });
 });
+
+describe('a circle that repeats (R-029 D15, D17)', () => {
+  const yearly = (role, extra = {}) => ({ [`GET /api/circles/${C}`]: { status: 200, body: { circle: circle(role, { repeats: 'yearly', visibility: 'individual', ...extra }) } } });
+  const EDITIONS = { [`GET /api/circles/${C}/editions`]: pageOf([{ label: '2027', date: '2027-06-06' }, { label: '2028' }]) };
+
+  it('says how it repeats; lists each edition with its date in words, and an owner can set one', async () => {
+    let saved = false;
+    const table = base('owner', OWNER_MEMBERS, [], {
+      ...yearly('owner'),
+      [`GET /api/circles/${C}/editions`]: () => pageOf(saved ? [{ label: '2027', date: '2027-06-06' }, { label: '2028', date: '2028-06-04' }] : [{ label: '2027', date: '2027-06-06' }, { label: '2028' }]),
+      [`PATCH /api/circles/${C}/editions/2028`]: () => ((saved = true), { status: 200, body: { edition: { label: '2028', date: '2028-06-04' } } }),
+    });
+    const { page, svc } = await start(table);
+    expect(page.el('circle-repeats').textContent).toBe('Repeats every year. Each year is an edition, listed below.');
+    expect(page.el('editions-section').hidden).toBe(false);
+    const list = rows(page, 'editions-list');
+    expect(list.map((r) => [slot(r, 'label').textContent, slot(r, 'date').textContent])).toEqual([['The 2027 edition', 'Sunday 6 June 2027'], ['The 2028 edition', 'No date yet']]);
+    expect(list.every((r) => !slot(r, 'form').hidden)).toBe(true);
+    expect(slot(list[1], 'input').getAttribute('aria-label')).toBe('Date of the 2028 edition');
+    slot(list[1], 'input').value = '2028-06-04';
+    slot(list[1], 'form').fire('submit');
+    await settle();
+    expect(svc.calls.filter((c) => c.key.startsWith('PATCH')).map((c) => [c.key, c.body])).toEqual([[`PATCH /api/circles/${C}/editions/2028`, { date: '2028-06-04' }]]);
+    expect(page.el('editions-notice').textContent).toBe("The 2028 edition's date is saved.");
+    expect(page.focused().id).toBe('editions-notice');
+    expect(slot(rows(page, 'editions-list')[1], 'date').textContent).toBe('Sunday 4 June 2028');
+  });
+
+  it('a date outside its year is refused before anything is sent, with the focus on the problem; an empty one clears it', async () => {
+    const { page, svc } = await start(base('manager', OWNER_MEMBERS, [], { ...yearly('manager'), ...EDITIONS, [`PATCH /api/circles/${C}/editions/2027`]: { status: 200, body: { edition: { label: '2027' } } } }));
+    const row = rows(page, 'editions-list')[0];
+    slot(row, 'input').value = '2028-01-01';
+    slot(row, 'form').fire('submit');
+    await settle();
+    expect(page.el('editions-error').textContent).toBe('The date must be a day in 2027.');
+    expect(page.el('editions-error').hidden).toBe(false);
+    expect(page.focused().id).toBe('editions-error');
+    expect(svc.keys().filter((k) => k.startsWith('PATCH'))).toEqual([]);
+    slot(rows(page, 'editions-list')[0], 'input').value = '';
+    slot(rows(page, 'editions-list')[0], 'form').fire('submit');
+    await settle();
+    expect(svc.calls.find((c) => c.key.startsWith('PATCH'))?.body).toEqual({ date: null });
+    expect(page.el('editions-error').hidden).toBe(true);
+    expect(page.el('editions-notice').textContent).toBe('The 2027 edition has no date now.');
+  });
+
+  it("the service's refusal is shown in its words", async () => {
+    const { page } = await start(base('owner', OWNER_MEMBERS, [], { ...yearly('owner'), ...EDITIONS, [`PATCH /api/circles/${C}/editions/2027`]: refuse(422, 'INVALID_INPUT', 'the date must be a day in 2027', { field: 'date' }) }));
+    const row = rows(page, 'editions-list')[0];
+    slot(row, 'input').value = '2027-06-13';
+    slot(row, 'form').fire('submit');
+    await settle();
+    expect(page.el('editions-error').textContent).toBe('the date must be a day in 2027');
+    expect(page.focused().id).toBe('editions-error');
+  });
+
+  it('a member of a shared yearly circle sees the editions but cannot set dates; in an individual one, none; nobody asks for a list it may not have', async () => {
+    const shared = await start(base('member', OWNER_MEMBERS, [], { ...yearly('member', { visibility: 'shared' }), ...EDITIONS }));
+    expect(shared.page.el('editions-section').hidden).toBe(false);
+    expect(rows(shared.page, 'editions-list').every((r) => slot(r, 'form').hidden)).toBe(true);
+    const closed = await start(base('member', OWNER_MEMBERS, [], { ...yearly('member'), ...EDITIONS }));
+    expect(closed.page.el('editions-section').hidden).toBe(true);
+    expect(closed.svc.keys()).not.toContain(`GET /api/circles/${C}/editions`);
+    expect(closed.page.el('circle-repeats').textContent).toContain('Repeats every year');
+  });
+
+  it('weekly and monthly circles say how, list nothing, and ask for nothing; a circle that does not repeat says nothing of it', async () => {
+    for (const [extra, words] of [[{ repeats: 'weekly', weekday: 'thursday' }, 'Repeats every week, on Thursdays.'], [{ repeats: 'monthly' }, 'Repeats every month.']]) {
+      const { page, svc } = await start(base('owner', OWNER_MEMBERS, [], { [`GET /api/circles/${C}`]: { status: 200, body: { circle: circle('owner', extra) } } }));
+      expect(page.el('circle-repeats').textContent).toContain(words);
+      expect(page.el('editions-section').hidden).toBe(true);
+      expect(svc.keys().some((k) => k.includes('/editions'))).toBe(false);
+    }
+    const { page } = await start(base('owner', OWNER_MEMBERS, []));
+    expect(page.el('circle-repeats').hidden).toBe(true);
+    expect(page.el('editions-section').hidden).toBe(true);
+  });
+
+  it('with no editions yet it says so', async () => {
+    const { page } = await start(base('owner', OWNER_MEMBERS, [], { ...yearly('owner'), [`GET /api/circles/${C}/editions`]: pageOf([]) }));
+    expect(page.el('editions-empty').hidden).toBe(false);
+    expect(page.el('editions-empty').textContent).toBe('This circle has no editions yet.');
+  });
+});

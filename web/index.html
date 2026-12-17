@@ -138,6 +138,43 @@
             <label for="create-visibility-shared"><input type="radio" id="create-visibility-shared" name="visibility" value="shared" autocomplete="off" aria-describedby="create-visibility-shared-hint"> Members see everything</label>
             <p id="create-visibility-shared-hint" class="hint">For a family or a group that shares its notes. Every member can read and add notes, and sees who else is in the circle. You can change this to the other later, but not back.</p>
           </fieldset>
+          <fieldset class="field" aria-describedby="create-repeats-hint create-repeats-error">
+            <legend>Does it repeat?</legend>
+            <p id="create-repeats-hint" class="hint">For something that happens again and again, so that each time's notes (who came, who paid) are kept apart. Only you can change this later, and not once it has editions.</p>
+            <p id="create-repeats-error" class="error" hidden></p>
+            <label for="create-repeats-no"><input type="radio" id="create-repeats-no" name="repeats" value="no" autocomplete="off" checked> Does not repeat</label>
+            <label for="create-repeats-weekly"><input type="radio" id="create-repeats-weekly" name="repeats" value="weekly" autocomplete="off"> Every week on …</label>
+            <div id="create-weekday-field" class="field" hidden>
+              <label for="create-weekday">Day of the week</label>
+              <select id="create-weekday" name="weekday" aria-describedby="create-weekday-error">
+                <option value="">Choose a day</option>
+                <option value="monday">Monday</option>
+                <option value="tuesday">Tuesday</option>
+                <option value="wednesday">Wednesday</option>
+                <option value="thursday">Thursday</option>
+                <option value="friday">Friday</option>
+                <option value="saturday">Saturday</option>
+                <option value="sunday">Sunday</option>
+              </select>
+              <p id="create-weekday-error" class="error" hidden></p>
+            </div>
+            <label for="create-repeats-monthly"><input type="radio" id="create-repeats-monthly" name="repeats" value="monthly" autocomplete="off"> Every month</label>
+            <label for="create-repeats-yearly"><input type="radio" id="create-repeats-yearly" name="repeats" value="yearly" autocomplete="off"> Every year</label>
+            <div id="create-yearly-fields" hidden>
+              <div class="field">
+                <label for="create-first-edition">First edition (its year)</label>
+                <input id="create-first-edition" name="firstEdition" type="text" inputmode="numeric" autocomplete="off" aria-describedby="create-first-edition-hint create-first-edition-error">
+                <p id="create-first-edition-hint" class="hint">For example 2027.</p>
+                <p id="create-first-edition-error" class="error" hidden></p>
+              </div>
+              <div class="field">
+                <label for="create-first-date">Its date <span class="optional">(optional)</span></label>
+                <input id="create-first-date" name="firstDate" type="date" autocomplete="off" aria-describedby="create-first-date-hint create-first-date-error">
+                <p id="create-first-date-hint" class="hint">When it takes place, in that year. It can be set or changed later. A note made more than 14 days after it starts the next edition.</p>
+                <p id="create-first-date-error" class="error" hidden></p>
+              </div>
+            </div>
+          </fieldset>
           <button type="submit" id="create-submit">Make the circle</button>
         </form>
       </section>
@@ -154,6 +191,7 @@
           <p id="circle-role"></p>
           <p id="circle-role-words" class="hint"></p>
           <p id="circle-visibility"></p>
+          <p id="circle-repeats"></p>
           <p id="circle-privacy" class="note"></p>
 
           <section id="rename-section" hidden>
@@ -185,6 +223,15 @@
                 <button type="button" id="close-no" class="secondary">Cancel</button>
               </div>
             </div>
+          </section>
+
+          <section id="editions-section" hidden>
+            <h3 id="editions-heading" tabindex="-1">Editions</h3>
+            <p id="editions-hint" class="hint"></p>
+            <p id="editions-error" class="error" role="alert" tabindex="-1" hidden></p>
+            <p id="editions-notice" role="status" tabindex="-1" hidden></p>
+            <p id="editions-empty" hidden></p>
+            <ul id="editions-list" class="rows"></ul>
           </section>
 
           <section id="members-section">
@@ -597,6 +644,17 @@
 
     <template id="data-row-template">
       <li><strong data-slot="key"></strong>: <span data-slot="value"></span></li>
+    </template>
+
+    <template id="edition-row-template">
+      <li class="row">
+        <span data-slot="label" class="row-title"></span>
+        <span data-slot="date" class="meta"></span>
+        <form data-slot="form" class="actions" method="post" novalidate hidden>
+          <label>Date <input data-slot="input" type="date" autocomplete="off"></label>
+          <button data-slot="save" type="submit">Save the date</button>
+        </form>
+      </li>
     </template>
 
     <template id="member-row-template">

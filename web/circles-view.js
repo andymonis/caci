@@ -14,6 +14,27 @@ export const CLOSE_TEXT = 'Members will then see only what is for everyone and w
 
 export const EMPTY_INVITATIONS = 'You have no open invitations.';
 
+const DAY_NAMES = Object.freeze({ monday: 'Mondays', tuesday: 'Tuesdays', wednesday: 'Wednesdays', thursday: 'Thursdays', friday: 'Fridays', saturday: 'Saturdays', sunday: 'Sundays' });
+/** How a circle repeats, in words (R-029); empty for one that does not. */
+export function repeatsText(circle) {
+  if (circle.repeats === 'weekly') return `Repeats every week, on ${DAY_NAMES[circle.weekday] ?? 'its day'}. Each class is an edition, worked out from the day a note is made.`;
+  if (circle.repeats === 'monthly') return 'Repeats every month. Each month is an edition, worked out from the day a note is made.';
+  if (circle.repeats === 'yearly') return 'Repeats every year. Each year is an edition, listed below.';
+  return '';
+}
+export const EDITIONS_HINT = 'A note is filed under the latest edition until 14 days after its date; after that, filing one starts the next edition, once it is approved. An edition without a date stays the latest until a note names a later one.';
+export const EDITIONS_EMPTY = 'This circle has no editions yet.';
+/** An edition's date in words, or that it has none. */
+export function editionDateText(date) {
+  if (typeof date !== 'string') return 'No date yet';
+  const d = new Date(`${date}T12:00:00Z`);
+  if (Number.isNaN(d.getTime())) return date;
+  // made by hand, not by the locale, so it reads the same in every browser
+  const days = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+  const months = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+  return `${days[d.getUTCDay()]} ${d.getUTCDate()} ${months[d.getUTCMonth()]} ${d.getUTCFullYear()}`;
+}
+
 const ROLE_NAMES = Object.freeze({ owner: 'Owner', manager: 'Manager', member: 'Member', observer: 'Observer' });
 const TITLES = Object.freeze({ home: 'CaCi', circles: 'Circles – CaCi', circle: 'Circle – CaCi', invitations: 'Invitations – CaCi', status: 'Status – CaCi', capture: 'Capture – CaCi', brain: 'Brain – CaCi', ledger: 'Change log – CaCi' });
 

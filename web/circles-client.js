@@ -12,12 +12,13 @@
 import { cleanMessage, createRequester, fail, parseRetryAfter, SERVER } from './api-client.js';
 
 const ROLES = Object.freeze(['owner', 'manager', 'member', 'observer']);
-const shapes = Object.freeze({ circle: /^c[a-z0-9]{16}$/, invitation: /^i[a-z0-9]{16}$/, user: /^u[a-z0-9]{16}$/ });
+const shapes = Object.freeze({ circle: /^c[a-z0-9]{16}$/, invitation: /^i[a-z0-9]{16}$/, user: /^u[a-z0-9]{16}$/, edition: /^\d{4}(-\d{2}(-\d{2})?)?$/ });
 const NO_CIRCLE = 'No such circle, or you are not in it.';
 const NOT_FOUND = Object.freeze({
   circle: NO_CIRCLE,
   invitation: 'No such invitation: it may have been withdrawn, used or expired.',
   member: 'That person is no longer in this circle.',
+  edition: 'No such edition in this circle.',
 });
 
 export const isCircleId = (value) => typeof value === 'string' && shapes.circle.test(value);
@@ -26,14 +27,20 @@ export const isUserId = (value) => typeof value === 'string' && shapes.user.test
 export const isRole = (value) => typeof value === 'string' && ROLES.includes(value);
 
 export const isVisibility = (value) => value === 'individual' || value === 'shared';
+/** How a circle repeats (R-029), and a weekly circle's day. */
+export const REPEATS = Object.freeze(['no', 'weekly', 'monthly', 'yearly']);
+export const WEEKDAYS = Object.freeze(['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday']);
+export const isRepeats = (value) => typeof value === 'string' && REPEATS.includes(value);
+export const isWeekday = (value) => typeof value === 'string' && WEEKDAYS.includes(value);
+const DAY = /^\d{4}-\d{2}-\d{2}$/;
 
 const isObject = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
 const optionalText = (value) => value === undefined || typeof value === 'string';
 const whole = (value) => Number.isSafeInteger(value) && value >= 0;
 
 export function circleOf(json) {
-  if (!isObject(json) || !isCircleId(json.id) || typeof json.name !== 'string' || !isRole(json.role) || !whole(json.memberCount) || !whole(json.createdAt) || !whole(json.updatedAt) || !optionalText(json.description) || !(json.visibility === undefined || isVisibility(json.visibility))) return undefined;
-  return Object.freeze({ id: json.id, name: json.name, ...(json.visibility === undefined ? {} : { visibility: json.visibility }), ...(json.description === undefined ? {} : { description: json.description }), role: json.role, memberCount: json.memberCount, createdAt: json.createdAt, updatedAt: json.updatedAt });
+  if (!isObject(json) || !isCircleId(json.id) || typeof json.name !== 'string' || !isRole(json.role) || !whole(json.memberCount) || !whole(json.createdAt) || !whole(json.updatedAt) || !optionalText(json.description) || !(json.visibility === undefined || isVisibility(json.visibility)) || !(json.repeats === undefined || isRepeats(json.repeats)) || !(json.weekday === undefined || isWeekday(json.weekday))) return undefined;
+  return Object.freeze({ id: json.id, name: json.name, ...(json.visibility === undefined ? {} : { visibility: json.visibility }), ...(json.repeats === undefined ? {} : { repeats: json.repeats }), ...(json.weekday === undefined ? {} : { weekday: json.weekday }), ...(json.description === undefined ? {} : { description: json.description }), role: json.role, memberCount: json.memberCount, createdAt: json.createdAt, updatedAt: json.updatedAt });
 }
 
 export function memberOf(json) {
@@ -78,6 +85,18 @@ const pageOf = (itemOf) => (json) => {
 };
 
 const circleAnswer = (json) => (isObject(json) ? circleOf(json.circle) : undefined);
+
+/** One edition (R-029 D17): its label and, for a yearly one, its date when it has one. */
+export function editionOf(json) {
+  if (!isObject(json) || typeof json.label !== 'string' || !shapes.edition.test(json.label) || !(json.date === undefined || (typeof json.date === 'string' && DAY.test(json.date)))) return undefined;
+  return Object.freeze({ label: json.label, ...(json.date === undefined ? {} : { date: json.date }) });
+}
+const editionsAnswer = (json) => {
+  if (!isObject(json) || !Array.isArray(json.items)) return undefined;
+  const items = json.items.map(editionOf);
+  return items.every((e) => e !== undefined) ? Object.freeze({ items: Object.freeze(items) }) : undefined;
+};
+const editionAnswer = (json) => (isObject(json) ? editionOf(json.edition) : undefined);
 const memberAnswer = (json) => (isObject(json) ? memberOf(json.member) : undefined);
 const invited = (json) => (isObject(json) && json.invited === true ? Object.freeze({ invited: true }) : undefined);
 const nothing = () => true;
@@ -137,8 +156,27 @@ export function createCirclesClient({ fetchFn }) {
 
   return Object.freeze({
     listCircles: (page) => call({ method: 'GET', path: () => '/api/circles', parse: pageOf(circleOf), page }),
-    createCircle: ({ name, description, visibility } = {}) =>
-      call({ method: 'POST', path: () => '/api/circles', body: { name, ...(text(description) === undefined || description === '' ? {} : { description }), ...(isVisibility(visibility) ? { visibility } : {}) }, parse: circleAnswer, fields: ['name', 'description', 'visibility'] }),
+    /** `repeats` other than "no" is sent with what it needs: a `weekday` for weekly, a `firstEdition` (and perhaps `firstDate`) for yearly. */
+    createCircle: ({ name, description, visibility, repeats, weekday, firstEdition, firstDate } = {}) =>
+      call({
+        method: 'POST',
+        path: () => '/api/circles',
+        body: {
+          name,
+          ...(text(description) === undefined || description === '' ? {} : { description }),
+          ...(isVisibility(visibility) ? { visibility } : {}),
+          ...(isRepeats(repeats) && repeats !== 'no' ? { repeats } : {}),
+          ...(repeats === 'weekly' && text(weekday) !== undefined ? { weekday } : {}),
+          ...(repeats === 'yearly' && text(firstEdition) !== undefined ? { firstEdition } : {}),
+          ...(repeats === 'yearly' && text(firstDate) !== undefined && firstDate !== '' ? { firstDate } : {}),
+        },
+        parse: circleAnswer,
+        fields: ['name', 'description', 'visibility', 'repeats', 'weekday', 'firstEdition', 'firstDate'],
+      }),
+    /** The editions of a circle that repeats, oldest first (R-029 D17). */
+    listEditions: (id) => call({ method: 'GET', ids: [['circle', id]], path: ([c]) => `/api/circles/${c}/editions`, parse: editionsAnswer }),
+    /** Sets a yearly edition's date, or clears it with `null` (owner, manager). */
+    setEditionDate: (id, label, date) => call({ method: 'PATCH', ids: [['circle', id], ['edition', label]], path: ([c, l]) => `/api/circles/${c}/editions/${l}`, body: { date: date === null ? null : date }, parse: editionAnswer, what: 'edition', fields: ['date'] }),
     getCircle: (id) => call({ method: 'GET', ids: [['circle', id]], path: ([c]) => `/api/circles/${c}`, parse: circleAnswer }),
     /** `{ name?, description?, visibility? }`; `description: null` removes it, and the visibility can only become `individual`. Only what is given is sent. */
     updateCircle: (id, change) => {

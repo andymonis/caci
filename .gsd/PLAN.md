@@ -476,7 +476,7 @@ Owner (2026-12-15): standing facts against occurrence facts, an earlier occurren
 - [x] T-438 (R-029) The context says which edition (after T-437) — acceptance: the request names the current edition (or the one the question names), each entry shows `standing` or its edition, ordered as D11; an edition fact overrides the standing one for that edition only (D9, ED-AC-03); `from` decides by the date asked about (D10, ED-AC-04); payments of 2027 are labelled so "who has paid?" in 2028 can name 2028's only (ED-AC-02); non-repeating contexts byte for byte as before (ED-AC-06)
 
 **Screens**
-- [ ] T-439 (R-029) Choosing it in the back office (after T-431) — acceptance: the create form offers "Does not repeat", "Every week on …" (a weekday), "Every month" and "Every year" with the first edition and an optional date; the circle screen lists editions and lets an owner or manager set a date (D15, D17); text only; keyboard and focus checked
+- [x] T-439 (R-029) Choosing it in the back office (after T-431) — acceptance: the create form offers "Does not repeat", "Every week on …" (a weekday), "Every month" and "Every year" with the first edition and an optional date; the circle screen lists editions and lets an owner or manager set a date (D15, D17); text only; keyboard and focus checked
 - [ ] T-440 (R-029) The edition in both previews (after T-436) — acceptance: each fact shows "Every time" or its edition, an assumed one marked, and can be changed; a proposed new edition can be accepted, with an optional date, or declined; a fact's date shows too (the Backlog's empty "Date:" lines fixed, through the client); keyboard and focus checked
 
 **Proof**

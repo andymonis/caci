@@ -9,7 +9,7 @@
 // - Delete, remove and leave are two steps: ask (the state says what is being asked), then confirm or cancel.
 // - Inviting never says whether the account exists: the notice names the username and nothing more.
 
-import { checkCircle, failed } from './circles-session.js';
+import { checkCircle, failed, realDay } from './circles-session.js';
 import { circleControls, personControls, rolesToOffer } from './permissions.js';
 
 const PAGE = 50;
@@ -32,6 +32,15 @@ export function checkInvite(input, allowedRoles) {
 
 const emptyMembers = () => ({ items: [], nextCursor: null, error: null });
 const emptyInvitations = () => ({ visible: false, items: [], nextCursor: null, error: null });
+const emptyEditions = () => ({ visible: false, items: [], error: null });
+
+/** Early feedback on an edition's date (R-029 D15): empty clears it, else a real day in its year. */
+export function checkEditionDate(label, value) {
+  const date = typeof value === 'string' ? value.trim() : '';
+  if (date === '') return { ok: true, value: null };
+  if (!realDay(date) || !date.startsWith(`${label}-`)) return { ok: false, message: `The date must be a day in ${label}.` };
+  return { ok: true, value: date };
+}
 
 export function createCircleSession({ client, onSignedOut }) {
   if (!client || typeof client.getCircle !== 'function') throw new TypeError('createCircleSession needs a circles client');
@@ -44,12 +53,16 @@ export function createCircleSession({ client, onSignedOut }) {
   let circle = null;
   let members = emptyMembers();
   let invitations = emptyInvitations();
+  let editions = emptyEditions();
   let confirm = null;
   const listeners = new Set();
 
   /** The person may not know who else is here (R-030 D17): the list would be the organisers and themselves, so it is not asked for. */
   const peopleHidden = () => circle !== null && circle.visibility === 'individual' && (circle.role === 'member' || circle.role === 'observer');
   const myRole = () => (circle === null ? undefined : circle.role);
+  const organiser = () => myRole() === 'owner' || myRole() === 'manager';
+  /** A yearly circle's editions (R-029 D17): for its owners and managers, and in a shared circle for everyone in it. Weekly and monthly ones are worked out from the day, so there is no list. */
+  const editionsShown = () => circle !== null && circle.repeats === 'yearly' && (organiser() || circle.visibility !== 'individual');
 
   const snapshot = () => {
     const role = myRole();
@@ -58,7 +71,7 @@ export function createCircleSession({ client, onSignedOut }) {
       status,
       message,
       circle,
-      controls: Object.freeze({ ...circleControls(role), close: role === 'owner' && circle.visibility === 'shared' }),
+      controls: Object.freeze({ ...circleControls(role), close: role === 'owner' && circle.visibility === 'shared', setEditionDate: editionsShown() && organiser() }),
       peopleHidden: peopleHidden(),
       rolesToOffer: Object.freeze(rolesToOffer(role)),
       members: Object.freeze({
@@ -67,6 +80,7 @@ export function createCircleSession({ client, onSignedOut }) {
         error: members.error,
       }),
       invitations: Object.freeze({ visible: invitations.visible, items: Object.freeze([...invitations.items]), nextCursor: invitations.nextCursor, error: invitations.error }),
+      editions: Object.freeze({ visible: editions.visible, items: Object.freeze([...editions.items]), error: editions.error }),
       confirm,
       busy,
     });
@@ -117,6 +131,7 @@ export function createCircleSession({ client, onSignedOut }) {
         circle = null;
         members = emptyMembers();
         invitations = emptyInvitations();
+        editions = emptyEditions();
         confirm = null;
       } else if (r.error.kind !== 'signed-out') {
         status = circle === null ? 'error' : status;
@@ -161,7 +176,22 @@ export function createCircleSession({ client, onSignedOut }) {
     return { ok: true };
   }
 
-  /** Reloads the circle, then its roster, then (for owners and managers) its invitations. Stops at a circle that has gone. */
+  async function loadEditions(mine) {
+    if (!editionsShown()) {
+      editions = emptyEditions();
+      return { ok: true };
+    }
+    const r = await client.listEditions(circleId);
+    if (!mineStill(mine)) return SIGNED_OUT;
+    if (!r.ok) {
+      editions = { visible: true, items: [], error: r.error.message };
+      return failed(r.error);
+    }
+    editions = { visible: true, items: [...r.value.items], error: null };
+    return { ok: true };
+  }
+
+  /** Reloads the circle, then its roster, then (for owners and managers) its invitations, then a yearly circle's editions. Stops at a circle that has gone. */
   async function loadAll(mine) {
     const c = await loadCircle(mine);
     if (!c.ok) return c;
@@ -169,7 +199,10 @@ export function createCircleSession({ client, onSignedOut }) {
     if (m.kind === 'signed-out') return m;
     const i = await loadInvitations(mine);
     if (i.kind === 'signed-out') return i;
-    return { ok: true, ...(m.ok && i.ok ? {} : { listProblem: (m.ok ? i : m).message }) };
+    const e = await loadEditions(mine);
+    if (e.kind === 'signed-out') return e;
+    const problem = [m, i, e].find((x) => !x.ok);
+    return { ok: true, ...(problem === undefined ? {} : { listProblem: problem.message }) };
   }
 
   /** What to do after a refusal: for lack of rights, or about a person or invitation who has gone, show the service's words and bring the view up to date. */
@@ -206,6 +239,7 @@ export function createCircleSession({ client, onSignedOut }) {
       circle = null;
       members = emptyMembers();
       invitations = emptyInvitations();
+      editions = emptyEditions();
       confirm = null;
       notify();
     },
@@ -221,6 +255,7 @@ export function createCircleSession({ client, onSignedOut }) {
       circle = null;
       members = emptyMembers();
       invitations = emptyInvitations();
+      editions = emptyEditions();
       confirm = null;
       return exclusive((mine) => loadAll(mine));
     },
@@ -242,6 +277,23 @@ export function createCircleSession({ client, onSignedOut }) {
         }
         circle = r.value;
         return { ok: true };
+      });
+    },
+
+    /** Set or clear (an empty value) a yearly edition's date (R-029 D15), then reload the editions. */
+    setEditionDate(label, value) {
+      const checked = checkEditionDate(label, value);
+      if (!checked.ok) return Promise.resolve({ ok: false, kind: 'invalid', message: checked.message });
+      return exclusive(async (mine) => {
+        const r = await client.setEditionDate(circleId, label, checked.value);
+        if (!mineStill(mine)) return SIGNED_OUT;
+        if (!r.ok) {
+          const result = await afterRefusal(mine, r, 'circle');
+          if (r.error.kind === 'not-found' && r.error.what === 'edition') await loadEditions(mine);
+          return result;
+        }
+        const again = await loadEditions(mine);
+        return { ok: true, notice: checked.value === null ? `The ${label} edition has no date now.` : `The ${label} edition's date is saved.`, ...(again.ok ? {} : { listProblem: again.message }) };
       });
     },
 
@@ -339,6 +391,7 @@ export function createCircleSession({ client, onSignedOut }) {
         circle = null;
         members = emptyMembers();
         invitations = emptyInvitations();
+        editions = emptyEditions();
         return { ok: true, goTo: 'list' };
       });
     },
