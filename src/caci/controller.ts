@@ -5,7 +5,7 @@ import { entryNameKey, isEntryHandle, newEntryHandle, parseEntryName, type Entry
 import { parseScope, PERSONAL, WHOLE, type Provenance, type ResolvedScope, type ScopeResolver, type ScopesError, type Scope } from '../scopes/index.js';
 import { createBrain, type BrainLimits, type BrainScope, type MineCategoryItemsPage, type MineCategoryPage, type MineItemDetail, type MineSummary } from './brain.js';
 import { createBrowser, pageOf, type CategoryItemsPage, type CategoryPage, type GraphSummary, type ItemDetail, type ItemView, type PageInput, type Where } from './browse.js';
-import { readApproval, type AudienceInput } from './audience-input.js';
+import { readApproval, type AudienceInput, type EditionInput } from './audience-input.js';
 import { caciError, type CaciError } from './errors.js';
 import type { ResolutionScope, ResolutionStore } from '../resolutions/index.js';
 import { readResolutionsPage, readResolveInput } from './resolve.js';
@@ -16,7 +16,7 @@ import type { UsageRecorder } from './usage-recorder.js';
 import type { UsageScope } from '../usage/index.js';
 import { capText, newLedgerId, SUMMARY_MAX, TITLE_MAX, type LedgerEntry, type LedgerScope, type LedgerStore } from '../ledger/index.js';
 import type { Horizon, Llm } from '../llm/index.js';
-import { horizonWindow, isIndexCategoryId, isTimeZone } from '../llm/index.js';
+import { horizonWindow, isDay, isIndexCategoryId, isTimeZone } from '../llm/index.js';
 
 /** The longest note accepted: the categoriser's own limit, so a refusal here is clear and costs no model call. */
 export const MAX_NOTE_CHARS = 8000;
@@ -80,7 +80,7 @@ export interface CaciControllerInit {
    */
   readonly editions?: {
     readonly filing: (circleId: string, at: number, timeZone: string) => Promise<EditionFiling | undefined>;
-    readonly start: (circleId: string, label: string) => Promise<void>;
+    readonly start: (circleId: string, label: string, date?: string) => Promise<void>;
   };
   /** The entries of `individual` circles (R-030 D7), to name one, or make one, while approving a note. */
   readonly entries?: Pick<EntryStore, 'get' | 'findByName' | 'create'>;
@@ -704,6 +704,24 @@ export function createCaciController(init: CaciControllerInit): CaciController {
    * may now be approved. If that changes what the note replaces or what it conflicts with, the person has not seen it yet: nothing is
    * written, and the answer is `PREVIEW_CHANGED` with the new preview held in place of the old one.
    */
+  /** An organiser's levels for some new facts (R-029 D5): checked and applied by the capture controller, which writes nothing. */
+  async function changeEditions(id: string, changes: readonly EditionInput[]): Promise<CaciError | undefined> {
+    const before = capture.get(id);
+    if (before === undefined) return expired();
+    const facts = before.editions;
+    const wrong = (message: string): CaciError => caciError('INVALID_INPUT', message, { field: 'editions' });
+    if (facts === undefined) return wrong('this circle does not repeat, so its facts have no edition');
+    const next = [];
+    for (const c of changes) {
+      const item = facts[c.fact - 1]?.item;
+      if (item === undefined) return wrong(`fact must be a number from 1 to ${facts.length}`);
+      next.push('standing' in c ? { item, standing: true as const, ...(c.from === undefined ? {} : { from: c.from }) } : { item, edition: c.edition });
+    }
+    const after = await capture.reviseEditions(id, next);
+    if (!after.ok) return gone(after.error) ?? (after.error.source === 'app' && after.error.error.code === 'INVALID_INPUT' ? wrong(after.error.error.message) : after.error);
+    return consequences(before) === consequences(after.value) ? undefined : caciError('PREVIEW_CHANGED', 'that changes what this note replaces or conflicts with: read the preview again, then approve');
+  }
+
   async function changeAudiences(id: string, h: Held, changes: readonly AudienceInput[]): Promise<CaciError | undefined> {
     const before = capture.get(id);
     if (before === undefined) return expired();
@@ -1217,6 +1235,20 @@ export function createCaciController(init: CaciControllerInit): CaciController {
         const changed = await changeAudiences(mine.value.id, mine.value.held, given.value.audiences);
         if (changed !== undefined) return err(changed);
       }
+      if (given.value.editions.length > 0) {
+        const changed = await changeEditions(mine.value.id, given.value.editions);
+        if (changed !== undefined) return err(changed);
+      }
+      // R-029 D15: a date for an edition this approval starts, a real day in its year; checked before anything is written
+      const starting = capture.get(mine.value.id)?.newEditions ?? [];
+      const dates = new Map<string, string>();
+      for (const n of given.value.newEditions ?? []) {
+        if (!starting.includes(n.edition)) return err(caciError('INVALID_INPUT', starting.length === 0 ? 'approving this note starts no edition' : `approving this note starts only the ${starting.join(' and ')} edition`, { field: 'newEditions' }));
+        if (n.date !== undefined) {
+          if (!isDay(n.date) || n.date.slice(0, 4) !== n.edition) return err(caciError('INVALID_INPUT', `the date of the ${n.edition} edition must be a day in ${n.edition}, like "${n.edition}-06-04"`, { field: 'newEditions' }));
+          dates.set(n.edition, n.date);
+        }
+      }
       // everything that can be refused is refused before an entry is made
       const problem = capture.checkChoices(mine.value.id, given.value.choices);
       if (problem !== undefined) return err(caciError('INVALID_INPUT', problem.message, { field: 'choices' }));
@@ -1228,7 +1260,7 @@ export function createCaciController(init: CaciControllerInit): CaciController {
       if (starts.length > 0) {
         if (init.editions === undefined || circleId === undefined) return err(storage());
         try {
-          for (const label of starts) await init.editions.start(circleId, label);
+          for (const label of starts) await init.editions.start(circleId, label, dates.get(label));
         } catch {
           return err(storage());
         }

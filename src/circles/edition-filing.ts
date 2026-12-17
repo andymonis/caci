@@ -13,7 +13,7 @@ export interface CircleEditionFiling {
 /**
  * The two things the CaCi controller needs of a circle's editions, without depending on this component: how a note made `at` in
  * `timeZone` is filed (`undefined` for a circle that does not repeat, or is gone), and starting a yearly edition when a note that
- * needs it is approved. Starting one that is there already does nothing, so a retried approval makes no second; any other failure
+ * needs it is approved, with the date an organiser gave. Starting one that is there already does nothing (its date included), so a retried approval makes no second; any other failure
  * throws, and the caller writes nothing.
  */
 export function createEditionFiling(init: { readonly circles: Pick<CircleStore, 'getCircle'>; readonly editions: Pick<EditionStore, 'list' | 'create'>; readonly clock?: () => number }) {
@@ -27,8 +27,8 @@ export function createEditionFiling(init: { readonly circles: Pick<CircleStore, 
       if (made === undefined) return undefined;
       return Object.freeze({ repeats: circle.repeats, ...(circle.weekday === undefined ? {} : { weekday: circle.weekday }), current: made.label, known: Object.freeze(editions.map((e) => e.label)) });
     },
-    async start(circleId: string, label: string): Promise<void> {
-      const made = await init.editions.create({ circleId, label, createdAt: clock() });
+    async start(circleId: string, label: string, date?: string): Promise<void> {
+      const made = await init.editions.create({ circleId, label, ...(date === undefined ? {} : { date }), createdAt: clock() });
       if (!made.ok && made.error.code !== 'CONFLICT') throw new Error('the edition could not be started');
     },
   });

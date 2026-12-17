@@ -12,19 +12,34 @@ export interface AudienceInput {
   readonly name?: string;
 }
 
+/** An organiser's word on one new fact's level (R-029 D5): standing (perhaps from a day or month), or an edition by its label. */
+export type EditionInput = { readonly fact: number; readonly standing: true; readonly from?: string } | { readonly fact: number; readonly edition: string };
+
+/** A date for a yearly edition this approval starts (R-029 D15). */
+export interface NewEditionInput {
+  readonly edition: string;
+  readonly date?: string;
+}
+
 export interface ApprovalInput {
   readonly choices: readonly ConflictChoice[];
   readonly audiences: readonly AudienceInput[];
+  readonly editions: readonly EditionInput[];
+  /** Absent: the editions the facts need are started without a date. */
+  readonly newEditions?: readonly NewEditionInput[];
 }
 
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 const bad = (field: string, message: string): Result<never, CaciError> => err(caciError('INVALID_INPUT', message, { field }));
 
-/** The approve input: nothing, or `{ choices?: [{ conflict, use }], audiences?: [{ fact, audience, entry? or name? }] }`, strict. */
+/**
+ * The approve input: nothing, or `{ choices?: [{ conflict, use }], audiences?: [{ fact, audience, entry? or name? }], editions?: [{ fact,
+ * standing: true, from? } or { fact, edition }], newEditions?: [{ edition, date? }] }`, strict.
+ */
 export function readApproval(input: unknown): Result<ApprovalInput, CaciError> {
-  if (input === undefined || input === null) return ok({ choices: [], audiences: [] });
+  if (input === undefined || input === null) return ok({ choices: [], audiences: [], editions: [] });
   if (!isObject(input)) return bad('choices', 'the approval must be an object');
-  for (const key of Object.keys(input)) if (key !== 'choices' && key !== 'audiences') return bad(key, `unknown field ${JSON.stringify(key)}`);
+  for (const key of Object.keys(input)) if (!['choices', 'audiences', 'editions', 'newEditions'].includes(key)) return bad(key, `unknown field ${JSON.stringify(key)}`);
   const choices: ConflictChoice[] = [];
   if (input.choices !== undefined) {
     if (!Array.isArray(input.choices) || input.choices.length > 20) return bad('choices', 'choices must be a list of at most 20 { conflict, use }');
@@ -54,5 +69,32 @@ export function readApproval(input: unknown): Result<ApprovalInput, CaciError> {
       else return bad('audiences', 'the audience "entry" needs either an entry (its handle) or a name');
     }
   }
-  return ok({ choices, audiences });
+  const editions: EditionInput[] = [];
+  if (input.editions !== undefined) {
+    if (!Array.isArray(input.editions) || input.editions.length > 20) return bad('editions', 'editions must be a list of at most 20 { fact, standing } or { fact, edition }');
+    for (const e of input.editions as unknown[]) {
+      if (!isObject(e)) return bad('editions', 'each must be { fact, standing: true, from? } or { fact, edition }');
+      for (const key of Object.keys(e)) if (!['fact', 'standing', 'from', 'edition'].includes(key)) return bad('editions', `unknown field ${JSON.stringify(key)} in an edition`);
+      const { fact, standing, from, edition } = e;
+      if (typeof fact !== 'number' || !Number.isSafeInteger(fact)) return bad('editions', 'fact must be the number of a fact in the preview');
+      if (editions.some((x) => x.fact === fact)) return bad('editions', `fact ${fact} is given more than once`);
+      if (standing === true && edition === undefined && (from === undefined || typeof from === 'string')) editions.push({ fact, standing: true, ...(from === undefined ? {} : { from }) });
+      else if (typeof edition === 'string' && standing === undefined && from === undefined) editions.push({ fact, edition });
+      else return bad('editions', 'each must be { fact, standing: true, from? } or { fact, edition }, not both');
+    }
+  }
+  let newEditions: NewEditionInput[] | undefined;
+  if (input.newEditions !== undefined) {
+    if (!Array.isArray(input.newEditions) || input.newEditions.length > 20) return bad('newEditions', 'newEditions must be a list of at most 20 { edition, date? }');
+    newEditions = [];
+    for (const n of input.newEditions as unknown[]) {
+      if (!isObject(n)) return bad('newEditions', 'each must be { edition, date? }');
+      for (const key of Object.keys(n)) if (key !== 'edition' && key !== 'date') return bad('newEditions', `unknown field ${JSON.stringify(key)} in a new edition`);
+      const { edition, date } = n;
+      if (typeof edition !== 'string' || (date !== undefined && typeof date !== 'string')) return bad('newEditions', 'each must be { edition, date? }, both text');
+      if (newEditions.some((x) => x.edition === edition)) return bad('newEditions', `${edition} is given more than once`);
+      newEditions.push({ edition, ...(date === undefined ? {} : { date }) });
+    }
+  }
+  return ok({ choices, audiences, editions, ...(newEditions === undefined ? {} : { newEditions }) });
 }

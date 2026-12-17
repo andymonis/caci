@@ -111,6 +111,7 @@ export interface Controller {
     reject(proposalId: string): Result<PendingProposal, ControllerError>;
     remove(graphId: string, itemId: string): Promise<Result<Removed | null, ControllerError>>;
     revise(proposalId: string, audiences: readonly FactAudienceChoice[]): Promise<Result<PendingProposal, ControllerError>>;
+    reviseEditions(proposalId: string, editions: readonly FactEditionChoice[]): Promise<Result<PendingProposal, ControllerError>>;
 }
 
 // @public

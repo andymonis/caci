@@ -358,7 +358,7 @@ export function createEditionFiling(init: {
     readonly clock?: () => number;
 }): Readonly<{
     filing(circleId: string, at: number, timeZone: string): Promise<CircleEditionFiling | undefined>;
-    start(circleId: string, label: string): Promise<void>;
+    start(circleId: string, label: string, date?: string): Promise<void>;
 }>;
 
 // @public (undocumented)

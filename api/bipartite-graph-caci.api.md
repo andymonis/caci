@@ -135,7 +135,7 @@ export interface CaciControllerInit {
     };
     readonly editions?: {
         readonly filing: (circleId: string, at: number, timeZone: string) => Promise<EditionFiling | undefined>;
-        readonly start: (circleId: string, label: string) => Promise<void>;
+        readonly start: (circleId: string, label: string, date?: string) => Promise<void>;
     };
     // Warning: (ae-forgotten-export) The symbol "EntryStore" needs to be exported by the entry point index.d.ts
     readonly entries?: Pick<EntryStore, 'get' | 'findByName' | 'create'>;

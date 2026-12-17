@@ -40,10 +40,10 @@ async function setup(repeats: 'yearly' | 'weekly' | 'no' = 'yearly'): Promise<Se
         if (failFiling.value) throw new Error('down');
         return (late.filing as ReturnType<typeof createEditionFiling>).filing(circleId, at, zone);
       },
-      start: async (circleId, label) => {
+      start: async (circleId, label, date) => {
         if (failStart.value) throw new Error('down');
         started.push(label);
-        await (late.filing as ReturnType<typeof createEditionFiling>).start(circleId, label);
+        await (late.filing as ReturnType<typeof createEditionFiling>).start(circleId, label, date);
       },
     },
   });
@@ -204,5 +204,122 @@ describe('the index categories stay hidden (D12)', () => {
     expect(listed.items.map((c) => c.id).filter((c) => c.startsWith('edition-'))).toEqual([]);
     const g = await graph(s.w, circleGraphId(s.id));
     expect(g.nodes.map((n) => n.id)).toEqual(expect.arrayContaining(['edition-2027', 'edition-standing'])); // they are there, just hidden
+  });
+});
+
+describe('the organiser corrects levels and dates before approving (T-436)', () => {
+  const items = async (s: Setup) => (await graph(s.w, circleGraphId(s.id))).nodes.filter((n) => n.partition === 'item');
+  const late = async (s: Setup, text = 'Rider1 has entered.') => {
+    await when(s, '2028-01-13T22:00:00Z');
+    return must(await s.w.caci.propose(s.w.tokens.ann, { text, scope: scope(s.id) }));
+  };
+
+  it('moving a fact to an edition the circle has starts nothing, and writes it there', async () => {
+    const s = await setup();
+    const made = await late(s);
+    expect(made.newEditions).toEqual(['2028']);
+    must(await s.w.caci.approve(s.w.tokens.ann, made.id, { editions: [{ fact: 1, edition: '2027' }] }));
+    expect(await labels(s)).toEqual(['2027']);
+    expect(s.started).toEqual([]);
+    expect((await items(s))[0]?.data).toMatchObject({ edition: '2027' });
+  });
+
+  it('making a fact standing, from a month, is written so', async () => {
+    const s = await setup();
+    const made = await late(s);
+    must(await s.w.caci.approve(s.w.tokens.ann, made.id, { editions: [{ fact: 1, standing: true, from: '2028-03' }] }));
+    expect((await items(s))[0]?.data).toMatchObject({ standing: true, from: '2028-03' });
+    expect((await items(s))[0]?.data).not.toHaveProperty('edition');
+    expect(await labels(s)).toEqual(['2027']);
+  });
+
+  it('a new edition is started with the date given, before the facts', async () => {
+    const s = await setup();
+    const made = await late(s);
+    must(await s.w.caci.approve(s.w.tokens.ann, made.id, { newEditions: [{ edition: '2028', date: '2028-06-04' }] }));
+    expect(await s.editions.list(s.id)).toEqual([expect.objectContaining({ label: '2027' }), expect.objectContaining({ label: '2028', date: '2028-06-04' })]);
+  });
+
+  it('a bad label, a made-up year, a bad from, a bad date or an edition not started is refused by name, and nothing is written', async () => {
+    const s = await setup();
+    const made = await late(s);
+    const cases: Array<[object, string, string]> = [
+      [{ editions: [{ fact: 1, edition: '2028-06' }] }, 'editions', 'must be a year'],
+      [{ editions: [{ fact: 1, edition: '2031' }] }, 'editions', 'this circle has no 2031 edition'],
+      [{ editions: [{ fact: 1, standing: true, from: 'March' }] }, 'editions', 'from must be a day'],
+      [{ editions: [{ fact: 2, edition: '2027' }] }, 'editions', 'fact must be a number from 1 to 1'],
+      [{ editions: [{ fact: 1, edition: '2027', standing: true }] }, 'editions', 'not both'],
+      [{ editions: [{ fact: 1, edition: '2027' }], more: 1 }, 'more', 'unknown field'],
+      [{ newEditions: [{ edition: '2028', date: '2029-06-04' }] }, 'newEditions', 'must be a day in 2028'],
+      [{ newEditions: [{ edition: '2028', date: '2028-02-30' }] }, 'newEditions', 'must be a day in 2028'],
+      [{ newEditions: [{ edition: '2029' }] }, 'newEditions', 'starts only the 2028 edition'],
+      [{ newEditions: [{ edition: '2028', place: 'x' }] }, 'newEditions', 'unknown field'],
+    ];
+    for (const [input, field, words] of cases) {
+      const r = await s.w.caci.approve(s.w.tokens.ann, made.id, input);
+      expect(r, JSON.stringify(input)).toMatchObject({ ok: false, error: { error: { code: 'INVALID_INPUT', field, message: expect.stringContaining(words) } } });
+    }
+    expect(await items(s)).toEqual([]);
+    expect(await labels(s)).toEqual(['2027']);
+    expect(s.started).toEqual([]);
+    must(await s.w.caci.approve(s.w.tokens.ann, made.id)); // still pending, and still as the note made it
+    expect(await labels(s)).toEqual(['2027', '2028']);
+  });
+
+  it('moving a fact off the new edition and back again is allowed; moving it off means newEditions for it is refused', async () => {
+    const s = await setup();
+    const made = await late(s);
+    expect(await s.w.caci.approve(s.w.tokens.ann, made.id, { editions: [{ fact: 1, edition: '2027' }], newEditions: [{ edition: '2028', date: '2028-06-04' }] })).toMatchObject({ ok: false, error: { error: { field: 'newEditions', message: 'approving this note starts no edition' } } });
+    must(await s.w.caci.approve(s.w.tokens.ann, made.id, { editions: [{ fact: 1, edition: '2028' }], newEditions: [{ edition: '2028', date: '2028-06-04' }] }));
+    expect(await s.editions.list(s.id)).toEqual([expect.objectContaining({ label: '2027' }), expect.objectContaining({ label: '2028', date: '2028-06-04' })]);
+  });
+
+  it('a retry after a failed write makes no second edition and keeps its date', async () => {
+    const s = await setup();
+    const made = await late(s);
+    s.failStart.value = false;
+    const orig = s.w.graphs.transaction.bind(s.w.graphs);
+    let fail = true;
+    (s.w.graphs as { transaction: typeof orig }).transaction = (async (...a: Parameters<typeof orig>) => {
+      if (fail) {
+        fail = false;
+        throw new Error('disk full');
+      }
+      return orig(...a);
+    }) as typeof orig;
+    const first = await s.w.caci.approve(s.w.tokens.ann, made.id, { newEditions: [{ edition: '2028', date: '2028-06-04' }] });
+    expect(first.ok).toBe(false);
+    expect(await labels(s)).toEqual(['2027', '2028']); // made before the facts
+    must(await s.w.caci.approve(s.w.tokens.ann, made.id, { newEditions: [{ edition: '2028', date: '2028-06-11' }] }));
+    expect(await s.editions.list(s.id)).toEqual([expect.objectContaining({ label: '2027' }), expect.objectContaining({ label: '2028', date: '2028-06-04' })]);
+    expect(await items(s)).toHaveLength(1);
+  });
+
+  it('a level change that changes what the note replaces is PREVIEW_CHANGED, writes nothing, and the new preview can then be approved', async () => {
+    const s = await setup();
+    must(await s.editions.create({ circleId: s.id, label: '2028', date: '2028-06-04', createdAt: 0 }));
+    await when(s, '2028-03-01T10:00:00Z');
+    const old = must(await s.w.caci.propose(s.w.tokens.ann, { text: 'Mum takes 2 x Tablet A a day for her blood pressure.', scope: scope(s.id) }));
+    must(await s.w.caci.approve(s.w.tokens.ann, old.id));
+    const change = must(await s.w.caci.propose(s.w.tokens.ann, { text: 'Mum now takes 1 x Tablet B a day for her blood pressure.', scope: scope(s.id) }));
+    expect(change.summary.removed).toHaveLength(1); // same edition, 2028: replaced
+    const r = await s.w.caci.approve(s.w.tokens.ann, change.id, { editions: [{ fact: 1, edition: '2027' }] });
+    expect(r).toMatchObject({ ok: false, error: { error: { code: 'PREVIEW_CHANGED' } } });
+    expect(await items(s)).toHaveLength(1);
+    must(await s.w.caci.approve(s.w.tokens.ann, change.id));
+    const all = await items(s);
+    expect(all).toHaveLength(2);
+    expect(all.filter((n) => n.data?.['state'] === 'superseded')).toEqual([]); // the 2027 fact replaced nothing
+  });
+
+  it('weekly: a class on another day is refused; in a circle that does not repeat, levels are refused', async () => {
+    const s = await setup('weekly');
+    await when(s, '2027-01-07T21:00:00Z');
+    const made = must(await s.w.caci.propose(s.w.tokens.ann, { text: "Tonight's class: Sue paid.", scope: scope(s.id) }));
+    expect(await s.w.caci.approve(s.w.tokens.ann, made.id, { editions: [{ fact: 1, edition: '2027-01-08' }] })).toMatchObject({ ok: false, error: { error: { field: 'editions', message: expect.stringContaining('must be a Thursday') } } });
+    must(await s.w.caci.approve(s.w.tokens.ann, made.id, { editions: [{ fact: 1, edition: '2027-01-14' }] }));
+    const plain = await setup('no');
+    const other = must(await plain.w.caci.propose(plain.w.tokens.ann, { text: 'Rider1 has paid.', scope: scope(plain.id) }));
+    expect(await plain.w.caci.approve(plain.w.tokens.ann, other.id, { editions: [{ fact: 1, edition: '2027' }] })).toMatchObject({ ok: false, error: { error: { field: 'editions' } } });
   });
 });

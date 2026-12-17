@@ -303,6 +303,19 @@ describe('look at, approve, reject', () => {
     }
   });
 
+  it('approve passes editions and newEditions on to the controller (R-029), which answers by name', async () => {
+    const a = await start();
+    const token = await signIn(a, 'ann');
+    const made = (await propose(a, token)).json.proposal;
+    const levels = await call(a.port, 'POST', `/api/capture/proposals/${made.id}/approve`, { token, body: { editions: [{ fact: 1, edition: '2027' }] } });
+    expect(levels.status).toBe(422);
+    expect(levels.json.error).toMatchObject({ field: 'editions', message: expect.stringContaining('does not repeat') });
+    const dates = await call(a.port, 'POST', `/api/capture/proposals/${made.id}/approve`, { token, body: { newEditions: [{ edition: '2028', date: '2028-06-04' }] } });
+    expect(dates.status).toBe(422);
+    expect(dates.json.error).toMatchObject({ field: 'newEditions', message: 'approving this note starts no edition' });
+    expect((await call(a.port, 'POST', `/api/capture/proposals/${made.id}/approve`, { token })).status).toBe(200); // still pending
+  });
+
   it('every route needs a session', async () => {
     const a = await start();
     const token = await signIn(a, 'ann');

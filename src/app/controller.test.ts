@@ -295,7 +295,7 @@ describe('createController', () => {
   it('returns a frozen object with its methods', () => {
     const c = createController(base);
     expect(Object.isFrozen(c)).toBe(true);
-    expect(Object.keys(c).sort()).toEqual(['approve', 'checkChoices', 'get', 'propose', 'reject', 'remove', 'revise']);
+    expect(Object.keys(c).sort()).toEqual(['approve', 'checkChoices', 'get', 'propose', 'reject', 'remove', 'revise', 'reviseEditions']);
   });
 
   it.each([
