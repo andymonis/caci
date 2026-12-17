@@ -596,3 +596,6 @@ A circle made without saying is now `individual` (D4). No screen relied on the o
 **Correction to T-420 above:** whoever an entry is linked to does *not* read the earlier comments. The code and its test show each person only their own; the organisers read all.
 The review found no leak. One path had no test: writes that name a person or an entry (members, shares, entries, comments). They answer a rider the same for someone taking part, someone outside and a made-up id, and `individual-end-to-end.test.ts` now checks it. New residual risks: a number can say something about the others, an answer can overstate what is missing, and the time a question takes is not hidden.
 The owner checked both apps by hand in Chrome, as an owner and as a rider, on a seeded local copy: all steps passed. **B5 is complete**, at $0.78 of its $1. It is on the branch only; merging and the Pi are the owner's to decide.
+
+## 2026-12-17 B5 on the Pi
+The owner deployed `main` (`81c857f`) with `deploy/run.mjs`: exit 0, `users.db` migrated to 16 after a snapshot, doctor healthy. Circles made before B5 stay `shared` until their owner switches them.
