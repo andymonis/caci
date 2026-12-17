@@ -10,7 +10,7 @@ import { createPendingStore, type NewProposal, type PendingProposal } from './pe
 import { readCategories, readExisting } from './read-graph.js';
 import { describeSummary, summarise } from './summary.js';
 import { withMonthLinks } from './month-links.js';
-import { describeEditions, editionsToStart, takeEditions, withEditions, type EditionFiling, type FactEditionChoice } from './editions.js';
+import { describeEditions, editionsToStart, levelKey, sameLevel, takeEditions, withEditions, type EditionFiling, type FactEditionChoice } from './editions.js';
 
 /** Errors keep the type of the component that produced them; `source` says which. */
 export type ControllerError =
@@ -240,9 +240,12 @@ export function createController(init: ControllerInit): Controller {
     // (D9) a replaced fact is kept, marked superseded, in the same atomic write: by the new fact with its key, else the first.
     // With audiences (R-030 D11) a fact replaces only one for the same people; the rest stay as they are, and the preview says so.
     const newFacts = mutation.ops.filter((op): op is Extract<typeof op, { op: 'upsertNode' }> => op.op === 'upsertNode' && op.partition === 'item');
-    const forSame = (c: Candidate) => newFacts.filter((f) => audienceKey(f.data) === c.audience);
+    // In a brain that repeats (R-029 D8) a fact replaces only one at its own level: standing with standing, an edition with the same one.
+    const forPeople = (c: Candidate) => newFacts.filter((f) => audienceKey(f.data) === c.audience);
+    const forSame = (c: Candidate) => forPeople(c).filter((f) => sameLevel(c.level, levelKey(f.data)));
     const replaced = draft.replaced.filter((c) => forSame(c).length > 0);
-    const keptApart = draft.replaced.filter((c) => forSame(c).length === 0);
+    const keptApart = draft.replaced.filter((c) => forPeople(c).length === 0);
+    const keptLevel = draft.replaced.filter((c) => forPeople(c).length > 0 && forSame(c).length === 0);
     if (replaced.length > 0) {
       const keyOf = (data: unknown): string | undefined => (typeof data === 'object' && data !== null && typeof (data as { key?: unknown }).key === 'string' ? (data as { key: string }).key : undefined);
       const at = now();
@@ -301,6 +304,7 @@ export function createController(init: ControllerInit): Controller {
         (audiences === undefined ? '' : `\n${describeAudiences(audiences, titleOf)}`) +
         (editions === undefined ? '' : `\n${describeEditions(editions, titleOf, starts)}`) +
         (keptApart.length === 0 ? '' : `\nNot replaced, because they are for other people than the new facts:\n${keptApart.map((c) => `  - ${c.summary.replace(/\s+/g, ' ').trim() || c.id}`).join('\n')}`) +
+        (keptLevel.length === 0 ? '' : `\nNot replaced, because they are about another edition, or standing where the new facts are not (or the other way round):\n${keptLevel.map((c) => `  - ${c.summary.replace(/\s+/g, ' ').trim() || c.id}`).join('\n')}`) +
         (conflicts.length === 0 ? '' : `\n${describeConflicts(conflicts)}`),
       ...(conflicts.length === 0 ? {} : { conflicts: Object.freeze(conflicts), withNew: Object.freeze({ mutation, summary: summary.value }) }),
       ...(audiences === undefined ? {} : { audiences: Object.freeze(audiences.map((c) => Object.freeze({ ...c }))) }),

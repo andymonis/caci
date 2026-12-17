@@ -35,6 +35,23 @@ const isObject = (v: unknown): v is Record<string, JsonValue> => typeof v === 'o
 type ItemUpsert = Extract<Op, { op: 'upsertNode' }>;
 const isNewFact = (op: Op): op is ItemUpsert => op.op === 'upsertNode' && op.partition === 'item' && !(isObject(op.data) && op.data['state'] === 'superseded');
 
+/**
+ * A fact's level as one word to compare (R-029 D8): `standing`, `edition:` and its label, or `undefined` for a fact with neither
+ * (any fact in a brain that does not repeat, and one filed before the brain did, D13).
+ */
+export function levelKey(data: unknown): string | undefined {
+  if (!isObject(data)) return undefined;
+  if (data['standing'] === true) return 'standing';
+  return typeof data['edition'] === 'string' ? `edition:${data['edition']}` : undefined;
+}
+
+/**
+ * Whether a new fact may replace, or conflict with, an existing one (D8): only at the same level, standing with standing and an
+ * edition with the same edition. An existing fact with no level may be replaced as before (D13); in a brain that does not repeat
+ * no fact has one, so nothing changes there (ED-04).
+ */
+export const sameLevel = (existing: string | undefined, proposed: string | undefined): boolean => existing === undefined || existing === proposed;
+
 /** Whether an operation is an edition index category's upsert or a link to one (hidden from what a person is shown, like the months). */
 export function isEditionOp(op: unknown): boolean {
   if (!isObject(op)) return false;

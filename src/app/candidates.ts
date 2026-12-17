@@ -1,5 +1,6 @@
 import { err, ok, query, type GraphError, type GraphOptions, type JsonObject, type Query, type Result, type StorageAdapter } from '../graph_store/index.js';
 import { audienceKey } from './audience.js';
+import { levelKey } from './editions.js';
 import { isCurrentFact } from './fact-state.js';
 
 // Candidate items (R-014 D7): the existing items of ONE scope that a new note may be replacing. Found by the controller, not the
@@ -17,6 +18,8 @@ export interface Candidate {
   readonly confirmed?: true;
   /** Who the fact is for (R-030), as `audienceKey` says it; absent for organisers and in a brain without audiences. Not shown to the model. */
   readonly audience?: string;
+  /** Its level in a brain that repeats (R-029 D8), as `levelKey` says it; absent for a fact with none. Not shown to the model. */
+  readonly level?: string;
 }
 
 /** A superseded fact that has a key (R-027 D14 b): an earlier value of that key, which a new note must not quietly bring back. */
@@ -25,6 +28,7 @@ export interface EarlierFact {
   readonly key: string;
   readonly summary: string;
   readonly audience?: string;
+  readonly level?: string;
 }
 
 export interface CandidateOptions {
@@ -88,8 +92,9 @@ export function madeAt(id: string, data: JsonObject | undefined): number {
   return 0;
 }
 
-interface Scored extends Omit<Candidate, 'confirmed' | 'audience'> {
+interface Scored extends Omit<Candidate, 'confirmed' | 'audience' | 'level'> {
   readonly audience: string | undefined;
+  readonly level: string | undefined;
   readonly confirmed: boolean;
   readonly shared: number;
   /** 1 when every word of the item's stored key is in the note (R-015 D5), else 0. */
@@ -140,6 +145,7 @@ export function rankCandidates(note: string, items: Iterable<ItemRow>, options: 
       at: madeAt(item.id, item.data),
       confirmed: item.data?.['confirmed'] === true,
       audience: audienceKey(item.data),
+      level: levelKey(item.data),
     });
   }
   scored.sort((a, b) => b.keyHit - a.keyHit || b.shared - a.shared || b.at - a.at || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
@@ -149,7 +155,7 @@ export function rankCandidates(note: string, items: Iterable<ItemRow>, options: 
     const size = [...s.title].length + [...s.summary].length + [...(s.key ?? '')].length;
     if (used + size > maxChars) break;
     used += size;
-    out.push({ id: s.id, title: s.title, summary: s.summary, ...(s.key === undefined ? {} : { key: s.key }), ...(s.confirmed ? { confirmed: true as const } : {}), ...(s.audience === undefined ? {} : { audience: s.audience }) });
+    out.push({ id: s.id, title: s.title, summary: s.summary, ...(s.key === undefined ? {} : { key: s.key }), ...(s.confirmed ? { confirmed: true as const } : {}), ...(s.audience === undefined ? {} : { audience: s.audience }), ...(s.level === undefined ? {} : { level: s.level }) });
   }
   return out;
 }
@@ -201,7 +207,8 @@ export async function readCandidatesAndHistory(adapter: StorageAdapter, graphId:
   for (const row of rows) {
     if (isCurrentFact(row.data) || typeof row.data?.key !== 'string' || typeof row.data?.summary !== 'string') continue;
     const audience = audienceKey(row.data);
-    history.push({ id: row.id, key: clip(row.data.key, KEY_CLIP), summary: clip(row.data.summary, SUMMARY_CLIP), ...(audience === undefined ? {} : { audience }) });
+    const level = levelKey(row.data);
+    history.push({ id: row.id, key: clip(row.data.key, KEY_CLIP), summary: clip(row.data.summary, SUMMARY_CLIP), ...(audience === undefined ? {} : { audience }), ...(level === undefined ? {} : { level }) });
   }
   return ok({ candidates: rankCandidates(note, rows, options), history, counts });
 }

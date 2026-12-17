@@ -63,6 +63,7 @@ export interface Candidate {
     // (undocumented)
     readonly id: string;
     readonly key?: string;
+    readonly level?: string;
     // (undocumented)
     readonly summary: string;
     // (undocumented)
@@ -190,6 +191,8 @@ export interface EarlierFact {
     // (undocumented)
     readonly key: string;
     // (undocumented)
+    readonly level?: string;
+    // (undocumented)
     readonly summary: string;
 }
 
@@ -308,6 +311,9 @@ export interface ItemRow {
 // @public
 export function keepCurrent(mutation: Mutation, conflicts: readonly Conflict[]): Mutation;
 
+// @public
+export function levelKey(data: unknown): string | undefined;
+
 // @public (undocumented)
 export interface Link {
     // (undocumented)
@@ -411,6 +417,7 @@ export interface ProposedFact {
     readonly id: string;
     // (undocumented)
     readonly key?: string;
+    readonly level?: string;
     // (undocumented)
     readonly summary: string;
     // (undocumented)
@@ -474,6 +481,9 @@ export interface RemovedItem {
     // (undocumented)
     readonly title: string;
 }
+
+// @public
+export const sameLevel: (existing: string | undefined, proposed: string | undefined) => boolean;
 
 // @public
 export function sameValue(a: string, b: string, key: string | undefined): boolean;

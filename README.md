@@ -761,6 +761,8 @@ A circle can **repeat** (R-029, `specs/R-029-editions.md`): `weekly` on a weekda
 
 When a note is filed into such a circle, every new fact is either **standing** (true of every edition until changed, such as the usual start time, perhaps from a later day: "from March") or **about one edition**. The model says which, and names the edition only when the note does ("the 2027 ride"); otherwise the edition is worked out from when the note was made: the nearest class, the month, or for a yearly circle the latest edition until 14 days after its date. The preview lists each fact's level and marks an edition that was worked out ("from the note's date"). A note made more than 14 days after the yearly date starts the next edition, and the preview says so ("Approving starts the 2028 edition."): **nothing is started until the note is approved**, and rejecting it starts nothing.
 
+**A fact replaces, or is asked about against, only a fact at its own level**: standing with standing, an edition with the same edition. So the 2028 date sits beside a confirmed 2027 date without a question, and both stay current, each for its year; the preview lists what the model wanted replaced across levels as not replaced. A fact filed before the circle repeated has no level and may be replaced as before.
+
 Each fact is filed under a hidden category, `edition-standing` or `edition-` and its year, as dated facts are under their months. These are the system's: never shown, never offered to the model, and refused if the model names one.
 
 ## Shared circle brains
