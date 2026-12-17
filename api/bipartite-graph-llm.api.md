@@ -518,6 +518,20 @@ export interface StatusControls {
 }
 
 // @public
+export interface StatusEdition {
+    readonly asked: readonly string[];
+    // (undocumented)
+    readonly repeats: RepeatKind;
+    readonly where: string;
+}
+
+// @public
+export function statusEditionLine(edition: StatusEdition): string;
+
+// @public
+export function statusEditionProblem(value: unknown): string | undefined;
+
+// @public
 export interface StatusEntry {
     readonly text: string;
     readonly when?: number;
@@ -526,6 +540,7 @@ export interface StatusEntry {
 
 // @public
 export interface StatusInput {
+    readonly editions?: readonly StatusEdition[];
     readonly entries: readonly StatusEntry[];
     readonly horizon?: Horizon;
     readonly text: string;
@@ -560,6 +575,7 @@ export interface StatusSettings {
         readonly refs: string;
         readonly nothing: string;
     };
+    readonly editionRules: string;
     // Warning: (ae-forgotten-export) The symbol "StatusHorizonSettings" needs to be exported by the entry point index.d.ts
     readonly horizons: StatusHorizonSettings;
     // (undocumented)
@@ -669,7 +685,7 @@ export const weekdayOf: (day: string) => string;
 
 // Warnings were encountered during analysis:
 //
-// dist/llm/controls/settings.d.ts:70:5 - (ae-forgotten-export) The symbol "Range" needs to be exported by the entry point index.d.ts
+// dist/llm/controls/settings.d.ts:72:5 - (ae-forgotten-export) The symbol "Range" needs to be exported by the entry point index.d.ts
 // dist/llm/model-client.d.ts:55:5 - (ae-forgotten-export) The symbol "JsonValue" needs to be exported by the entry point index.d.ts
 // dist/llm/trace.d.ts:26:5 - (ae-forgotten-export) The symbol "PromptParts" needs to be exported by the entry point index.d.ts
 

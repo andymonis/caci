@@ -36,6 +36,8 @@ export interface StatusSettings {
   readonly descriptions: { readonly headline: string; readonly pointText: string; readonly refs: string; readonly nothing: string };
   /** What a focused check (a week, a month, a year) is told, and how many points each may have (R-018 D8). */
   readonly horizons: StatusHorizonSettings;
+  /** What the model is told about editions, only when an entry comes from a brain that repeats (R-029 D9 to D11). */
+  readonly editionRules: string;
 }
 
 export interface StatusHorizon {
@@ -71,7 +73,7 @@ const CATEGORISE_RANGES: Readonly<Record<Exclude<keyof CategoriseSettings, 'desc
   categoryNameMaxChars: [1, 200],
 });
 
-const STATUS_RANGES: Readonly<Record<Exclude<keyof StatusSettings, 'descriptions' | 'horizons'>, Range>> = Object.freeze({
+const STATUS_RANGES: Readonly<Record<Exclude<keyof StatusSettings, 'descriptions' | 'horizons' | 'editionRules'>, Range>> = Object.freeze({
   maxHeadline: [1, 500],
   maxPoints: [1, 20],
   maxPointChars: [1, 1000],
@@ -105,6 +107,9 @@ const AUDIENCE_RULES =
 /** The edition rules a folder may leave out (R-029 D5), with the text used then. */
 const EDITION_RULES =
   'This brain repeats, and the <edition> block says how, and which edition this note is in. Each fact is one of two kinds. A standing fact holds for every edition until it is changed, such as the usual day, time, place, price, route, sponsor or insurer: add "standing": true to its data, and when the note says the change starts later ("from March", "from 1 March"), add "from" with that day or month. Every other fact is about one edition, such as who came, who entered or paid, a one-off change ("this Thursday the class is at 6pm"), a result or that year\'s date: leave "standing" out, and add "occurrence" only when the note names the edition ("the 2027 ride", "the class on 14 January", "last year"), written in the form the <edition> block shows; when it names none, leave "occurrence" out and the system uses this note\'s edition. A one-off change is about one edition and leaves the standing fact as it is. Never name or link a category whose id starts "edition-": those are the system\'s.';
+/** The status edition rules a folder may leave out (R-029 D9 to D11), with the text used then. */
+const STATUS_EDITION_RULES =
+  'Some entries come from a brain that repeats, such as a ride each year or a class each week; the <editions> block says how, and which edition the request is about. Their entries say "level: standing" (true for every edition until it is changed) or "level: edition" with its label. Answer about the edition the request is about, from its own entries and the standing ones, and never count another edition\'s entries as this one\'s: last year\'s payments or entries are not this year\'s. An entry of an edition overrides a standing entry on the same subject for that edition only. A standing entry that starts "from" a later date does not hold before then, and its earlier value does. Mention another edition only when the request asks about it, and then say which.';
 const STATUS_DESCRIPTIONS = ['headline', 'pointText', 'refs', 'nothing'] as const;
 export const MAX_DESCRIPTION_CHARS = 300;
 export const MAX_HORIZON_RULES_CHARS = 1000;
@@ -208,11 +213,17 @@ export function parseCategoriseSettings(file: string, source: unknown): Parsed<C
 }
 
 export function parseStatusSettings(file: string, source: unknown): Parsed<StatusSettings> {
-  const { data, problems } = parseJson(file, source, [...Object.keys(STATUS_RANGES), 'descriptions', 'horizons']);
+  const { data, problems } = parseJson(file, source, [...Object.keys(STATUS_RANGES), 'descriptions', 'horizons', 'editionRules']);
   if (data === undefined) return { ok: false, problems };
   readNumbers(file, data, STATUS_RANGES, problems);
   readDescriptions(file, data, STATUS_DESCRIPTIONS, problems);
   readHorizons(file, data, problems);
+  const rules = data.editionRules;
+  if (rules !== undefined) {
+    if (typeof rules !== 'string') problems.push(`${file}: "editionRules" must be text`);
+    else if (rules.trim() === '' || rules.length > MAX_AUDIENCE_RULES_CHARS) problems.push(`${file}: "editionRules" must be 1 to ${MAX_AUDIENCE_RULES_CHARS} characters`);
+    else if (/\p{Cc}/u.test(rules)) problems.push(`${file}: "editionRules" must be one line without control characters`);
+  }
   if (problems.length > 0) return { ok: false, problems };
   const s = data as unknown as StatusSettings;
   const mostPoints = Math.max(s.maxPoints, ...HORIZON_NAMES.map((name) => s.horizons[name].maxPoints));
@@ -222,5 +233,5 @@ export function parseStatusSettings(file: string, source: unknown): Parsed<Statu
   if (s.maxRefs > s.maxEntries) problems.push(`${file}: "maxRefs" (${s.maxRefs}) is more than "maxEntries" (${s.maxEntries})`);
   if (problems.length > 0) return { ok: false, problems };
   const horizons = Object.freeze({ rules: s.horizons.rules, week: Object.freeze({ ...s.horizons.week }), month: Object.freeze({ ...s.horizons.month }), year: Object.freeze({ ...s.horizons.year }) });
-  return { ok: true, value: Object.freeze({ ...s, descriptions: Object.freeze({ ...s.descriptions }), horizons }) };
+  return { ok: true, value: Object.freeze({ ...s, editionRules: s.editionRules ?? STATUS_EDITION_RULES, descriptions: Object.freeze({ ...s.descriptions }), horizons }) };
 }

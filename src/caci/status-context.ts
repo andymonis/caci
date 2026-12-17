@@ -2,7 +2,7 @@ import type { JsonObject, StorageAdapter } from '../graph_store/index.js';
 import { err, ok, query, type Result } from '../graph_store/index.js';
 import { isCurrentFact, levelKey, sameLevel, wordsOf } from '../app/index.js';
 import type { StatusEntry } from '../llm/index.js';
-import { editionCategoryId, factDateText, factRange, isDue, isIndexCategoryId, monthCategoryId, monthsOf, overlaps, type DateRange } from '../llm/index.js';
+import { editionCategoryId, factDateText, factRange, isDue, isIndexCategoryId, monthCategoryId, monthsOf, overlaps, type DateRange, type RepeatKind } from '../llm/index.js';
 import type { Provenance, ResolvedScope } from '../scopes/index.js';
 import type { CaciError } from './errors.js';
 
@@ -56,6 +56,36 @@ export interface StatusContext {
 /** A scope that repeats (R-029): the edition a request is about when it names none, as `defaultEdition` gives it for now. */
 export interface ScopeEdition {
   readonly current: string;
+  /** How it repeats; weekly and monthly ask about the current edition only, as a question's years are not their labels. Default yearly. */
+  readonly repeats?: RepeatKind;
+  /** Today in the asker's zone, `YYYY-MM-DD`: the day a yearly brain's standing `from` is judged by (D10). */
+  readonly today?: string;
+}
+
+/** The editions a request is about, as labels in the brain's form (R-029 D11): a yearly brain's asked years, else the current edition. */
+export function askedEditions(edition: ScopeEdition, question?: string): string[] {
+  return (edition.repeats ?? 'yearly') === 'yearly' ? askedYears(edition.current, question) : [edition.current];
+}
+
+/** The day a standing fact's `from` is judged by (D10): a weekly class's own day, the first of a month, else today. */
+function askedDay(edition: ScopeEdition): string | undefined {
+  if (edition.repeats === 'weekly') return edition.current;
+  if (edition.repeats === 'monthly') return `${edition.current}-01`;
+  return edition.today;
+}
+
+/**
+ * A fact's level as the entry shows it (R-029 D9 to D11): its edition, or standing; a standing fact says when its `from` is still to
+ * come on the day asked about (the earlier value holds until then), and when the asked edition has its own fact for the same key.
+ */
+function levelText(data: JsonObject | undefined, day: string | undefined, ownFor: string | undefined): string | undefined {
+  const level = levelKey(data);
+  if (level === undefined) return undefined;
+  if (level !== 'standing') return `level: edition ${level.slice('edition:'.length)}`;
+  const from = typeof data?.['from'] === 'string' ? data['from'] : undefined;
+  // a day compares with a month as text: "2027-02-04" < "2027-03" <= "2027-03-04"
+  const notYet = from !== undefined && day !== undefined && day < from;
+  return `level: standing${from === undefined ? '' : ` from ${from}`}${notYet ? ` (not yet on ${day}: until then the earlier value holds)` : ''}${ownFor === undefined ? '' : ` (for ${ownFor} its own entry holds instead)`}`;
 }
 
 /** The most years of editions one request reads through their index categories (R-029 D12). */
@@ -78,12 +108,12 @@ export function askedYears(current: string, question?: string): string[] {
   return years.length === 0 ? [String(base)] : [...new Set(years)].slice(0, MAX_ASKED_YEARS);
 }
 
-/** Where a fact stands in a repeating brain's order (D11): 0 an asked year's edition, 1 standing, 2 anything else (and every fact elsewhere). */
-function levelRank(data: JsonObject | undefined, years: readonly string[] | undefined): number {
-  if (years === undefined) return 2;
+/** Where a fact stands in a repeating brain's order (D11): 0 an asked edition (by its whole label), 1 standing, 2 anything else (and every fact elsewhere). */
+function levelRank(data: JsonObject | undefined, asked: readonly string[] | undefined): number {
+  if (asked === undefined) return 2;
   const level = levelKey(data);
   if (level === 'standing') return 1;
-  return level !== undefined && years.includes(level.slice('edition:'.length, 'edition:'.length + 4)) ? 0 : 2;
+  return level !== undefined && asked.includes(level.slice('edition:'.length)) ? 0 : 2;
 }
 
 /** The window of a check (R-028 D8): its first and last day, `YYYY-MM-DD`, in the asker's zone (R-018 D6, D7). */
@@ -175,7 +205,7 @@ function earlierOf(id: string, byReplacer: ReadonlyMap<string, readonly Earlier[
 const earlierText = (list: readonly Earlier[]): string =>
   `earlier: ${list.map((e) => `"${clip(e.text, 120)}"${e.until === undefined ? '' : ` until ${new Date(e.until).toISOString().slice(0, 10)}`}`).join('; ')}`;
 
-function textOf(data: JsonObject | undefined, categories: readonly string[], maxChars: number, earlier: readonly Earlier[] = []): string {
+function textOf(data: JsonObject | undefined, categories: readonly string[], maxChars: number, earlier: readonly Earlier[] = [], level?: string): string {
   const parts: string[] = [];
   const title = typeof data?.title === 'string' ? oneLine(data.title) : '';
   const summary = typeof data?.summary === 'string' ? oneLine(data.summary) : '';
@@ -184,10 +214,13 @@ function textOf(data: JsonObject | undefined, categories: readonly string[], max
   // R-028 D10: the date in words, from the data, so the model need not read it from the summary
   const date = factDateText(data);
   if (date !== undefined) parts.push(`when: ${date}`);
+  // R-029: the level, said once; its fields are then not repeated among the rest (a fact without a level shows as before)
+  if (level !== undefined) parts.push(level);
   if (earlier.length > 0) parts.push(earlierText(earlier));
   let extras = 0;
   for (const [key, value] of Object.entries(data ?? {})) {
     if ((STAMP_KEYS as readonly string[]).includes(key) || extras >= EXTRA_KEYS) continue;
+    if (level !== undefined && (key === 'standing' || key === 'edition' || key === 'from')) continue;
     const shown = typeof value === 'string' ? oneLine(value) : JSON.stringify(value) ?? '';
     if (shown === '') continue;
     parts.push(`${clip(oneLine(key), 30)}: ${clip(shown, 100)}`);
@@ -467,8 +500,10 @@ export function createStatusContext(adapter: StorageAdapter, limits: StatusConte
       const totalRead = perScope.reduce((n, s) => n + (s?.read ?? 0), 0);
       newest.sort((a, b) => (b.when ?? -1) - (a.when ?? -1) || a.scopeIndex - b.scopeIndex || byText(a.id, b.id));
       // R-029 D12: a repeating scope's asked years and standing facts, through its index categories
-      const yearsOf = editions.map((e) => (e === undefined ? undefined : askedYears(e.current, question)));
-      const rankOf = (c: Candidate): number => levelRank(c.data, yearsOf[c.scopeIndex]);
+      // the index is read by calendar year (D12); the order compares whole labels, so last week's class is not this week's
+      const labelsOf = editions.map((e) => (e === undefined ? undefined : askedEditions(e, question)));
+      const yearsOf = labelsOf.map((labels) => (labels === undefined ? undefined : [...new Set(labels.map((label) => label.slice(0, 4)))]));
+      const rankOf = (c: Candidate): number => levelRank(c.data, labelsOf[c.scopeIndex]);
       const fromIndex: Candidate[] = [];
       for (const [index, r] of readable.entries()) {
         const years = yearsOf[index];
@@ -543,7 +578,8 @@ export function createStatusContext(adapter: StorageAdapter, limits: StatusConte
       let undatedUsed = 0;
       for (const c of all) {
         const where = whereOf((readable[c.scopeIndex] as ResolvedScope).provenance);
-        const size = textOf(c.data, [], settings.maxEntryChars, earlierOf(c.id, perScope[c.scopeIndex]?.earlier ?? new Map(), levelKey(c.data))).length + where.length + 30; // 30 for the category names that may be added
+        const edition = editions[c.scopeIndex];
+        const size = textOf(c.data, [], settings.maxEntryChars, earlierOf(c.id, perScope[c.scopeIndex]?.earlier ?? new Map(), levelKey(c.data)), edition === undefined ? undefined : levelText(c.data, askedDay(edition), undefined)).length + where.length + (edition === undefined ? 30 : 70); // 30 for the category names that may be added, 40 more for a level's notes
         if (used + size > budget) break;
         if (window !== undefined && !isDated.has(`${c.scopeIndex}:${c.id}`)) {
           if (undatedUsed + size > settings.maxCheckUndatedChars) break; // the undated come last, so nothing after this one is taken
@@ -561,10 +597,21 @@ export function createStatusContext(adapter: StorageAdapter, limits: StatusConte
         if (!got.ok) return got;
         names.set(index, got.value);
       }
+      // D9: a standing fact whose key a fact of the asked edition also has is that edition's no longer; said on the standing entry
+      const keyOf = (c: Candidate): string | undefined => (typeof c.data?.['key'] === 'string' && c.data['key'].trim() !== '' ? `${c.scopeIndex}:${c.data['key'].trim().toLowerCase()}` : undefined);
+      const askedOwn = new Map<string, string>();
+      for (const c of chosen) {
+        const key = keyOf(c);
+        const level = levelKey(c.data);
+        if (key !== undefined && level !== undefined && level !== 'standing' && rankOf(c) === 0 && !askedOwn.has(key)) askedOwn.set(key, level.slice('edition:'.length));
+      }
       for (const c of chosen) {
         const scope = readable[c.scopeIndex] as ResolvedScope;
         const history = earlierOf(c.id, perScope[c.scopeIndex]?.earlier ?? new Map(), levelKey(c.data));
-        entries.push(Object.freeze({ where: whereOf(scope.provenance), text: textOf(c.data, names.get(c.scopeIndex)?.get(c.id) ?? [], settings.maxEntryChars, history), ...(c.when === undefined ? {} : { when: c.when }) }));
+        const edition = editions[c.scopeIndex];
+        const key = keyOf(c);
+        const level = edition === undefined ? undefined : levelText(c.data, askedDay(edition), key === undefined ? undefined : askedOwn.get(key));
+        entries.push(Object.freeze({ where: whereOf(scope.provenance), text: textOf(c.data, names.get(c.scopeIndex)?.get(c.id) ?? [], settings.maxEntryChars, history, level), ...(c.when === undefined ? {} : { when: c.when }) }));
         provenance.push(scope.provenance);
         ids.push(c.id);
       }

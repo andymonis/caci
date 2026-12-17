@@ -1,3 +1,4 @@
+import type { StatusEdition } from '../../fact-editions.js';
 import { err, ok, type Result } from '../../../graph_store/index.js';
 import { resolveModel, type LlmConfig, type ModelTier } from '../../config.js';
 import { llmError, type LlmError } from '../../errors.js';
@@ -20,6 +21,8 @@ export interface StatusInput {
   readonly timeZone?: string;
   /** A focused check (R-018): `week`, `month` or `year`. The window is worked out here and stated to the model. Absent: an ordinary status. */
   readonly horizon?: Horizon;
+  /** The readable brains that repeat (R-029 D11), with the editions the request is about. Leave out when none does. */
+  readonly editions?: readonly StatusEdition[];
 }
 
 export interface StatusOptions {
@@ -66,7 +69,7 @@ export interface StatusDeps {
 // The deep tier thinks before it answers, and thinking counts against the output limit and takes time (2026-12-10).
 export const DEFAULT_STATUS_OPTIONS = Object.freeze({ timeoutMs: 60_000, maxOutputTokens: 8000 });
 
-const INPUT_FIELDS: readonly string[] = Object.freeze(['text', 'entries', 'timeZone', 'horizon']);
+const INPUT_FIELDS: readonly string[] = Object.freeze(['text', 'entries', 'timeZone', 'horizon', 'editions']);
 const OPTION_FIELDS: readonly string[] = Object.freeze(['model', 'tier', 'signal', 'timeoutMs', 'maxOutputTokens', 'maxRequestChars', 'maxEntries', 'maxEntryChars', 'maxTotalChars', 'trace']);
 const NUMBER_OPTIONS: readonly string[] = Object.freeze(['timeoutMs', 'maxOutputTokens', 'maxRequestChars', 'maxEntries', 'maxEntryChars', 'maxTotalChars']);
 const ECHO_LIMIT = 4000;
@@ -143,7 +146,7 @@ async function run(deps: StatusDeps, input: StatusInput, options: StatusOptions 
 
   const prompt = buildStatusPrompt(
     deps.controls.status,
-    { text: input.text, entries: input.entries, now: started, timeZone: input.timeZone ?? 'UTC', ...(input.horizon === undefined ? {} : { horizon: input.horizon }) },
+    { text: input.text, entries: input.entries, now: started, timeZone: input.timeZone ?? 'UTC', ...(input.horizon === undefined ? {} : { horizon: input.horizon }), ...(input.editions === undefined || input.editions.length === 0 ? {} : { editions: input.editions }) },
     {
       ...(options?.maxRequestChars === undefined ? {} : { maxRequestChars: options.maxRequestChars }),
       ...(options?.maxEntries === undefined ? {} : { maxEntries: options.maxEntries }),

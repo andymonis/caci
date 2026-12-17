@@ -28,5 +28,6 @@
       "maxPoints": 5,
       "focus": "This is a long-range look at what is on the radar over the coming year, soonest first."
     }
-  }
+  },
+  "editionRules": "Some entries come from a brain that repeats, such as a ride each year or a class each week; the <editions> block says how, and which edition the request is about. Their entries say \"level: standing\" (true for every edition until it is changed) or \"level: edition\" with its label. Answer about the edition the request is about, from its own entries and the standing ones, and never count another edition's entries as this one's: last year's payments or entries are not this year's. An entry of an edition overrides a standing entry on the same subject for that edition only. A standing entry that starts \"from\" a later date does not hold before then, and its earlier value does. Mention another edition only when the request asks about it, and then say which."
 }

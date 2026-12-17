@@ -11,12 +11,12 @@ import type { ResolutionScope, ResolutionStore } from '../resolutions/index.js';
 import { readResolutionsPage, readResolveInput } from './resolve.js';
 import type { Verbs } from './verbs.js';
 import { DEFAULT_SEARCH_RESULTS, MAX_SEARCH_RESULTS, searchFacts, type FactHit } from './search.js';
-import { createStatusContext, type CheckWindow, type ResolvedLookup, type StatusContextLimits } from './status-context.js';
+import { askedEditions, createStatusContext, whereOf, type CheckWindow, type ResolvedLookup, type ScopeEdition, type StatusContextLimits } from './status-context.js';
 import type { UsageRecorder } from './usage-recorder.js';
 import type { UsageScope } from '../usage/index.js';
 import { capText, newLedgerId, SUMMARY_MAX, TITLE_MAX, type LedgerEntry, type LedgerScope, type LedgerStore } from '../ledger/index.js';
 import type { Horizon, Llm } from '../llm/index.js';
-import { horizonWindow, isDay, isIndexCategoryId, isTimeZone } from '../llm/index.js';
+import { horizonWindow, isDay, isIndexCategoryId, isTimeZone, localDay, type StatusEdition } from '../llm/index.js';
 
 /** The longest note accepted: the categoriser's own limit, so a refusal here is clear and costs no model call. */
 export const MAX_NOTE_CHARS = 8000;
@@ -950,7 +950,7 @@ export function createCaciController(init: CaciControllerInit): CaciController {
           all.value.map(async (r) => {
             if (r.scope.kind !== 'circle' || init.editions === undefined) return undefined;
             const filing = await init.editions.filing(r.scope.circleId, clock(), timeZone).catch(() => undefined);
-            return filing === undefined ? undefined : { current: filing.current };
+            return filing === undefined ? undefined : ({ current: filing.current, repeats: filing.repeats, today: localDay(clock(), timeZone) } satisfies ScopeEdition);
           }),
         );
         const context = await statusContext.read(all.value, clock(), lookup, check === undefined && pulse !== true ? text : undefined, window, editions);
@@ -961,7 +961,12 @@ export function createCaciController(init: CaciControllerInit): CaciController {
         const call = init.usage?.begin({ userId, capability: check !== undefined || pulse === true ? (init.checkCapability ?? 'check') : 'status', scope: only?.provenance.kind === 'circle' ? { kind: 'circle', circleId: only.provenance.circleId } : { kind: 'personal' } });
         let answered;
         try {
-          answered = await statusLlm.status({ text, entries: context.value.entries, timeZone, ...(horizon === undefined ? {} : { horizon }) }, call === undefined ? undefined : { trace: call.trace });
+          // R-029 D11: each readable brain that repeats, and the editions the request is about, stated to the model
+          const repeating: StatusEdition[] = all.value.flatMap((r, i) => {
+            const e = editions[i];
+            return e === undefined || e.repeats === undefined ? [] : [{ where: whereOf(r.provenance), repeats: e.repeats, asked: askedEditions(e, check === undefined && pulse !== true ? text : undefined) }];
+          });
+          answered = await statusLlm.status({ text, entries: context.value.entries, timeZone, ...(horizon === undefined ? {} : { horizon }), ...(repeating.length === 0 ? {} : { editions: repeating }) }, call === undefined ? undefined : { trace: call.trace });
         } finally {
           await call?.done();
         }

@@ -362,3 +362,22 @@ describe('answers read through the edition index (T-437)', () => {
     expect(JSON.stringify(s.w.modelCalls.at(-1))).not.toContain('usually starts at 9am');
   });
 });
+
+describe('the status request names the edition (T-438)', () => {
+  it('the current edition, or the one the question names; each entry its level; a circle that does not repeat has none', async () => {
+    const s = await setup();
+    await when(s, '2028-03-20T10:00:00Z');
+    must(await s.editions.create({ circleId: s.id, label: '2028', date: '2028-06-04', createdAt: 0 }));
+    must(await s.w.caci.approve(s.w.tokens.ann, must(await s.w.caci.propose(s.w.tokens.ann, { text: 'Rider1 has paid.', scope: scope(s.id) })).id));
+    must(await s.w.caci.status(s.w.tokens.ann, { text: 'Who has paid?', scope: scope(s.id), timeZone: 'Europe/London' }));
+    const now = s.w.modelCalls.at(-1);
+    expect(now?.messages[0]?.content).toContain('repeats every year; this request is about the 2028 edition.\n</editions>');
+    expect(now?.messages[0]?.content).toContain('level: edition 2028');
+    expect(now?.system).toContain('\n\nEditions\n');
+    must(await s.w.caci.status(s.w.tokens.ann, { text: 'Who paid for the 2027 ride?', scope: scope(s.id) }));
+    expect(s.w.modelCalls.at(-1)?.messages[0]?.content).toContain('this request is about the 2027 edition.');
+    const plain = await setup('no');
+    must(await plain.w.caci.status(plain.w.tokens.ann, { text: 'Who has paid?', scope: scope(plain.id) }));
+    expect(JSON.stringify(plain.w.modelCalls.at(-1))).not.toContain('<editions>');
+  });
+});

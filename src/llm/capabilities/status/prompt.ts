@@ -7,6 +7,7 @@ import type { ModelMessage } from '../../model-client.js';
 import { escapeForBlock } from '../../text-blocks.js';
 import type { PromptParts } from '../../trace.js';
 import { horizonWindow, isHorizon, type Horizon, type HorizonWindow } from './window.js';
+import { statusEditionLine, statusEditionProblem, type StatusEdition } from '../../fact-editions.js';
 
 // The `status` capability (R-011): the person asks for a short status and the model answers from numbered entries of
 // what they can read. This file builds everything sent to the model; `guard.ts` checks what comes back. Both are pure.
@@ -31,6 +32,8 @@ export interface StatusPromptInput {
   readonly timeZone: string;
   /** A focused check (R-018): the window is worked out here from `now` and the zone and stated to the model. Absent: today's prompt, unchanged. */
   readonly horizon?: Horizon;
+  /** The readable brains that repeat (R-029 D11), with the editions the request is about. Absent or empty: today's prompt, unchanged. */
+  readonly editions?: readonly StatusEdition[];
 }
 
 export interface StatusPromptOptions {
@@ -114,11 +117,15 @@ function formatEntry(entry: StatusEntry, number: number, timeZone: string): stri
   return `[${number}] (${entry.where}${when}) ${entry.text}`;
 }
 
-/** The two blocks of the user message: the numbered entries (part 2) and the request (part 1), each escaped, in its own block. */
-export function statusBlocks(entries: readonly StatusEntry[], text: string, timeZone: string): { readonly entriesBlock: string; readonly requestBlock: string } {
+/**
+ * The two blocks of the user message: the numbered entries (part 2) and the request (part 1), each escaped, in its own block. With
+ * brains that repeat (R-029 D11) an escaped `<editions>` block comes before the entries, in the same part; without, nothing changes.
+ */
+export function statusBlocks(entries: readonly StatusEntry[], text: string, timeZone: string, editions: readonly StatusEdition[] = []): { readonly entriesBlock: string; readonly requestBlock: string } {
   const lines = entries.map((e, i) => formatEntry(e, i + 1, timeZone).replace(/[\r\n]+/g, ' '));
+  const repeating = editions.length === 0 ? '' : `<editions>\n${escapeForBlock(editions.map(statusEditionLine).join('\n'))}\n</editions>\n`;
   return {
-    entriesBlock: `<entries>\n${lines.length === 0 ? '(there are no entries)' : escapeForBlock(lines.join('\n'))}\n</entries>`,
+    entriesBlock: `${repeating}<entries>\n${lines.length === 0 ? '(there are no entries)' : escapeForBlock(lines.join('\n'))}\n</entries>`,
     requestBlock: `<request>\n${escapeForBlock(text)}\n</request>`,
   };
 }
@@ -158,7 +165,7 @@ export function buildStatusOutputSchema(settings: StatusSettings, entryCount: nu
 
 function check(input: unknown, options: unknown): LlmError | undefined {
   if (!isObject(input)) return llmError('CONFIG', 'prompt input: must be an object like { text, entries, now, timeZone }');
-  const { text, entries, now, timeZone, horizon, ...extra } = input;
+  const { text, entries, now, timeZone, horizon, editions, ...extra } = input;
   const unknownField = Object.keys(extra)[0];
   if (unknownField !== undefined) return llmError('CONFIG', `prompt input: unknown field "${unknownField}"`);
   if (typeof text !== 'string') return llmError('CONFIG', 'prompt input.text: must be text');
@@ -174,6 +181,13 @@ function check(input: unknown, options: unknown): LlmError | undefined {
   if (typeof now !== 'number' || !Number.isSafeInteger(now) || now < 0 || now >= 8.64e15) return llmError('CONFIG', 'prompt input.now: must be milliseconds since 1970');
   if (!isTimeZone(timeZone)) return llmError('CONFIG', 'prompt input.timeZone: must be a time zone name such as "Europe/London" or "UTC"');
   if (horizon !== undefined && !isHorizon(horizon)) return llmError('CONFIG', 'prompt input.horizon: must be "week", "month" or "year"');
+  if (editions !== undefined) {
+    if (!Array.isArray(editions) || editions.length > 20) return llmError('CONFIG', 'prompt input.editions: must be a list of at most 20 { where, repeats, asked }');
+    for (const [i, e] of editions.entries()) {
+      const problem = statusEditionProblem(e);
+      if (problem !== undefined) return llmError('CONFIG', `prompt input.editions[${i}]: ${problem}`);
+    }
+  }
   if (options !== undefined) {
     if (!isObject(options)) return llmError('CONFIG', 'prompt options: must be an object');
     for (const [name, value] of Object.entries(options)) {
@@ -213,8 +227,11 @@ export function buildStatusPrompt(controls: StatusControls, input: StatusPromptI
       if (!made.ok) return made;
       window = made.value;
     }
-    const system = buildStatusSystemPrompt(controls, input.entries.length, describeTime(input.now, input.timeZone), window);
-    const blocks = statusBlocks(input.entries, input.text, input.timeZone);
+    const rules = buildStatusSystemPrompt(controls, input.entries.length, describeTime(input.now, input.timeZone), window);
+    const editions = input.editions ?? [];
+    // R-029 D9 to D11: the edition rules follow the instructions only when a brain that repeats is read
+    const system = editions.length === 0 ? rules : `${rules.trimEnd()}\n\nEditions\n${controls.settings.editionRules}`;
+    const blocks = statusBlocks(input.entries, input.text, input.timeZone, editions);
     return ok({
       system,
       messages: [{ role: 'user', content: renderTemplate(controls.frame, blocks) }],

@@ -91,3 +91,37 @@ export function factEditionProblems(where: string, partition: unknown, data: Rea
   }
   return problems;
 }
+
+/** For a status (R-029 D11): one readable brain that repeats, how, and which editions the request is about (the ones it names, else the current one). */
+export interface StatusEdition {
+  /** Where its entries come from, as the entries say it (`circle "Name"`). Untrusted text. */
+  readonly where: string;
+  readonly repeats: RepeatKind;
+  /** Labels, in this brain's form: the editions the request names, or the current one. 1 to 3. */
+  readonly asked: readonly string[];
+}
+
+const KIND_WORDS: Readonly<Record<RepeatKind, string>> = Object.freeze({ weekly: 'every week', monthly: 'every month', yearly: 'every year' });
+const editionWords = (repeats: RepeatKind, label: string): string => (repeats === 'weekly' ? `the class on ${label}` : `the ${label} edition`);
+
+/** The line that tells the model about one repeating brain: `circle "Hydra Ride" repeats every year; this request is about the 2028 edition.` */
+export function statusEditionLine(edition: StatusEdition): string {
+  const about = edition.asked.map((label) => editionWords(edition.repeats, label));
+  const list = about.length <= 1 ? (about[0] ?? '') : `${about.slice(0, -1).join(', ')} and ${about.at(-1) as string}`;
+  return `${edition.where.replace(/[\r\n]+/g, ' ')} repeats ${KIND_WORDS[edition.repeats]}; this request is about ${list}.`;
+}
+
+/** Why a value is not a status edition, for the input checks; `undefined` when it is one. */
+export function statusEditionProblem(value: unknown): string | undefined {
+  if (!isObject(value)) return 'must be { where, repeats, asked }';
+  const extra = Object.keys(value).find((k) => k !== 'where' && k !== 'repeats' && k !== 'asked');
+  if (extra !== undefined) return `unknown field "${extra}"`;
+  if (typeof value.where !== 'string' || value.where.trim() === '' || value.where.length > 200) return 'where must be 1 to 200 characters';
+  if (typeof value.repeats !== 'string' || !KINDS.includes(value.repeats)) return 'repeats must be "weekly", "monthly" or "yearly"';
+  if (!Array.isArray(value.asked) || value.asked.length < 1 || value.asked.length > 3) return 'asked must be a list of 1 to 3 labels';
+  for (const label of value.asked as unknown[]) {
+    const problem = occurrenceProblem({ repeats: value.repeats as RepeatKind }, label);
+    if (problem !== undefined) return `asked ${problem}`;
+  }
+  return undefined;
+}
