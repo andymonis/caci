@@ -7,6 +7,8 @@ export type { Horizon, HorizonWindow, StatusAnswer, StatusEntry, StatusInput, St
 export { createLlm } from './create-llm.js';
 export { factDateProblems, factDateText, factRange, isDay, isDue, isMonthCategoryId, localDay, MAX_RANGE_DAYS, monthCategoryId, monthName, MONTH_CATEGORY_PREFIX, monthsOf, overlaps, parseFactDate, weekdayOf } from './fact-dates.js';
 export type { DateRange } from './fact-dates.js';
+export { EDITION_CATEGORY_PREFIX, editionLine, factEditionProblems, occurrenceProblem } from './fact-editions.js';
+export type { EditionContext, RepeatKind } from './fact-editions.js';
 export type { TraceEvent } from './trace.js';
 export type { Llm, LlmInit } from './create-llm.js';
 export { CAPABILITIES, createLlmConfig, DEFAULT_ROUTES, DEFAULT_TIERS, MODEL_TIERS, resolveModel } from './config.js';

@@ -5,6 +5,7 @@ import type { ModelClient, ModelRequest, ModelResponse } from './model-client.js
 import { checkRequest } from './request-check.js';
 import { datesInWindow, explicitDateIn } from './demo-dates.js';
 import { parseFactDate } from './fact-dates.js';
+import { occurrenceProblem, type EditionContext } from './fact-editions.js';
 
 // A model that costs nothing and sends nothing anywhere. It reads the real prompt the categoriser builds
 // (the note's id, the note, the existing categories) and answers with a simple, deterministic rule: link
@@ -158,6 +159,24 @@ function dateOf(text: string, today: string | undefined): { when?: string; due?:
   return { when, ...(/\b(pay|due|renew\w*|deadline)\b/iu.test(text) ? { due: true as const } : {}) };
 }
 
+const MONTHS = Object.freeze(['january', 'february', 'march', 'april', 'may', 'june', 'july', 'august', 'september', 'october', 'november', 'december']);
+
+/**
+ * A fact's level for the demo model in a brain that repeats (R-029 D5, D10): standing for a few words ("every", "for good", "from
+ * March", the month the change starts after today), else about one edition, named only when a yearly fact names a year it may be.
+ */
+function levelOf(text: string, edition: EditionContext, today: string | undefined): { standing?: true; from?: string; occurrence?: string } {
+  const from = /\bfrom\s+(?:\d{1,2}\s+)?(january|february|march|april|may|june|july|august|september|october|november|december)\b/iu.exec(text);
+  if (from !== null || /\b(every|for good|from now on|usually|goes up|is now)\b/iu.test(text)) {
+    if (from === null || today === undefined) return { standing: true };
+    const month = MONTHS.indexOf((from[1] as string).toLowerCase()) + 1;
+    const year = Number(today.slice(0, 4)) + (month < Number(today.slice(5, 7)) ? 1 : 0);
+    return { standing: true, from: `${year}-${String(month).padStart(2, '0')}` };
+  }
+  const year = edition.repeats === 'yearly' ? /\b(19|20|21)\d{2}\b/u.exec(text)?.[0] : undefined;
+  return year !== undefined && occurrenceProblem(edition, year) === undefined ? { occurrence: year } : {};
+}
+
 export function demoReply(request: ModelRequest): JsonObject | undefined {
   if (request.meta?.capability === 'status') return demoStatusReply(request);
   const { itemId, maxFacts, note, categories, today } = readRequest(request);
@@ -174,6 +193,7 @@ export function demoReply(request: ModelRequest): JsonObject | undefined {
 
   // The facts of the note (R-015): one when only one is allowed, else the note split at sentences and `label: value` pairs.
   const audiences = request.meta?.capability === 'categorise' && request.meta.audiences === true;
+  const edition = request.meta?.capability === 'categorise' ? request.meta.edition : undefined;
   const facts = maxFacts > 1 ? splitFacts(audiences ? onePersonEach(note) : note, maxFacts) : [{ text: note, key: undefined as string | undefined }];
   const existing = readExisting(request);
   const withKeys = maxFacts > 1;
@@ -195,6 +215,8 @@ export function demoReply(request: ModelRequest): JsonObject | undefined {
         ...dateOf(fact.text, today),
         // R-030 D11: the stand-in says who the fact is for by a few words, as the controls ask the real model to
         ...(audiences ? { for: whoFor(fact.text) } : {}),
+        // R-029 D5: the stand-in says whether the fact is standing or names its edition, as the controls ask the real model to
+        ...(edition === undefined ? {} : levelOf(fact.text, edition, today)),
       },
     };
   });

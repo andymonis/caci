@@ -43,6 +43,7 @@ export type CategoriseEvent = TraceEvent;
 export interface CategoriseInput {
     readonly audiences?: boolean;
     readonly categories: readonly CategoryEntry[];
+    readonly edition?: EditionContext;
     readonly existing?: readonly ExistingNote[];
     readonly graphId: string;
     readonly itemId: string;
@@ -85,8 +86,12 @@ export interface CategoriseSettings {
         readonly until: string;
         readonly due: string;
         readonly for: string;
+        readonly standing: string;
+        readonly occurrence: string;
+        readonly from: string;
         readonly name: string;
     };
+    readonly editionRules: string;
     // (undocumented)
     readonly keyMaxChars: number;
     // (undocumented)
@@ -187,6 +192,20 @@ export const DEFAULT_ROUTES: Readonly<Record<Capability, CapabilityRoute>>;
 export const DEFAULT_TIERS: Readonly<Record<ModelTier, string>>;
 
 // @public
+export const EDITION_CATEGORY_PREFIX = "edition-";
+
+// @public
+export interface EditionContext {
+    readonly current: string;
+    // (undocumented)
+    readonly repeats: RepeatKind;
+    readonly weekday?: string;
+}
+
+// @public
+export function editionLine(edition: EditionContext): string;
+
+// @public
 export interface ExistingNote {
     readonly key?: string;
     // (undocumented)
@@ -200,6 +219,9 @@ export function factDateProblems(where: string, data: Readonly<Record<string, un
 
 // @public
 export function factDateText(data: Readonly<Record<string, unknown>> | undefined): string | undefined;
+
+// @public
+export function factEditionProblems(where: string, partition: unknown, data: Readonly<Record<string, unknown>>, edition: EditionContext | undefined): string[];
 
 // @public
 export function factRange(data: Readonly<Record<string, unknown>> | undefined): DateRange | undefined;
@@ -386,6 +408,9 @@ export function monthsOf(range: DateRange): string[];
 export const NO_USAGE: TokenUsage;
 
 // @public
+export function occurrenceProblem(edition: Pick<EditionContext, 'repeats' | 'weekday'>, label: unknown): string | undefined;
+
+// @public
 export const overlaps: (a: DateRange, b: DateRange) => boolean;
 
 // @public
@@ -420,6 +445,9 @@ export function readAnthropicKey(env: Readonly<Record<string, string | undefined
 
 // @public
 export function renderTemplate(template: Template, values: Readonly<Record<string, string>>): string;
+
+// @public
+export type RepeatKind = 'weekly' | 'monthly' | 'yearly';
 
 // @public
 export function resolveModel(config: LlmConfig, capability: Capability, choice?: ModelChoice): Result<string, LlmError>;
@@ -629,8 +657,8 @@ export const weekdayOf: (day: string) => string;
 
 // Warnings were encountered during analysis:
 //
-// dist/llm/controls/settings.d.ts:65:5 - (ae-forgotten-export) The symbol "Range" needs to be exported by the entry point index.d.ts
-// dist/llm/model-client.d.ts:53:5 - (ae-forgotten-export) The symbol "JsonValue" needs to be exported by the entry point index.d.ts
+// dist/llm/controls/settings.d.ts:70:5 - (ae-forgotten-export) The symbol "Range" needs to be exported by the entry point index.d.ts
+// dist/llm/model-client.d.ts:55:5 - (ae-forgotten-export) The symbol "JsonValue" needs to be exported by the entry point index.d.ts
 // dist/llm/trace.d.ts:26:5 - (ae-forgotten-export) The symbol "PromptParts" needs to be exported by the entry point index.d.ts
 
 // (No @packageDocumentation comment for this package)

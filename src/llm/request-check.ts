@@ -1,5 +1,6 @@
 import { modelIdProblem } from './config.js';
 import { llmError, type LlmError } from './errors.js';
+import { editionContextProblem } from './fact-editions.js';
 
 const REQUEST_FIELDS: readonly string[] = Object.freeze(['model', 'system', 'messages', 'outputSchema', 'maxOutputTokens', 'timeoutMs', 'signal', 'meta']);
 
@@ -14,8 +15,10 @@ function metaProblemOf(meta: unknown): string | undefined {
   if (meta === undefined) return undefined;
   if (!isObject(meta)) return 'must be an object when given';
   if (meta.capability === 'categorise') {
-    if (Object.keys(meta).some((k) => k !== 'capability' && k !== 'itemId' && k !== 'maxFacts' && k !== 'audiences')) return 'a categorise meta may hold only capability, itemId, maxFacts and audiences';
+    if (Object.keys(meta).some((k) => k !== 'capability' && k !== 'itemId' && k !== 'maxFacts' && k !== 'audiences' && k !== 'edition')) return 'a categorise meta may hold only capability, itemId, maxFacts, audiences and edition';
     if (meta.audiences !== undefined && meta.audiences !== true) return 'audiences must be true or left out';
+    const editionProblem = meta.edition === undefined ? undefined : editionContextProblem(meta.edition);
+    if (editionProblem !== undefined) return `edition: ${editionProblem}`;
     if (meta.maxFacts !== undefined && (typeof meta.maxFacts !== 'number' || !Number.isSafeInteger(meta.maxFacts) || meta.maxFacts < 1)) return 'maxFacts must be a whole number from 1';
     return typeof meta.itemId === 'string' && meta.itemId !== '' ? undefined : 'itemId must be non-empty text';
   }

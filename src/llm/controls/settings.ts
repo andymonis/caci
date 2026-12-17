@@ -16,9 +16,11 @@ export interface CategoriseSettings {
   readonly titleMaxChars: number;
   readonly summaryMaxChars: number;
   readonly categoryNameMaxChars: number;
-  readonly descriptions: { readonly title: string; readonly summary: string; readonly key: string; readonly confirmed: string; readonly when: string; readonly until: string; readonly due: string; readonly for: string; readonly name: string };
+  readonly descriptions: { readonly title: string; readonly summary: string; readonly key: string; readonly confirmed: string; readonly when: string; readonly until: string; readonly due: string; readonly for: string; readonly standing: string; readonly occurrence: string; readonly from: string; readonly name: string };
   /** What the model is told about who each fact is for, only when filing into a brain whose members see only their own entries (R-030 D11). */
   readonly audienceRules: string;
+  /** What the model is told about standing facts and editions, only when filing into a brain that repeats (R-029 D5). */
+  readonly editionRules: string;
 }
 
 export interface StatusSettings {
@@ -53,7 +55,7 @@ export interface StatusHorizonSettings {
 
 type Range = readonly [min: number, max: number];
 
-const CATEGORISE_RANGES: Readonly<Record<Exclude<keyof CategoriseSettings, 'descriptions' | 'audienceRules'>, Range>> = Object.freeze({
+const CATEGORISE_RANGES: Readonly<Record<Exclude<keyof CategoriseSettings, 'descriptions' | 'audienceRules' | 'editionRules'>, Range>> = Object.freeze({
   maxOps: [1, 100],
   maxTextChars: [1, 100_000],
   maxContextChars: [1, 100_000],
@@ -92,11 +94,17 @@ const CATEGORISE_OPTIONAL_DESCRIPTIONS: Readonly<Record<string, string>> = Objec
   until: 'Only for something that runs over several days: its last day or month, in the same form as when.',
   due: 'Only true, and only for something to do or pay by its date (a bill, a form, a renewal). Leave it out for an event.',
   for: 'Who may see the fact: "everyone", "organisers", or the name of the one person it is about, exactly as the note writes it.',
+  standing: 'Only true, and only for a fact that holds for every edition until it is changed. Leave it out for a fact about one edition.',
+  occurrence: 'The edition this fact is about, only when the note names it, in the form the <edition> block shows. Leave it out otherwise.',
+  from: 'Only with standing: the day or month a change starts, when the note says it starts later ("from March": "2027-03").',
 });
 export const MAX_AUDIENCE_RULES_CHARS = 2000;
 /** The audience rules a folder may leave out (R-030 D11), with the text used then. */
 const AUDIENCE_RULES =
   'This circle\'s members do not all see the same facts, so say who each fact is for: add "for" to the data of every fact. Use "everyone" for what any member may know, such as dates, times, places, prices, what to bring and how many places are left. Use the person\'s name, exactly as the note writes it, for a fact about one person taking part: that they entered, paid, have not paid or withdrew, or anything else about them. One fact is about one person: when the note says the same of several people, write a separate fact for each, and never name one person in another person\'s fact or in a fact for everyone. Use "organisers" for totals of money, plans not announced yet, anything private, and whenever you are not sure. File a person\'s facts under what they are about, such as "payments", never under a category named after a person.';
+/** The edition rules a folder may leave out (R-029 D5), with the text used then. */
+const EDITION_RULES =
+  'This brain repeats, and the <edition> block says how, and which edition this note is in. Each fact is one of two kinds. A standing fact holds for every edition until it is changed, such as the usual day, time, place, price, route, sponsor or insurer: add "standing": true to its data, and when the note says the change starts later ("from March", "from 1 March"), add "from" with that day or month. Every other fact is about one edition, such as who came, who entered or paid, a one-off change ("this Thursday the class is at 6pm"), a result or that year\'s date: leave "standing" out, and add "occurrence" only when the note names the edition ("the 2027 ride", "the class on 14 January", "last year"), written in the form the <edition> block shows; when it names none, leave "occurrence" out and the system uses this note\'s edition. A one-off change is about one edition and leaves the standing fact as it is. Never name or link a category whose id starts "edition-": those are the system\'s.';
 const STATUS_DESCRIPTIONS = ['headline', 'pointText', 'refs', 'nothing'] as const;
 export const MAX_DESCRIPTION_CHARS = 300;
 export const MAX_HORIZON_RULES_CHARS = 1000;
@@ -176,15 +184,16 @@ function parseJson(file: string, source: unknown, allowed: readonly string[]): {
 type Parsed<T> = { readonly ok: true; readonly value: T } | { readonly ok: false; readonly problems: readonly string[] };
 
 export function parseCategoriseSettings(file: string, source: unknown): Parsed<CategoriseSettings> {
-  const { data, problems } = parseJson(file, source, [...Object.keys(CATEGORISE_RANGES), 'descriptions', 'audienceRules']);
+  const { data, problems } = parseJson(file, source, [...Object.keys(CATEGORISE_RANGES), 'descriptions', 'audienceRules', 'editionRules']);
   if (data === undefined) return { ok: false, problems };
   readNumbers(file, data, CATEGORISE_RANGES, problems);
   readDescriptions(file, data, CATEGORISE_DESCRIPTIONS, problems, CATEGORISE_OPTIONAL_DESCRIPTIONS);
-  const rules = data.audienceRules;
-  if (rules !== undefined) {
-    if (typeof rules !== 'string') problems.push(`${file}: "audienceRules" must be text`);
-    else if (rules.trim() === '' || rules.length > MAX_AUDIENCE_RULES_CHARS) problems.push(`${file}: "audienceRules" must be 1 to ${MAX_AUDIENCE_RULES_CHARS} characters`);
-    else if (/\p{Cc}/u.test(rules)) problems.push(`${file}: "audienceRules" must be one line without control characters`);
+  for (const name of ['audienceRules', 'editionRules'] as const) {
+    const rules = data[name];
+    if (rules === undefined) continue;
+    if (typeof rules !== 'string') problems.push(`${file}: "${name}" must be text`);
+    else if (rules.trim() === '' || rules.length > MAX_AUDIENCE_RULES_CHARS) problems.push(`${file}: "${name}" must be 1 to ${MAX_AUDIENCE_RULES_CHARS} characters`);
+    else if (/\p{Cc}/u.test(rules)) problems.push(`${file}: "${name}" must be one line without control characters`);
   }
   if (problems.length > 0) return { ok: false, problems };
   const s = data as unknown as CategoriseSettings;
@@ -195,7 +204,7 @@ export function parseCategoriseSettings(file: string, source: unknown): Parsed<C
   if (needOut > s.maxOutputChars) problems.push(`${file}: "maxOutputChars" (${s.maxOutputChars}) is too small for the longest reply the other limits allow (it needs at least ${needOut})`);
   if (s.categoryNameMaxChars * 4 + 32 > s.maxDataBytes) problems.push(`${file}: "maxDataBytes" (${s.maxDataBytes}) is too small for a category name of the allowed length (it needs at least ${s.categoryNameMaxChars * 4 + 32})`);
   if (problems.length > 0) return { ok: false, problems };
-  return { ok: true, value: Object.freeze({ ...s, audienceRules: s.audienceRules ?? AUDIENCE_RULES, descriptions: Object.freeze({ ...CATEGORISE_OPTIONAL_DESCRIPTIONS, ...s.descriptions }) }) };
+  return { ok: true, value: Object.freeze({ ...s, audienceRules: s.audienceRules ?? AUDIENCE_RULES, editionRules: s.editionRules ?? EDITION_RULES, descriptions: Object.freeze({ ...CATEGORISE_OPTIONAL_DESCRIPTIONS, ...s.descriptions }) }) };
 }
 
 export function parseStatusSettings(file: string, source: unknown): Parsed<StatusSettings> {

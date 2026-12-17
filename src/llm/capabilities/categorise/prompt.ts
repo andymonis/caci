@@ -6,6 +6,7 @@ import { llmError, type LlmError } from '../../errors.js';
 import type { ModelMessage } from '../../model-client.js';
 import { escapeForBlock } from '../../text-blocks.js';
 import { isDay, weekdayOf } from '../../fact-dates.js';
+import { editionContextProblem, editionLine, occurrencePattern, type EditionContext } from '../../fact-editions.js';
 import type { PromptParts } from '../../trace.js';
 import { CATEGORISE_OPS, type AllowedOp } from './context.js';
 import { FOR_MAX_CHARS } from './guard.js';
@@ -27,6 +28,8 @@ export interface PromptInput {
   readonly today?: string;
   /** True when the brain's members see only their own entries (R-030 D11): the model is then told to say who each fact is for. */
   readonly audiences?: boolean;
+  /** For a brain that repeats (R-029 D5): how, and this note's edition. Each fact may then say it is standing or name its edition. */
+  readonly edition?: EditionContext;
 }
 
 /** One already-filed note, as the categoriser is shown it. */
@@ -70,7 +73,7 @@ const OMITTED_FIELDS: Readonly<Record<AllowedOp, readonly string[]>> = Object.fr
  * enforce a schema need every object closed, so the model is offered exactly what the prompt asks for.
  * The lengths and the descriptions come from the controls.
  */
-function dataShapes(settings: CategoriseSettings, audiences = false): Record<'item' | 'category', { properties: Record<string, unknown>; required: string[] }> {
+function dataShapes(settings: CategoriseSettings, audiences = false, edition?: EditionContext): Record<'item' | 'category', { properties: Record<string, unknown>; required: string[] }> {
   return {
     item: {
       properties: {
@@ -85,6 +88,14 @@ function dataShapes(settings: CategoriseSettings, audiences = false): Record<'it
         due: { type: 'boolean', enum: [true], description: settings.descriptions.due },
         // R-030 D11: who the fact is for, in words; trusted code turns it into an audience and removes it
         ...(audiences ? { for: { type: 'string', minLength: 1, maxLength: FOR_MAX_CHARS, description: settings.descriptions.for } } : {}),
+        // R-029 D5, D6, D10: standing or which edition, only in a brain that repeats; trusted code fills in an edition left out
+        ...(edition === undefined
+          ? {}
+          : {
+              standing: { type: 'boolean', enum: [true], description: settings.descriptions.standing },
+              occurrence: { type: 'string', pattern: occurrencePattern(edition.repeats), description: settings.descriptions.occurrence },
+              from: { type: 'string', pattern: '^\\d{4}-\\d{2}(-\\d{2})?$', description: settings.descriptions.from },
+            }),
       },
       // the key is asked for in the instructions but optional in the reply: an item without one still works (it is matched by words)
       required: audiences ? ['title', 'summary', 'for'] : ['title', 'summary'],
@@ -126,9 +137,10 @@ export function existingLines(existing: readonly ExistingNote[]): string {
  * The two blocks of the user message: the category context (part 2) and the note (part 1), each escaped, in its own block. When there
  * are existing notes, their block follows the categories inside the same part, so the template and the three parts do not change.
  */
-export function userBlocks(context: string, text: string, existing: readonly ExistingNote[] = [], today?: string): { readonly contextBlock: string; readonly requestBlock: string } {
-  // R-028 D5: today's date, written by the controller (never by a person), before the categories; absent, the message is as before
-  const categories = `${today === undefined ? '' : `<today>\n${today}, a ${weekdayOf(today)}\n</today>\n`}<categories>\n${escapeForBlock(context)}\n</categories>`;
+export function userBlocks(context: string, text: string, existing: readonly ExistingNote[] = [], today?: string, edition?: EditionContext): { readonly contextBlock: string; readonly requestBlock: string } {
+  // R-028 D5: today's date, written by the controller (never by a person), before the categories; absent, the message is as before.
+  // R-029 D11: how the brain repeats and this note's edition, likewise written by code, after it.
+  const categories = `${today === undefined ? '' : `<today>\n${today}, a ${weekdayOf(today)}\n</today>\n`}${edition === undefined ? '' : `<edition>\n${editionLine(edition)}\n</edition>\n`}<categories>\n${escapeForBlock(context)}\n</categories>`;
   const contextBlock = existing.length === 0 ? categories : `${categories}\n<existing>\n${escapeForBlock(existingLines(existing))}\n</existing>`;
   return { contextBlock, requestBlock: `<note>\n${escapeForBlock(text)}\n</note>` };
 }
@@ -145,7 +157,7 @@ type Json = Record<string, unknown>;
  * cannot drift from it: the same operation definitions, narrowed to the allowed operations and
  * with the fields the model may not choose removed.
  */
-export function buildOutputSchema(settings: CategoriseSettings, allowedOps: readonly AllowedOp[], maxOps: number, existingCount = 0, audiences = false): Result<JsonObject, LlmError> {
+export function buildOutputSchema(settings: CategoriseSettings, allowedOps: readonly AllowedOp[], maxOps: number, existingCount = 0, audiences = false, edition?: EditionContext): Result<JsonObject, LlmError> {
   const full = structuredClone(mutationJsonSchema()) as Json;
   const variants = ((full.properties as Json | undefined)?.ops as Json | undefined)?.items as Json | undefined;
   const all = variants?.oneOf;
@@ -162,7 +174,7 @@ export function buildOutputSchema(settings: CategoriseSettings, allowedOps: read
     if (op === 'upsertNode') {
       // one variant per partition, so each kind of node has its own closed `data`
       for (const partition of ['item', 'category'] as const) {
-        const shape = dataShapes(settings, audiences)[partition];
+        const shape = dataShapes(settings, audiences, edition)[partition];
         const data = { type: 'object', properties: shape.properties, required: shape.required, additionalProperties: false } as Json;
         kept.push({ ...variant, properties: { ...properties, partition: { type: 'string', const: partition }, data }, required: [...required, 'data'] });
       }
@@ -188,8 +200,10 @@ export function buildOutputSchema(settings: CategoriseSettings, allowedOps: read
 
 function check(input: unknown, options: unknown): LlmError | undefined {
   if (!isObject(input)) return llmError('CONFIG', 'prompt input: must be an object like { text, context, itemId }');
-  const { text, context, itemId, existing, today, audiences, ...extra } = input;
+  const { text, context, itemId, existing, today, audiences, edition, ...extra } = input;
   if (audiences !== undefined && typeof audiences !== 'boolean') return llmError('CONFIG', 'prompt input.audiences: must be true or false');
+  const editionProblem = edition === undefined ? undefined : editionContextProblem(edition);
+  if (editionProblem !== undefined) return llmError('CONFIG', `prompt input.edition: ${editionProblem}`);
   if (today !== undefined && !isDay(today)) return llmError('CONFIG', 'prompt input.today: must be a real day like "2027-06-06"');
   const unknownField = Object.keys(extra)[0];
   if (unknownField !== undefined) return llmError('CONFIG', `prompt input: unknown field "${unknownField}"`);
@@ -233,11 +247,12 @@ export function buildPrompt(controls: CategoriseControls, input: PromptInput, op
     const existing = input.existing ?? [];
     const existingChars = existing.reduce((n, note) => n + note.title.length + note.summary.length, 0);
     if (existingChars > settings.maxContextChars) return bad('prompt input.existing', `the existing notes are ${existingChars} characters, over the limit of ${settings.maxContextChars}`);
-    const schema = buildOutputSchema(controls.settings, CATEGORISE_OPS, settings.maxOps, existing.length, input.audiences === true);
+    const schema = buildOutputSchema(controls.settings, CATEGORISE_OPS, settings.maxOps, existing.length, input.audiences === true, input.edition);
     if (!schema.ok) return schema;
     const rules = buildSystemPrompt(controls, input.itemId, CATEGORISE_OPS, settings.maxOps);
-    const system = input.audiences === true ? `${rules.trimEnd()}\n\nWho each fact is for\n${controls.settings.audienceRules}` : rules;
-    const blocks = userBlocks(input.context, input.text, existing, input.today);
+    const withAudiences = input.audiences === true ? `${rules.trimEnd()}\n\nWho each fact is for\n${controls.settings.audienceRules}` : rules;
+    const system = input.edition === undefined ? withAudiences : `${withAudiences.trimEnd()}\n\nStanding facts and editions\n${controls.settings.editionRules}`;
+    const blocks = userBlocks(input.context, input.text, existing, input.today, input.edition);
     return ok({
       system,
       messages: [{ role: 'user', content: renderTemplate(controls.frame, blocks) }],

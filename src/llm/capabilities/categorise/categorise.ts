@@ -3,6 +3,7 @@ import type { Controls } from '../../controls/controls.js';
 import { resolveModel, type LlmConfig, type ModelTier } from '../../config.js';
 import { llmError, type LlmError } from '../../errors.js';
 import { isDay } from '../../fact-dates.js';
+import { editionContextProblem, type EditionContext } from '../../fact-editions.js';
 import type { ModelClient, ModelMessage, ModelOutput, ModelResponse } from '../../model-client.js';
 import { makeEmitter, type Emit, type TraceEvent } from '../../trace.js';
 import { addUsage, isValidUsage, NO_USAGE, type TokenUsage } from '../../usage.js';
@@ -30,6 +31,11 @@ export interface CategoriseInput {
   readonly today?: string;
   /** True when the brain's members see only their own entries (R-030 D11): each fact may then carry `data.for`, for the controller to turn into an audience. */
   readonly audiences?: boolean;
+  /**
+   * For a brain that repeats (R-029 D5, D11): how it repeats and this note's edition, as trusted code works it out (`defaultEdition`).
+   * The model is told both, and each fact may then be `standing` or name the `occurrence` the note gives. Leave out for any other brain.
+   */
+  readonly edition?: EditionContext;
 }
 
 export interface CategoriseOptions {
@@ -85,7 +91,7 @@ export interface CategoriseDeps {
 // The deep tier thinks before it answers, and thinking counts against the output limit and takes time (2026-12-10).
 export const DEFAULT_CATEGORISE_OPTIONS = Object.freeze({ timeoutMs: 60_000, maxOutputTokens: 8000 });
 
-const INPUT_FIELDS: readonly string[] = Object.freeze(['text', 'graphId', 'itemId', 'requestId', 'categories', 'existing', 'today', 'audiences']);
+const INPUT_FIELDS: readonly string[] = Object.freeze(['text', 'graphId', 'itemId', 'requestId', 'categories', 'existing', 'today', 'audiences', 'edition']);
 const OPTION_FIELDS: readonly string[] = Object.freeze(['model', 'tier', 'signal', 'timeoutMs', 'maxOutputTokens', 'maxOps', 'maxTextChars', 'maxContextChars', 'context', 'trace']);
 const NUMBER_OPTIONS: readonly string[] = Object.freeze(['timeoutMs', 'maxOutputTokens', 'maxOps', 'maxTextChars', 'maxContextChars']);
 /** The most of a rejected reply, or of the reasons, that is sent back for the repair attempt. */
@@ -120,6 +126,8 @@ function checkInput(input: unknown, guard: GuardSettings): LlmError | undefined 
   if (existing !== undefined && !Array.isArray(existing)) return config('categorise input.existing: must be a list of { title, summary } (it may be empty)');
   if (input.today !== undefined && !isDay(input.today)) return config('categorise input.today: must be a real day like "2027-06-06"');
   if (input.audiences !== undefined && typeof input.audiences !== 'boolean') return config('categorise input.audiences: must be true or false');
+  const editionProblem = input.edition === undefined ? undefined : editionContextProblem(input.edition);
+  if (editionProblem !== undefined) return config(`categorise input.edition: ${editionProblem}`);
   // A made-up good reply for these ids: if the guard would refuse the ids, say so now rather than after the model has answered.
   const probe = guardReply(
     { kind: 'json', value: { ops: [{ op: 'upsertNode', partition: 'item', id: itemId }, { op: 'link', item: itemId, category: 'probe' }] } },
@@ -187,7 +195,7 @@ async function run(
   if (!context.ok) return context;
   const prompt = buildPrompt(
     deps.controls.categorise,
-    { text: input.text, context: context.value.text, itemId: input.itemId, ...(limits.maxReplaces > 0 && input.existing !== undefined ? { existing: input.existing } : {}), ...(input.today === undefined ? {} : { today: input.today }), ...(input.audiences === true ? { audiences: true } : {}) },
+    { text: input.text, context: context.value.text, itemId: input.itemId, ...(limits.maxReplaces > 0 && input.existing !== undefined ? { existing: input.existing } : {}), ...(input.today === undefined ? {} : { today: input.today }), ...(input.audiences === true ? { audiences: true } : {}), ...(input.edition === undefined ? {} : { edition: input.edition }) },
     {
       maxOps: settings.maxOps,
       ...(options?.maxTextChars === undefined ? {} : { maxTextChars: options.maxTextChars }),
@@ -198,7 +206,7 @@ async function run(
   emit({ type: 'prompt', system: prompt.value.system, messages: prompt.value.messages, schema: prompt.value.outputSchema, parts: prompt.value.parts });
 
   const existingCount = input.existing?.length ?? 0;
-  const guardContext = { graphId: input.graphId, itemId: input.itemId, existingCount, ...(input.audiences === true ? { audiences: true } : {}), ...(input.requestId === undefined ? {} : { requestId: input.requestId }) };
+  const guardContext = { graphId: input.graphId, itemId: input.itemId, existingCount, ...(input.audiences === true ? { audiences: true } : {}), ...(input.edition === undefined ? {} : { edition: input.edition }), ...(input.requestId === undefined ? {} : { requestId: input.requestId }) };
 
   const attempt = async (messages: readonly ModelMessage[]): Promise<Result<Attempt, LlmError>> => {
     if (options?.signal?.aborted === true) return err(llmError('CANCELLED', 'the call was cancelled'));
@@ -218,7 +226,7 @@ async function run(
         system: prompt.value.system,
         messages,
         outputSchema: prompt.value.outputSchema,
-        meta: { capability: 'categorise', itemId: input.itemId, maxFacts: guardSettingsOf(limits).maxFacts, ...(input.audiences === true ? { audiences: true as const } : {}) },
+        meta: { capability: 'categorise', itemId: input.itemId, maxFacts: guardSettingsOf(limits).maxFacts, ...(input.audiences === true ? { audiences: true as const } : {}), ...(input.edition === undefined ? {} : { edition: input.edition }) },
         maxOutputTokens: settings.maxOutputTokens,
         timeoutMs: remaining,
         ...(options?.signal === undefined ? {} : { signal: options.signal }),
