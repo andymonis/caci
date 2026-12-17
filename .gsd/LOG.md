@@ -599,3 +599,6 @@ The owner checked both apps by hand in Chrome, as an owner and as a rider, on a 
 
 ## 2026-12-17 B5 on the Pi
 The owner deployed `main` (`81c857f`) with `deploy/run.mjs`: exit 0, `users.db` migrated to 16 after a snapshot, doctor healthy. Circles made before B5 stay `shared` until their owner switches them.
+
+## 2026-12-17 B6 planned (R-029, T-429 to T-443); owner decisions
+Owner: code works out each fact's edition from the event's date; a yearly date may be set by an owner or manager, a weekly organiser sets only the weekday, once; a note after the date can start the next edition (R-029 D7, D15 to D17). The 14-day window after a yearly edition (D16) is proposed and confirmed with the plan. At most $4 of model calls, in T-442.
