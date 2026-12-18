@@ -10,16 +10,21 @@ import { scoreAnswer } from './score.mjs';
 
 const DIR = new URL('./scenarios/', import.meta.url);
 const loaded = loadScenarios(DIR.pathname);
-const scenarios = loaded.ok ? loaded.scenarios : [];
+const all = loaded.ok ? loaded.scenarios : [];
+// the scenarios one person files and asks (the brain and replay arms below); those with shared brains (R-029, R-030) run in their own arm,
+// tested in shared-arm.test.mjs
+const scenarios = all.filter((s) => s.brains === undefined);
 const FAST = { label: 'fast', choice: { tier: 'fast' } };
 
 describe('the library', () => {
   it('loads and every scenario is sound', () => {
     expect(loaded.ok, JSON.stringify(loaded.problems)).toBe(true);
-    for (const s of scenarios) expect(validateScenario(s), s.id).toEqual([]);
+    for (const s of all) expect(validateScenario(s), s.id).toEqual([]);
   });
-  it('has fourteen scenarios with 10 to 40 notes each and about 30 to 100 questions', () => {
-    expect(scenarios.map((s) => s.id)).toEqual(['activity-cancelled', 'appointment-details-one-changes', 'appointment-moved-twice', 'changed-routine', 'contact-details-change', 'dates-due-and-events', 'fact-corrected', 'group-event-plans-change', 'medication-change', 'old-detail-still-relevant', 'profile-one-value-changes', 'second-medication-added', 'two-appointments-similar-words', 'two-people-not-mixed']);
+  it('has sixteen scenarios, two with shared brains that repeat, with 10 to 40 notes each and about 30 to 100 questions one person asks', () => {
+    expect(all.map((s) => s.id)).toEqual(['activity-cancelled', 'appointment-details-one-changes', 'appointment-moved-twice', 'changed-routine', 'contact-details-change', 'dates-due-and-events', 'fact-corrected', 'group-event-plans-change', 'hydra-ride-three-years', 'medication-change', 'old-detail-still-relevant', 'profile-one-value-changes', 'second-medication-added', 'thursday-yoga-term', 'two-appointments-similar-words', 'two-people-not-mixed']);
+    expect(all.filter((s) => s.brains !== undefined).map((s) => [s.id, s.brains.map((b) => b.repeats)])).toEqual([['hydra-ride-three-years', ['yearly', 'yearly']], ['thursday-yoga-term', ['weekly']]]);
+    expect(all.flatMap((s) => s.questions).filter((q) => q.needs !== undefined)).toEqual([]); // nothing waits for R-029 any more
     for (const s of scenarios) {
       expect(s.notes.length, s.id).toBeGreaterThanOrEqual(10);
       expect(s.notes.length, s.id).toBeLessThanOrEqual(40);
@@ -55,9 +60,9 @@ describe('the library', () => {
     for (const s of scenarios) for (const n of s.notes) expect(n.text, n.id).not.toMatch(/@(?!example\.test)|https?:|www\./);
   });
   it('the review listing is current, and lists every note and question', () => {
-    const listing = formatListing(scenarios);
+    const listing = formatListing(all);
     expect(readFileSync(new URL('REVIEW.md', DIR), 'utf8')).toBe(listing);
-    for (const s of scenarios) {
+    for (const s of all) {
       expect(listing).toContain(`## ${s.id}: ${s.title}`);
       for (const n of s.notes) expect(listing).toContain(`- ${n.id} · ${n.at} · ${n.text}`);
       for (const q of s.questions) expect(listing).toContain(`**${q.id}** (${q.kind}${q.check === undefined ? '' : ` ${q.check}`}, asked after ${q.after}`);

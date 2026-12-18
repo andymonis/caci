@@ -13,7 +13,10 @@ const ID = /^[a-z0-9][a-z0-9-]{0,63}$/;
 const ISO = /^\d{4}-\d{2}-\d{2}(?:T\d{2}:\d{2}(?::\d{2})?Z?)?$/;
 export const SCENARIO_FIELDS = ['id', 'title', 'description', 'brains', 'notes', 'questions'];
 export const NOTE_FIELDS = ['id', 'at', 'text', 'brain', 'by'];
-export const BRAIN_FIELDS = ['id', 'name', 'visibility', 'members', 'organisers'];
+export const BRAIN_FIELDS = ['id', 'name', 'visibility', 'members', 'organisers', 'repeats', 'weekday', 'firstEdition', 'firstDate'];
+/** How a brain repeats (R-029): weekly needs `weekday`, yearly needs `firstEdition` and may have `firstDate`. */
+export const REPEATS = Object.freeze(['weekly', 'monthly', 'yearly']);
+const WEEKDAYS = Object.freeze(['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday']);
 export const VISIBILITIES = Object.freeze(['individual', 'shared']);
 export const QUESTION_FIELDS = ['id', 'kind', 'after', 'ask', 'at', 'must', 'stale', 'expectNothing', 'why', 'check', 'mustNot', 'as', 'needs'];
 
@@ -69,6 +72,11 @@ export function validateScenario(s) {
       if (lists[key].length === 0 || lists[key].some((x) => typeof x !== 'string' || !PERSON.test(x)) || new Set(lists[key]).size !== lists[key].length) p(where, `${key} must be a non-empty list of different people's ids (3 to 30 lowercase letters, digits and hyphens)`);
     }
     for (const o of lists.organisers) if (!lists.members.includes(o)) p(where, `the organiser "${o}" is not one of its members`);
+    // R-029: whether it repeats, with what each kind needs; the product checks the rest when the brain is made
+    if (b.repeats !== undefined && !REPEATS.includes(b.repeats)) p(where, `repeats must be one of ${REPEATS.join(', ')}`);
+    if ((b.repeats === 'weekly') !== (b.weekday !== undefined) || (b.weekday !== undefined && !WEEKDAYS.includes(b.weekday))) p(where, 'weekday (monday to sunday) goes with repeats "weekly", and only with it');
+    if ((b.repeats === 'yearly') !== (b.firstEdition !== undefined) || (b.firstEdition !== undefined && !/^\d{4}$/.test(b.firstEdition))) p(where, 'firstEdition (a year such as "2027") goes with repeats "yearly", and only with it');
+    if (b.firstDate !== undefined && (b.firstEdition === undefined || typeof b.firstDate !== 'string' || !b.firstDate.startsWith(`${b.firstEdition}-`) || !/^\d{4}-\d{2}-\d{2}$/.test(b.firstDate))) p(where, 'firstDate must be a day in the first edition\'s year');
     if (typeof b.id === 'string' && !brains.has(b.id)) brains.set(b.id, { ...lists, individual: b.visibility === 'individual' });
   });
   /** Whether this person may read this note: they are in its brain. (Which of its facts they are shown is for the product to decide.) */

@@ -132,10 +132,26 @@ describe('the format', () => {
     expect(narrowTo(ride(), ['zoe'])).toBeUndefined();
   });
 
-  it('the drafts are sound', () => {
-    const r = loadScenarios(fileURLToPath(new URL('./drafts', import.meta.url)));
+  it('the two scenarios that were drafts are in the library now, sound and repeating (R-029, T-441)', () => {
+    const r = loadScenarios(fileURLToPath(new URL('./scenarios', import.meta.url)));
     expect(r.problems ?? []).toEqual([]);
-    expect(r.scenarios.map((s) => s.id)).toEqual(['hydra-ride-three-years', 'thursday-yoga-term']);
+    expect(r.scenarios.filter((s) => s.brains !== undefined).map((s) => [s.id, s.brains.map((b) => [b.repeats, b.weekday ?? b.firstEdition, b.firstDate])])).toEqual([
+      ['hydra-ride-three-years', [['yearly', '2027', '2027-06-06'], ['yearly', '2027', '2027-06-06']]],
+      ['thursday-yoga-term', [['weekly', 'thursday', undefined]]],
+    ]);
+  });
+  it('a brain that repeats is checked: each kind with what it needs, and nothing else', () => {
+    const base = { id: 's', title: 'A scenario', description: 'x'.repeat(40), brains: [{ id: 'b', name: 'B', visibility: 'shared', members: ['ann'], organisers: ['ann'] }], notes: [{ id: 'n1', at: '2027-01-01', brain: 'b', by: 'ann', text: 'A note.' }], questions: [] };
+    const with_ = (extra) => validateScenario({ ...base, brains: [{ ...base.brains[0], ...extra }] }).join('\n');
+    const aboutRepeats = /repeats|weekday|firstEdition|firstDate/;
+    expect(with_({ repeats: 'weekly', weekday: 'thursday' })).not.toMatch(aboutRepeats);
+    expect(with_({ repeats: 'yearly', firstEdition: '2027', firstDate: '2027-06-06' })).not.toMatch(aboutRepeats);
+    expect(with_({})).not.toMatch(aboutRepeats);
+    expect(with_({ repeats: 'daily' })).toContain('repeats must be one of weekly, monthly, yearly');
+    expect(with_({ repeats: 'weekly' })).toContain('weekday');
+    expect(with_({ repeats: 'monthly', weekday: 'friday' })).toContain('weekday');
+    expect(with_({ repeats: 'yearly' })).toContain('firstEdition');
+    expect(with_({ repeats: 'yearly', firstEdition: '2027', firstDate: '2028-01-01' })).toContain('firstDate');
   });
 });
 
@@ -157,12 +173,15 @@ describe('the command', () => {
     const code = await main({ argv, env: {}, lib: { ...lib, DEFAULT_TIERS: { fast: 'f', balanced: 'b', deep: 'd' } }, defaultControls: controls, loadScenarios: async () => ({ ok: true, scenarios }), stdout: (t) => (out.stdout += t), stderr: (t) => (out.stderr += t), save: async (_d, name, json) => (out.saved.push(json), name), now: () => 0 });
     return { code, ...out };
   };
-  it('runs them with the brain arm only, with no filler', async () => {
-    for (const argv of [['--demo'], ['--demo', '--arms', 'brain', '--pad', '5'], ['--demo', '--arms', 'brain', '--seed-facts', '5']]) {
+  it('runs them with the brain arm only, with no filler: a wider run says so and leaves them out of the rest; a replay-only run has nothing to do', async () => {
+    for (const argv of [['--demo', '--repeat', '1'], ['--demo', '--arms', 'brain', '--pad', '0,5', '--repeat', '1'], ['--demo', '--arms', 'brain', '--seed-facts', '0,5', '--repeat', '1']]) {
       const r = await start(argv);
-      expect(r.code, argv.join(' ')).toBe(2);
-      expect(r.stderr).toContain('ride: a scenario with shared brains runs with --arms brain only');
+      expect(r.code, argv.join(' ')).toBe(0);
+      expect(r.stdout, argv.join(' ')).toContain('Note: ride has shared brains, so they run in the brain arm only, with no filler and no seeded facts.');
     }
+    const replay = await start(['--demo', '--arms', 'replay']);
+    expect(replay.code).toBe(2);
+    expect(replay.stderr).toContain('ride: a scenario with shared brains runs in the brain arm only');
   });
   it('reports the questions that wait for another spec apart, and who each fact was marked for', async () => {
     const r = await start(['--demo', '--arms', 'brain', '--repeat', '1']);

@@ -21,6 +21,8 @@ export async function loadBuiltPieces() {
     withMonthLinks: app.withMonthLinks,
     // for scenarios with shared brains (R-030)
     createMemoryCircleStore: circles.createMemoryCircleStore, createMemoryEntryStore: circles.createMemoryEntryStore, createCirclePeople: circles.createCirclePeople, newEntryHandle: circles.newEntryHandle,
+    // for brains that repeat (R-029)
+    createMemoryEditionStore: circles.createMemoryEditionStore, createEditionFiling: circles.createEditionFiling,
     circleGraphId: scopes.circleGraphId, createScopeResolver: scopes.createScopeResolver,
   };
   return { lib, controlsFiles };

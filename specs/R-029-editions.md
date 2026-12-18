@@ -43,7 +43,7 @@ The Hydra Ride runs every year and a yoga class every Thursday. Some facts hold 
 | ED-04 | D8 is enforced by the controller on the model's `replaces` and by the conflict check. |
 | ED-05 | The preview shows each fact's level, marks an assumed one, and lets the person change it. |
 | ED-06 | Question and check contexts follow D9 to D11 and stay bounded (R-027 D17). |
-| ED-07 | The brain-eval runs scenarios with several brains and people (the fields in `dev/brain-eval/drafts/README.md`). |
+| ED-07 | The brain-eval runs scenarios with several brains and people (the fields in `dev/brain-eval/scenarios/README.md`). |
 
 ## Acceptance criteria
 

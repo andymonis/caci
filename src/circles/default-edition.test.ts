@@ -19,7 +19,7 @@ function at(local: string, timeZone = LONDON): number {
 }
 
 interface DraftNote { readonly id: string; readonly at: string; readonly text: string }
-const draft = (name: string): readonly DraftNote[] => (JSON.parse(readFileSync(new URL(`../../dev/brain-eval/drafts/${name}.json`, import.meta.url), 'utf8')) as { notes: DraftNote[] }).notes;
+const draft = (name: string): readonly DraftNote[] => (JSON.parse(readFileSync(new URL(`../../dev/brain-eval/scenarios/${name}.json`, import.meta.url), 'utf8')) as { notes: DraftNote[] }).notes;
 
 describe('the Hydra draft, yearly (ED-AC-08)', () => {
   // With the 2027 date set from the start. A proposed edition is accepted with the date its note gives (D15),

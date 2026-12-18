@@ -113,10 +113,13 @@ export async function main(io) {
     scenarios = scenarios.filter((s) => args.only.includes(s.id));
   }
 
+  // a scenario with shared brains runs in the brain arm only, without filler or seeded facts; in a wider run it is left out of the rest
   const withBrains = scenarios.filter((s) => s.brains !== undefined).map((s) => s.id);
-  if (withBrains.length > 0 && (args.arms.includes('replay') || [...args.pad, ...args.seedFacts].some((n) => n > 0))) {
-    stderr(`${withBrains.join(', ')}: a scenario with shared brains runs with --arms brain only, and without --pad or --seed-facts.\n`);
-    return 2;
+  if (withBrains.length > 0 && !args.arms.includes('brain')) {
+    stderr(`${withBrains.join(', ')}: a scenario with shared brains runs in the brain arm only, so this run has nothing to do with it. Add --arms brain.\n`);
+    if (withBrains.length === scenarios.length) return 2;
+  } else if (withBrains.length > 0 && (args.arms.includes('replay') || [...args.pad, ...args.seedFacts].some((n) => n > 0))) {
+    stdout(`Note: ${withBrains.join(', ')} ${withBrains.length === 1 ? 'has' : 'have'} shared brains, so they run in the brain arm only, with no filler and no seeded facts.\n`);
   }
 
   let controls = io.defaultControls;
@@ -130,7 +133,7 @@ export async function main(io) {
   }
   const controlsLabel = args.controls ?? 'the shipped controls/ folder';
 
-  for (const scenario of scenarios) {
+  for (const scenario of scenarios.filter((s) => s.brains === undefined)) {
     for (const pad of args.pad) {
       try {
         padScenario(scenario, pad, args.seed);

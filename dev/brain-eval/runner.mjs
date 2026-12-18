@@ -11,12 +11,14 @@ import { savedEntry } from './saved-brain.mjs';
  * (R-027 D21) cost no call, but every seed size files and asks the scenarios again; the replay arm runs at seed size 0 only.
  */
 export function plannedCalls({ scenarios, arms, answerWith, repeat, pads = [0], seedSizes = [0], fromSaved = false }) {
-  const notes = scenarios.reduce((n, s) => n + s.notes.length, 0);
-  const questions = scenarios.reduce((n, s) => n + s.questions.length, 0);
-  const perVolume = questions * answerWith.length * repeat;
-  const filing = arms.includes('brain') && !fromSaved ? seedSizes.length * pads.reduce((n, pad) => n + notes + (pad > 0 ? pad * scenarios.length : 0), 0) : 0;
-  const brain = arms.includes('brain') ? perVolume * pads.length * seedSizes.length : 0;
-  const replay = arms.includes('replay') && seedSizes.includes(0) ? perVolume * pads.length : 0;
+  // a scenario with shared brains runs in the brain arm only, with no filler and no seeded facts
+  const solo = scenarios.filter((s) => s.brains === undefined);
+  const shared = pads.includes(0) && seedSizes.includes(0) ? scenarios.filter((s) => s.brains !== undefined) : [];
+  const notesOf = (list) => list.reduce((n, s) => n + s.notes.length, 0);
+  const asked = (list) => list.reduce((n, s) => n + s.questions.length, 0) * answerWith.length * repeat;
+  const filing = arms.includes('brain') && !fromSaved ? seedSizes.length * pads.reduce((n, pad) => n + notesOf(solo) + (pad > 0 ? pad * solo.length : 0), 0) + notesOf(shared) : 0;
+  const brain = arms.includes('brain') ? asked(solo) * pads.length * seedSizes.length + asked(shared) : 0;
+  const replay = arms.includes('replay') && seedSizes.includes(0) ? asked(solo) * pads.length : 0;
   return { filing, brain, replay, total: filing + brain + replay };
 }
 
@@ -32,6 +34,8 @@ export async function runEval({ lib, controls, scenarios, arms, fileWith, answer
         onResult?.(results.at(-1), results.length);
       };
       for (const original of scenarios) {
+        // a scenario with shared brains runs in the brain arm only, with no filler and no seeded facts: elsewhere it is left out
+        if (original.brains !== undefined && (pad > 0 || size > 0)) continue;
         const scenario = padScenario(original, pad, seed);
         if (arms.includes('brain')) {
           const entry = saved === undefined ? undefined : savedEntry(saved, original.id, pad, size);
@@ -40,7 +44,7 @@ export async function runEval({ lib, controls, scenarios, arms, fileWith, answer
           filing.push(...r.filing.map((f) => ({ scenario: scenario.id, pad, seedFacts: size, ...f })));
           if (record && !r.aborted) brains.push({ scenario: original.id, pad, seedFacts: size, filing: r.filing, steps: r.steps });
         }
-        if (arms.includes('replay') && size === 0) await runReplayArm({ lib, controls, scenario, answerWith, makeClient, repeat, order, windowTokens, signal, onResult: collect });
+        if (arms.includes('replay') && size === 0 && original.brains === undefined) await runReplayArm({ lib, controls, scenario, answerWith, makeClient, repeat, order, windowTokens, signal, onResult: collect });
       }
     }
   }

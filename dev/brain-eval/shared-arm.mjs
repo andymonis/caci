@@ -37,6 +37,7 @@ export async function runSharedArm({ lib, controls, scenario, fileWith, answerWi
   });
   const circles = lib.createMemoryCircleStore();
   const entries = lib.createMemoryEntryStore();
+  const editionStore = lib.createMemoryEditionStore();
   const scopes = lib.createScopeResolver({ users, store: circles, entries });
 
   const people = new Map(); // person -> { token, userId }
@@ -55,7 +56,10 @@ export async function runSharedArm({ lib, controls, scenario, fileWith, answerWi
     const must = (r) => {
       if (!r.ok) throw new Error(`the brain "${b.id}" could not be made: ${r.error.message}`);
     };
-    must(await circles.createCircle({ id: circleId, name: b.name, visibility: b.visibility, createdAt: now() }, people.get(owner).userId, LIMITS));
+    // R-029: a brain that repeats is made so, and a yearly one with its first edition, as the back office does
+    const repeat = b.repeats === undefined ? {} : { repeats: b.repeats, ...(b.weekday === undefined ? {} : { weekday: b.weekday }) };
+    must(await circles.createCircle({ id: circleId, name: b.name, visibility: b.visibility, ...repeat, createdAt: now() }, people.get(owner).userId, LIMITS));
+    if (b.firstEdition !== undefined) must(await editionStore.create({ circleId, label: b.firstEdition, ...(b.firstDate === undefined ? {} : { date: b.firstDate }), createdAt: now() }));
     must(await lib.createGraph(adapter, lib.circleGraphId(circleId)));
     for (const [n, person] of b.members.filter((m) => m !== owner).entries()) {
       const invitation = `i${String(i * 1000 + n + 1).padStart(16, '0')}`;
@@ -81,6 +85,7 @@ export async function runSharedArm({ lib, controls, scenario, fileWith, answerWi
   });
   const base = {
     users, capture, graphAdapter: adapter, scopes, entries, people: lib.createCirclePeople({ circles, entries, directory: userStore }), clock: now,
+    editions: lib.createEditionFiling({ circles, editions: editionStore, clock: now }),
     limits: { maxPendingPerUser: HUGE, proposalsPerHour: HUGE, statusPerHour: HUGE, status: { maxPerScope: HUGE, maxReadPerScope: HUGE, ...statusLimits } },
     ...(lib.checkTexts === undefined ? {} : { checkTexts: lib.checkTexts }),
   };
