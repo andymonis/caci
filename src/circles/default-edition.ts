@@ -38,10 +38,11 @@ const weekdayIndex = (day: string): number => (new Date(noonOf(day)).getUTCDay()
  * - **weekly**: the class on the circle's weekday nearest the note's day; on a class day, that day's class.
  *   The nearer class is at most 3 days away, and the other at least 4, so there is never a tie.
  * - **monthly**: the note's month.
- * - **yearly**: the latest edition the circle has, until its date is more than 14 days past (on the 15th day
- *   after it, in the person's time zone); then the next one is proposed: the year after the latest, or the
- *   note's year if that is later. Without a date the latest stays current. A circle with no edition yet
- *   proposes the note's year.
+ * - **yearly**: the earliest edition still open, oldest first: one with a date is open until that date is more
+ *   than 14 days past (on the 15th day after it, in the person's time zone); one without a date is open until
+ *   the circle has a later one (a note named it). So a 2028 edition started early, by a May note about next
+ *   year, does not take the 2027 ride's debrief. When none is open the next one is proposed: the year after
+ *   the latest, or the note's year if that is later. A circle with no edition yet proposes the note's year.
  * - a circle that does not repeat has none: `undefined`.
  */
 export function defaultEdition(
@@ -59,9 +60,11 @@ export function defaultEdition(
     const back = (weekdayIndex(day) - WEEKDAYS.indexOf(weekday) + 7) % 7;
     return Object.freeze({ label: addDays(day, back <= 3 ? -back : 7 - back), proposesNew: false });
   }
-  const latest = editions.reduce<{ readonly label: string; readonly date?: string } | undefined>((best, e) => (best === undefined || e.label > best.label ? e : best), undefined);
+  const ordered = [...editions].sort((a, b) => (a.label < b.label ? -1 : a.label > b.label ? 1 : 0));
   const year = Number(day.slice(0, 4));
+  const latest = ordered.at(-1);
   if (latest === undefined) return Object.freeze({ label: String(year), proposesNew: true });
-  if (latest.date === undefined || day <= addDays(latest.date, EDITION_CURRENT_DAYS)) return Object.freeze({ label: latest.label, proposesNew: false });
+  const open = ordered.find((e) => (e.date === undefined ? e === latest : day <= addDays(e.date, EDITION_CURRENT_DAYS)));
+  if (open !== undefined) return Object.freeze({ label: open.label, proposesNew: false });
   return Object.freeze({ label: String(Math.max(Number(latest.label) + 1, year)), proposesNew: true });
 }

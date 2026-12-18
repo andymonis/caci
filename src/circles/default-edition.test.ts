@@ -25,15 +25,18 @@ describe('the Hydra draft, yearly (ED-AC-08)', () => {
   // With the 2027 date set from the start. A proposed edition is accepted with the date its note gives (D15),
   // and the 2029 date moves when the council moves the ride (h28); the label stays.
   const expected: Readonly<Record<string, string>> = {
-    h01: '2027', h02: '2027', h03: '2027', h04: '2027', h05: '2027', h06: '2027', h07: '2027', h08: '2027', h09: '2027', h10: '2027',
+    h01: '2027', h02: '2027', h03: '2027', h04: '2027', h05: '2027', h06: '2027', h07: '2027', h08: '2027',
+    h09: '2027', // its note names 2028 ("try them again for 2028"), which starts that edition early (B6 paid run, T-442)
+    h10: '2027',
     h11: '2027', // "Ride done", the day after
-    h12: '2027', // the debrief, four days after
-    h13: '2028 new', h14: '2028', h15: '2028', h16: '2028', h17: '2028', h18: '2028', h19: '2028', h20: '2028', h21: '2028', h22: '2028', h23: '2028', h24: '2028', h25: '2028',
+    h12: '2027', // the debrief, four days after: still 2027, though 2028 exists already
+    h13: '2028', // 2027's window is over; 2028 is there since h09
+    h14: '2028', h15: '2028', h16: '2028', h17: '2028', h18: '2028', h19: '2028', h20: '2028', h21: '2028', h22: '2028', h23: '2028', h24: '2028', h25: '2028',
     h26: '2029 new', h27: '2029', h28: '2029', h29: '2029', h30: '2029', h31: '2029',
   };
-  const accepted: Readonly<Record<string, { label: string; date: string }>> = { h13: { label: '2028', date: '2028-06-04' }, h26: { label: '2029', date: '2029-06-03' }, h28: { label: '2029', date: '2029-06-10' } };
+  const accepted: Readonly<Record<string, { label: string; date?: string }>> = { h09: { label: '2028' }, h13: { label: '2028', date: '2028-06-04' }, h26: { label: '2029', date: '2029-06-03' }, h28: { label: '2029', date: '2029-06-10' } };
 
-  it('every note gets the edition its date gives, the next edition proposed only after the window', () => {
+  it('every note gets the edition its date gives, the next edition proposed only after the window, an edition started early waiting its turn', () => {
     const notes = draft('hydra-ride-three-years');
     expect(notes.map((n) => n.id)).toEqual(Object.keys(expected));
     const editions = new Map<string, { label: string; date?: string }>([['2027', { label: '2027', date: '2027-06-06' }]]);
@@ -111,7 +114,17 @@ describe('the edges', () => {
     }
   });
 
-  it('yearly: the latest edition by label decides, a skipped year proposes the note\'s year, and a brain with none proposes this year', () => {
+  it('yearly: an edition started early waits until the one before it closes (the B6 paid run: the 2027 debrief was filed as 2028)', () => {
+    const early = [{ label: '2027', date: '2027-06-06' }, { label: '2028' }];
+    expect(defaultEdition('yearly', undefined, early, at('2027-06-10T22:00'), LONDON)).toEqual({ label: '2027', proposesNew: false });
+    expect(defaultEdition('yearly', undefined, early, at('2027-06-21'), LONDON)).toEqual({ label: '2028', proposesNew: false });
+    // without a date, an edition closes when a later one exists
+    expect(defaultEdition('yearly', undefined, [{ label: '2027' }, { label: '2028' }], at('2027-03-01'), LONDON)).toEqual({ label: '2028', proposesNew: false });
+    // the order they are given in does not matter
+    expect(defaultEdition('yearly', undefined, [...early].reverse(), at('2027-06-10'), LONDON)).toEqual({ label: '2027', proposesNew: false });
+  });
+
+  it('yearly: the earliest edition still open decides, a skipped year proposes the note\'s year, and a brain with none proposes this year', () => {
     const many = [{ label: '2029', date: '2029-06-10' }, { label: '2027', date: '2027-06-06' }, { label: '2028', date: '2028-06-04' }];
     expect(defaultEdition('yearly', undefined, many, at('2029-06-24'), LONDON)).toEqual({ label: '2029', proposesNew: false });
     expect(defaultEdition('yearly', undefined, many, at('2029-06-25'), LONDON)).toEqual({ label: '2030', proposesNew: true });
