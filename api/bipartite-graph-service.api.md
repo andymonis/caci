@@ -29,6 +29,8 @@ export interface BrainExport {
         readonly name: string;
         readonly circleId?: string;
         readonly visibility?: 'individual' | 'shared';
+        readonly repeats?: 'weekly' | 'monthly' | 'yearly';
+        readonly weekday?: string;
     };
     // (undocumented)
     readonly categories: ReadonlyArray<{
@@ -45,6 +47,10 @@ export interface BrainExport {
         readonly people?: number;
         readonly comments?: number;
     };
+    readonly editions?: ReadonlyArray<{
+        readonly label: string;
+        readonly date?: string;
+    }>;
     // (undocumented)
     readonly exportedAt: number;
     // (undocumented)
@@ -154,11 +160,16 @@ export interface ExportFact {
         readonly weight: number;
     }>;
     // (undocumented)
+    readonly edition?: string;
+    // (undocumented)
     readonly entry?: string;
+    // (undocumented)
+    readonly from?: string;
     // (undocumented)
     readonly id: string;
     // (undocumented)
     readonly key?: string;
+    readonly standing?: true;
     // (undocumented)
     readonly summary?: string;
     readonly superseded?: {

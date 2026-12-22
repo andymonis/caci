@@ -1,7 +1,7 @@
 import { existsSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { createSqliteCircleStore, createSqliteEntryNoteStore, createSqliteEntryStore } from '../circles/sqlite/index.js';
+import { createSqliteCircleStore, createSqliteEditionStore, createSqliteEntryNoteStore, createSqliteEntryStore } from '../circles/sqlite/index.js';
 import { createSqliteAdapter, GRAPH_APPLICATION_ID } from '../graph_store/adapters/sqlite/index.js';
 import { query, type JsonObject, type NodesOutput, type SubgraphOutput } from '../graph_store/index.js';
 import { createSqliteLedgerStore } from '../ledger/sqlite/index.js';
@@ -37,6 +37,10 @@ export interface ExportFact {
   /** Who sees it in an individual circle, as stored (R-030 D8): `everyone`, `entry` (with the handle) or `organisers`. */
   readonly audience?: string;
   readonly entry?: string;
+  /** In a circle that repeats (R-029): true of every edition until changed, perhaps from a day or month; or about one edition. */
+  readonly standing?: true;
+  readonly from?: string;
+  readonly edition?: string;
   readonly categories: ReadonlyArray<{ readonly id: string; readonly weight: number }>;
 }
 
@@ -65,7 +69,9 @@ export interface BrainExport {
   readonly format: typeof EXPORT_FORMAT;
   readonly version: typeof EXPORT_VERSION;
   readonly exportedAt: number;
-  readonly brain: { readonly kind: 'personal' | 'circle'; readonly name: string; readonly circleId?: string; readonly visibility?: 'individual' | 'shared' };
+  readonly brain: { readonly kind: 'personal' | 'circle'; readonly name: string; readonly circleId?: string; readonly visibility?: 'individual' | 'shared'; readonly repeats?: 'weekly' | 'monthly' | 'yearly'; readonly weekday?: string };
+  /** A yearly circle's editions, oldest first, with their dates (R-029 D15). Absent for any other brain. */
+  readonly editions?: ReadonlyArray<{ readonly label: string; readonly date?: string }>;
   readonly counts: { readonly facts: number; readonly categories: number; readonly links: number; readonly entries: number; readonly inputs: number; readonly people?: number; readonly comments?: number };
   readonly categories: ReadonlyArray<{ readonly id: string; readonly name?: string }>;
   readonly facts: readonly ExportFact[];
@@ -109,6 +115,8 @@ export async function exportBrain(options: { readonly dataDir: string; readonly 
     closers.push(() => commentStore.close());
     const ledger = createSqliteLedgerStore({ path: join(copy, 'users.db') });
     closers.push(() => ledger.close());
+    const editionStore = createSqliteEditionStore({ path: join(copy, 'users.db') });
+    closers.push(() => editionStore.close());
 
     // who is being exported
     let graphId: string;
@@ -125,8 +133,10 @@ export async function exportBrain(options: { readonly dataDir: string; readonly 
       if (circle === undefined) return refuse('NOT_FOUND', 'there is no such circle');
       graphId = circleGraphId(circle.id);
       scope = { kind: 'circle', circleId: circle.id };
-      brain = { kind: 'circle', name: circle.name, circleId: circle.id, visibility: circle.visibility };
+      brain = { kind: 'circle', name: circle.name, circleId: circle.id, visibility: circle.visibility, ...(circle.repeats === 'no' ? {} : { repeats: circle.repeats }), ...(circle.weekday === undefined ? {} : { weekday: circle.weekday }) };
     }
+    // R-029: a yearly circle's editions, with the dates its organisers set
+    const editions = brain.repeats === 'yearly' && scope.kind === 'circle' ? (await editionStore.list(scope.circleId)).map((e) => ({ label: e.label, ...(e.date === undefined ? {} : { date: e.date }) })) : undefined;
 
     const names = new Map<string, string | undefined>();
     const nameOf = async (id: string): Promise<string | undefined> => {
@@ -171,6 +181,8 @@ export async function exportBrain(options: { readonly dataDir: string; readonly 
           : {}),
         ...(text(data?.['audience']) === undefined ? {} : { audience: text(data?.['audience']) as string }),
         ...(text(data?.['entry']) === undefined ? {} : { entry: text(data?.['entry']) as string }),
+        ...(data?.['standing'] === true ? { standing: true as const, ...(text(data['from']) === undefined ? {} : { from: text(data['from']) as string }) } : {}),
+        ...(text(data?.['edition']) === undefined ? {} : { edition: text(data?.['edition']) as string }),
         categories: links.get(id) ?? [], // the graph store lists a page's edges by item and then by category
       });
     }
@@ -222,6 +234,7 @@ export async function exportBrain(options: { readonly dataDir: string; readonly 
       facts,
       ledger: entries,
       ...(people === undefined ? {} : { people }),
+      ...(editions === undefined ? {} : { editions }),
     };
     return { ok: true, value };
   } catch {

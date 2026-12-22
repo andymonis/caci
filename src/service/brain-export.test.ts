@@ -173,6 +173,28 @@ describe('exporting a circle\'s brain', () => {
     expect(after.people?.[0]).toEqual({ handle: one, name: 'Rider1', createdAt: expect.any(Number), comments: [{ at: expect.any(Number), text: 'COMMENT-BOB I have paid' }] });
   });
 
+  it('of a circle that repeats holds how, its editions with their dates, and each fact\'s level (R-029)', async () => {
+    const w = await world();
+    const made = await w.p.ann.call('POST', '/api/circles', { name: 'Hydra', visibility: 'shared', repeats: 'yearly', firstEdition: '2027', firstDate: '2027-06-06' });
+    expect(made.status).toBe(201);
+    const hydra = made.json.circle.id as string;
+    await w.send(w.p.ann, 'Rider1 has entered the Hydra Ride.', hydra);
+    await w.send(w.p.ann, 'The start is usually at 9am from Riverside Park.', hydra);
+    const d = await doc(w.dir, { kind: 'circle', circleId: hydra });
+    expect(d.brain).toMatchObject({ name: 'Hydra', repeats: 'yearly' });
+    expect(d.editions).toEqual([{ label: '2027', date: '2027-06-06' }]);
+    const entered = d.facts.find((f) => f.summary?.includes('Rider1'));
+    const start = d.facts.find((f) => f.summary?.includes('9am'));
+    expect(entered).toMatchObject({ edition: '2027' });
+    expect(start).toMatchObject({ standing: true });
+    expect(start).not.toHaveProperty('edition');
+    // a brain that does not repeat says nothing of it
+    const plain = await doc(w.dir, { kind: 'circle', circleId: w.circle });
+    expect(plain.brain).not.toHaveProperty('repeats');
+    expect(plain).not.toHaveProperty('editions');
+    expect(plain.facts.every((f) => f.edition === undefined && f.standing === undefined)).toBe(true);
+  });
+
   it('a deleted circle is no longer found, and its words are in no later export', async () => {
     const w = await world();
     await w.send(w.p.bob, 'Bin collection moved to Thursday CIRCLE-WORDS', w.circle);
