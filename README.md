@@ -1113,7 +1113,7 @@ All numbers must be whole and inside their range; unknown settings are refused. 
 | `maxOutputChars` | Longest reply accepted before it is read | `32000` | 1,000 to 200,000 |
 | `maxRationaleChars` | Longest reason | `500` | 1 to 2,000 |
 | `maxReplaces` | Most existing facts one new note may replace (0 switches replacing off); told to the model and enforced on the reply | `5` | 0 to 20 |
-| `maxSourceChars` | Most characters shown to the model of the note each existing fact came from, read from the change log, so it can judge what a correction leaves alone (R-015); 0 shows none, and a folder without it shows none | `0` | 0 to 2,000 |
+| `maxSourceChars` | Most characters shown to the model of the note each existing fact came from, read from the change log, so it can judge what a correction leaves alone (R-015); 0 shows none, and a folder without it shows none. Off because it was not needed: on 2026-12-29 the correction scenario passed 14 of 14 on Opus 5.5 without it, so its effect on a real model has not been measured | `0` | 0 to 2,000 |
 | `maxFacts` | Most facts (items) one note may be split into; 1 is one item per note, as before (R-015) | `8` | 1 to 20 |
 | `keyMaxChars` | Longest fact key, in the reply schema (R-015) | `80` | 1 to 200 |
 | `titleMaxChars` | Longest item title, in the reply schema | `120` | 1 to 500 |
