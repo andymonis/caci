@@ -5,6 +5,7 @@ import { createMemoryAdapter } from '../../src/graph_store/adapters/memory/index
 import { createCirclePeople, createEditionFiling, createMemoryCircleStore, createMemoryEditionStore, createMemoryEntryStore, newEntryHandle } from '../../src/circles/index.ts';
 import { createGraph, query, write } from '../../src/graph_store/index.ts';
 import { circleGraphId, createScopeResolver } from '../../src/scopes/index.ts';
+import { createMemoryLedgerStore } from '../../src/ledger/index.ts';
 import * as llm from '../../src/llm/index.ts';
 import * as testing from '../../src/llm/testing/index.ts';
 import * as controlsFiles from '../../src/service/controls-files.ts';
@@ -18,6 +19,6 @@ export const lib = {
   createDemoModelClient: llm.createDemoModelClient, createScriptedModelClient: testing.createScriptedModelClient, query, write,
   checkTexts: checkTextsOrThrow(controlsFiles),
   withMonthLinks, createGraph, createCirclePeople, createMemoryCircleStore, createMemoryEntryStore, newEntryHandle, circleGraphId, createScopeResolver,
-  createMemoryEditionStore, createEditionFiling,
+  createMemoryEditionStore, createEditionFiling, createMemoryLedgerStore,
 };
 export const demoClient = () => llm.createDemoModelClient();

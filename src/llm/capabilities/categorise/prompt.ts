@@ -38,6 +38,11 @@ export interface ExistingNote {
   readonly summary: string;
   /** The fact's key (R-015), when it has one; shown to the model so it can reuse it. */
   readonly key?: string;
+  /**
+   * The words of the note it came from (T-455), when the caller has them and may show them. Used only when the controls'
+   * `maxSourceChars` is over 0, cut to it.
+   */
+  readonly words?: string;
 }
 
 export interface PromptOptions {
@@ -120,15 +125,48 @@ export function buildSystemPrompt(controls: CategoriseControls, itemId: string, 
 
 const oneLine = (text: string): string => text.replace(/\p{Cc}/gu, ' ').replace(/\s+/g, ' ').trim();
 
-/** The existing notes as numbered lines, one line each: `[1] title: summary`. Line breaks and control characters in them become spaces. */
+/**
+ * The existing notes with the words of their own notes as they will be shown (T-455): on one line, cut to `maxChars`, best ranked
+ * first while they fit in `budget`. The words that do not fit are left out, never the fact, and never an error.
+ */
+export function withSourceWords(existing: readonly ExistingNote[], maxChars: number, budget: number): readonly ExistingNote[] {
+  const shown = new Set<string>();
+  let left = budget;
+  return existing.map((note) => {
+    const { words, ...fact } = note;
+    const all = maxChars < 1 || words === undefined ? [] : [...oneLine(words)];
+    if (all.length === 0) return fact;
+    const cut = all.length <= maxChars ? all.join('') : `${all.slice(0, maxChars).join('')}…`;
+    if (!shown.has(cut)) {
+      if (cut.length > left) return fact;
+      left -= cut.length;
+      shown.add(cut);
+    }
+    return { ...fact, words: cut };
+  });
+}
+
+/**
+ * The existing notes as numbered lines, one line each: `[1] title: summary`, and under it the words of its note when they are
+ * given (once: a later fact of the same note points to the first). Line breaks and control characters in them become spaces.
+ */
 export function existingLines(existing: readonly ExistingNote[]): string {
+  const firstWith = new Map<string, number>();
+  const wordsLine = (note: ExistingNote, n: number): string => {
+    if (note.words === undefined) return '';
+    const words = oneLine(note.words);
+    const first = firstWith.get(words);
+    if (first !== undefined) return `\n    its note: same note as [${first}]`;
+    firstWith.set(words, n);
+    return `\n    its note: ${words}`;
+  };
   return existing
     .map((note, i) => {
       const title = oneLine(note.title);
       const summary = oneLine(note.summary);
       const key = note.key === undefined ? '' : oneLine(note.key);
       const text = title !== '' && summary !== '' ? `${title}: ${summary}` : title || summary || '(no text)';
-      return `[${i + 1}] ${key === '' ? text : `${key} — ${text}`}`;
+      return `[${i + 1}] ${key === '' ? text : `${key} — ${text}`}${wordsLine(note, i + 1)}`;
     })
     .join('\n');
 }
@@ -215,7 +253,7 @@ function check(input: unknown, options: unknown): LlmError | undefined {
   if (existing !== undefined) {
     if (!Array.isArray(existing)) return llmError('CONFIG', 'prompt input.existing: must be a list of { title, summary }');
     for (const [i, note] of existing.entries()) {
-      if (!isObject(note) || typeof note.title !== 'string' || typeof note.summary !== 'string' || Object.keys(note).some((k) => k !== 'title' && k !== 'summary' && k !== 'key') || (note.key !== undefined && typeof note.key !== 'string')) return llmError('CONFIG', `prompt input.existing[${i}]: must be { title, summary } (both text) and optionally a text key`);
+      if (!isObject(note) || typeof note.title !== 'string' || typeof note.summary !== 'string' || Object.keys(note).some((k) => k !== 'title' && k !== 'summary' && k !== 'key' && k !== 'words') || (note.key !== undefined && typeof note.key !== 'string') || (note.words !== undefined && typeof note.words !== 'string')) return llmError('CONFIG', `prompt input.existing[${i}]: must be { title, summary } (both text) and optionally a text key and words`);
     }
   }
   if (options !== undefined) {
@@ -244,14 +282,16 @@ export function buildPrompt(controls: CategoriseControls, input: PromptInput, op
     if (input.text.length > settings.maxTextChars) return bad('prompt input.text', `the note is ${input.text.length} characters, over the limit of ${settings.maxTextChars}`);
     if (input.context.length > settings.maxContextChars) return bad('prompt input.context', `the context is ${input.context.length} characters, over the limit of ${settings.maxContextChars}`);
 
-    const existing = input.existing ?? [];
-    const existingChars = existing.reduce((n, note) => n + note.title.length + note.summary.length, 0);
+    const given = input.existing ?? [];
+    const existingChars = given.reduce((n, note) => n + note.title.length + note.summary.length, 0);
     if (existingChars > settings.maxContextChars) return bad('prompt input.existing', `the existing notes are ${existingChars} characters, over the limit of ${settings.maxContextChars}`);
+    const existing = withSourceWords(given, controls.settings.maxSourceChars, settings.maxContextChars - existingChars);
     const schema = buildOutputSchema(controls.settings, CATEGORISE_OPS, settings.maxOps, existing.length, input.audiences === true, input.edition);
     if (!schema.ok) return schema;
     const rules = buildSystemPrompt(controls, input.itemId, CATEGORISE_OPS, settings.maxOps);
     const withAudiences = input.audiences === true ? `${rules.trimEnd()}\n\nWho each fact is for\n${controls.settings.audienceRules}` : rules;
-    const system = input.edition === undefined ? withAudiences : `${withAudiences.trimEnd()}\n\nStanding facts and editions\n${controls.settings.editionRules}`;
+    const withEdition = input.edition === undefined ? withAudiences : `${withAudiences.trimEnd()}\n\nStanding facts and editions\n${controls.settings.editionRules}`;
+    const system = existing.some((note) => note.words !== undefined) ? `${withEdition.trimEnd()}\n\nThe words of earlier notes\n${controls.settings.sourceRules}` : withEdition;
     const blocks = userBlocks(input.context, input.text, existing, input.today, input.edition);
     return ok({
       system,

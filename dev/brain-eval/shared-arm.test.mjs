@@ -47,6 +47,21 @@ describe('the arm for shared brains', () => {
     expect(by(r, 'all').diagnostic.leaked).toBeUndefined(); // an organiser may read it all: only their answer is judged
   });
 
+  it('shows filing the words of earlier notes only when the controls ask for them (T-455)', async () => {
+    const asked = async (maxSourceChars) => {
+      const seen = [];
+      const inner = demoClient();
+      const makeClient = () => ({ complete: (request) => (seen.push(request.messages[0].content), inner.complete(request)) });
+      const c = { ...controls, categorise: { ...controls.categorise, settings: { ...controls.categorise.settings, maxSourceChars } } };
+      const scenario = ride();
+      scenario.notes.push({ id: 'n5', at: '2028-04-03', brain: 'event', by: 'gav', text: 'Start is 10am from Riverside Park.' });
+      expect((await run({ scenario, controls: c, makeClient })).filing.every((f) => f.ok)).toBe(true);
+      return seen.filter((text) => text.includes('its note:')).length;
+    };
+    expect(await asked(0)).toBe(0);
+    expect(await asked(400)).toBeGreaterThan(0);
+  });
+
   it('a leak is seen: with the event brain shared, the other riders reach the rider\'s context', async () => {
     const scenario = ride();
     scenario.brains[1].visibility = 'shared';

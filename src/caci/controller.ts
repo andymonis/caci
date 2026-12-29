@@ -51,6 +51,11 @@ export interface CaciControllerInit {
   readonly scopes?: ScopeResolver;
   /** The change log (R-014): after an approved write, what was added, removed and updated is recorded here. Without it nothing is recorded. */
   readonly ledger?: LedgerStore;
+  /**
+   * True to offer filing the words of the notes that existing facts came from (R-015, T-455), read from the change log and only for a
+   * person who may read them there. Default false. The service sets it when the controls' `maxSourceChars` is over 0.
+   */
+  readonly sourceWords?: boolean;
   /** The predefined text a pulse sends (R-016 D21), read by the service from `controls/pulse.txt`; without it a pulse is not available. */
   readonly pulseText?: string;
   /** The server-held texts of the checks (R-018 D10): what each of the three checks asks. `pulse` here is the same as `pulseText`. */
@@ -447,6 +452,14 @@ function audienceView(proposal: PendingProposal, c: FactAudienceChoice, fact: nu
     ...(c.unknownName === undefined ? {} : { unknownName: c.unknownName }),
     ...(c.names === undefined ? {} : { names: c.names }),
   });
+}
+
+/** The words of the notes some facts came from, as the change log of one scope kept them (R-017); a fact it knows no words of is left out. */
+function sourceWordsIn(ledger: LedgerStore, scope: LedgerScope): (ids: readonly string[]) => Promise<ReadonlyMap<string, string>> {
+  return async (ids) => {
+    const found = await Promise.all(ids.map(async (id) => [id, (await ledger.sourceOf(scope, id)).input?.text] as const));
+    return new Map(found.flatMap(([id, text]) => (text === undefined ? [] : [[id, text] as const])));
+  };
 }
 
 /** What a person was shown would change in the brain besides the new facts: what is replaced, and what conflicts. */
@@ -1339,12 +1352,15 @@ export function createCaciController(init: CaciControllerInit): CaciController {
       let circle: Held['circle'];
       let people: FilingPeople | undefined;
       let edition: EditionFiling | undefined;
+      // whose change log holds the words of the notes, when this person may read them: as for `source` (R-030 D17)
+      let log: LedgerScope | undefined = { kind: 'personal', userId };
       if (parsed.value.kind === 'circle') {
         if (scopes === undefined) return err(noCircle());
         const resolved = await scopes.resolve(token, parsed.value, 'capture');
         if (!resolved.ok) return err((resolved.error.code === 'NOT_FOUND' ? await readsOnly(token, parsed.value) : undefined) ?? scopeProblem(resolved.error));
         graphId = resolved.value.graphId;
         circle = Object.freeze({ scope: resolved.value.scope, graphId, provenance: resolved.value.provenance });
+        log = resolved.value.whole ? { kind: 'circle', circleId: parsed.value.circleId } : undefined;
         if (resolved.value.visibility !== 'shared') {
           // read before the model is asked: without the names nothing could be checked, so nothing is filed (R-030 D8)
           if (init.people === undefined) return err(storage());
@@ -1380,7 +1396,7 @@ export function createCaciController(init: CaciControllerInit): CaciController {
       reserved.set(reservation, userId);
       const usageScope: UsageScope = circle === undefined ? { kind: 'personal' } : { kind: 'circle', circleId: (circle.provenance as { circleId: string }).circleId };
       const call = init.usage?.begin({ userId, capability: 'categorise', scope: usageScope });
-      const proposeOptions = { ...(circle === undefined ? {} : { stamp: { contributedBy: userId } }), ...(people === undefined ? {} : { people }), ...(call === undefined ? {} : { categorise: { trace: call.trace } }), ...(typeof input.timeZone === 'string' ? { timeZone: input.timeZone } : {}), ...(edition === undefined ? {} : { edition }) };
+      const proposeOptions = { ...(circle === undefined ? {} : { stamp: { contributedBy: userId } }), ...(people === undefined ? {} : { people }), ...(call === undefined ? {} : { categorise: { trace: call.trace } }), ...(typeof input.timeZone === 'string' ? { timeZone: input.timeZone } : {}), ...(edition === undefined ? {} : { edition }), ...(init.sourceWords !== true || init.ledger === undefined || log === undefined ? {} : { wordsOf: sourceWordsIn(init.ledger, log) }) };
       try {
         let made;
         try {

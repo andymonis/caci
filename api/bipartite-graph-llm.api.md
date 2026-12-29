@@ -109,8 +109,10 @@ export interface CategoriseSettings {
     readonly maxRationaleChars: number;
     // (undocumented)
     readonly maxReplaces: number;
+    readonly maxSourceChars: number;
     // (undocumented)
     readonly maxTextChars: number;
+    readonly sourceRules: string;
     // (undocumented)
     readonly summaryMaxChars: number;
     // (undocumented)
@@ -218,6 +220,7 @@ export interface ExistingNote {
     readonly summary: string;
     // (undocumented)
     readonly title: string;
+    readonly words?: string;
 }
 
 // @public
@@ -469,7 +472,7 @@ export function runWithDeadline<T>(work: (signal: AbortSignal) => Promise<Result
 
 // @public
 export const SETTING_RANGES: Readonly<{
-    categorise: Readonly<Record<"maxOps" | "maxDataBytes" | "maxIdLength" | "maxTextChars" | "maxContextChars" | "maxOutputChars" | "maxRationaleChars" | "maxReplaces" | "maxFacts" | "keyMaxChars" | "titleMaxChars" | "summaryMaxChars" | "categoryNameMaxChars", Range>>;
+    categorise: Readonly<Record<"maxOps" | "maxDataBytes" | "maxIdLength" | "maxTextChars" | "maxContextChars" | "maxOutputChars" | "maxRationaleChars" | "maxReplaces" | "maxSourceChars" | "maxFacts" | "keyMaxChars" | "titleMaxChars" | "summaryMaxChars" | "categoryNameMaxChars", Range>>;
     status: Readonly<Record<"maxOutputChars" | "maxHeadline" | "maxPoints" | "maxPointChars" | "maxRefs" | "maxRequestChars" | "maxEntries" | "maxEntryChars" | "maxTotalChars", Range>>;
 }>;
 
@@ -685,7 +688,7 @@ export const weekdayOf: (day: string) => string;
 
 // Warnings were encountered during analysis:
 //
-// dist/llm/controls/settings.d.ts:72:5 - (ae-forgotten-export) The symbol "Range" needs to be exported by the entry point index.d.ts
+// dist/llm/controls/settings.d.ts:76:5 - (ae-forgotten-export) The symbol "Range" needs to be exported by the entry point index.d.ts
 // dist/llm/model-client.d.ts:55:5 - (ae-forgotten-export) The symbol "JsonValue" needs to be exported by the entry point index.d.ts
 // dist/llm/trace.d.ts:26:5 - (ae-forgotten-export) The symbol "PromptParts" needs to be exported by the entry point index.d.ts
 

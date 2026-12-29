@@ -160,6 +160,7 @@ export interface CaciControllerInit {
     readonly resolutions?: ResolutionStore;
     // Warning: (ae-forgotten-export) The symbol "ScopeResolver" needs to be exported by the entry point index.d.ts
     readonly scopes?: ScopeResolver;
+    readonly sourceWords?: boolean;
     readonly usage?: UsageRecorder;
     // Warning: (ae-forgotten-export) The symbol "UserController" needs to be exported by the entry point index.d.ts
     readonly users: Pick<UserController, 'resolve'>;
@@ -733,7 +734,7 @@ export function viewOf(proposal: PendingProposal, mode: 'demo' | 'anthropic', sc
 
 // Warnings were encountered during analysis:
 //
-// dist/caci/controller.d.ts:79:9 - (ae-forgotten-export) The symbol "EditionFiling" needs to be exported by the entry point index.d.ts
+// dist/caci/controller.d.ts:84:9 - (ae-forgotten-export) The symbol "EditionFiling" needs to be exported by the entry point index.d.ts
 
 // (No @packageDocumentation comment for this package)
 

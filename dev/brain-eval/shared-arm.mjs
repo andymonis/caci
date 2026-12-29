@@ -88,6 +88,8 @@ export async function runSharedArm({ lib, controls, scenario, fileWith, answerWi
     editions: lib.createEditionFiling({ circles, editions: editionStore, clock: now }),
     limits: { maxPendingPerUser: HUGE, proposalsPerHour: HUGE, statusPerHour: HUGE, status: { maxPerScope: HUGE, maxReadPerScope: HUGE, ...statusLimits } },
     ...(lib.checkTexts === undefined ? {} : { checkTexts: lib.checkTexts }),
+    // the change log, when filing is shown the words of earlier notes (T-455)
+    ...(controls.categorise.settings.maxSourceChars > 0 ? { ledger: lib.createMemoryLedgerStore(), sourceWords: true } : {}),
   };
   const filerCaci = lib.createCaciController(base);
   const answerers = answerWith.map((m) => {

@@ -39,6 +39,8 @@ It applies to personal and circle brains, and it can be switched off by one sett
 
 **Amendment 2026-12-29 (C1, T-452; owner's request after the B6 hand check).** A day and a time are always separate facts (D7), and a correction to a fact that holds several details files again, as facts of their own, the details the note leaves unsaid. This takes "restating unchanged details" out of D14's exclusions, but only for a fact that is being replaced; it covers the facts joined before this change (D10) without a migration. For a dated appointment `when` (R-028) goes on the fact that states the day; the time has none, so correcting the day cannot leave the old date on it. These are instructions to the model: T-454 measures them.
 
+**The words of earlier notes (T-455).** With `maxSourceChars` over 0 (shipped 0 until T-454 shows it helps), each existing fact offered to filing brings the words of the note it came from, read from the change log (R-017), cut to that many characters, on one escaped line, once for each note, and left out where they would pass `maxContextChars`. Only for a person who may read those words themselves: the own brain, or a circle whose whole brain they see (R-030 D17). Words that are gone, or a log that cannot be read, change nothing else. Residual risk: a detail deleted from the brain may still be in an earlier note's words, so the model is told never to file a detail found only there; the preview shows whatever it files.
+
 ## Goals and non-goals
 
 **Goals:** a changed value replaces only its own fact; unchanged facts from the same note survive; the status context holds one line per current fact; the same safety as R-014 (the model names numbers, trusted code deletes, one atomic write, a review log).

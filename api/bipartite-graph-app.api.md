@@ -442,6 +442,7 @@ export interface ProposeOptions {
         readonly contributedBy: string;
     };
     readonly timeZone?: string;
+    readonly wordsOf?: (ids: readonly string[]) => Promise<ReadonlyMap<string, string>>;
 }
 
 // @public

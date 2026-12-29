@@ -176,6 +176,7 @@ export async function startService(config: ServiceConfig, options: ServiceOption
       checkTexts: checks.value,
       limits: { maxPendingPerUser: config.maxPendingPerUser, proposalsPerHour: config.proposalsPerHour, statusPerHour: config.statusPerHour },
       ledger,
+      sourceWords: controls.value.categorise.settings.maxSourceChars > 0,
       directory: users,
       clock,
       onLedgerFailure: warn,

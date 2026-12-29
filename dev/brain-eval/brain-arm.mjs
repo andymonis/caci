@@ -126,7 +126,8 @@ export async function runBrainArm({ lib, controls, scenario, fileWith, answerWit
   });
   const limits = { maxPendingPerUser: HUGE, proposalsPerHour: HUGE, statusPerHour: HUGE, status: { maxPerScope: HUGE, maxReadPerScope: HUGE, ...statusLimits } };
   // the check texts (R-018 D10) so check questions (R-028 D14) are asked as the real checks
-  const base = { users, capture, graphAdapter: adapter, clock: now, limits, ...(lib.checkTexts === undefined ? {} : { checkTexts: lib.checkTexts }) };
+  // and the change log when filing is shown the words of earlier notes (T-455)
+  const base = { users, capture, graphAdapter: adapter, clock: now, limits, ...(controls.categorise.settings.maxSourceChars > 0 ? { ledger: lib.createMemoryLedgerStore(), sourceWords: true } : {}), ...(lib.checkTexts === undefined ? {} : { checkTexts: lib.checkTexts }) };
   const filerCaci = lib.createCaciController(base);
   const answerers = answerWith.map((m) => {
     const rec = recordingClient(m.none === true ? refusingClient() : makeClient({ role: 'answer', label: m.label, choice: m.choice }));

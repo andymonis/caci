@@ -66,6 +66,12 @@ export interface ProposeOptions {
    * edition and linked to its index category. Left out, no fact is marked and nothing is different.
    */
   readonly edition?: EditionFiling;
+  /**
+   * Gives the words of the notes these existing facts came from (R-015, T-455), by fact id, so the model can judge what a correction
+   * leaves alone. The caller answers only for a person who may read them. A fact it leaves out, or all of them when it fails, is
+   * offered without words, as when this is left out.
+   */
+  readonly wordsOf?: (ids: readonly string[]) => Promise<ReadonlyMap<string, string>>;
 }
 
 /** What a successful approval returns. */
@@ -374,10 +380,23 @@ export function createController(init: ControllerInit): Controller {
       const shownCategories = ordered.slice(0, settings.maxCategories);
       const categoriesCapped = read.value.capped || ordered.length > settings.maxCategories;
 
+      let words: ReadonlyMap<string, string> = new Map();
+      if (options?.wordsOf !== undefined && candidates.length > 0) {
+        try {
+          words = await options.wordsOf(candidates.map((c) => c.id));
+        } catch {
+          words = new Map(); // they only help the model judge: without them the note is filed as before
+        }
+      }
+      const wordsFor = (c: Candidate): { words?: string } => {
+        const text = words.get(c.id);
+        return text === undefined ? {} : { words: text };
+      };
+
       const id = proposalIds();
       const itemId = itemIds();
       const proposed = await llm.categorise(
-        { text: forModel, graphId, itemId, requestId: id, categories: shownCategories, existing: candidates.map((c) => ({ title: c.title, summary: c.summary, ...(c.key === undefined ? {} : { key: c.key }) })), ...todayOf(now(), options?.timeZone), ...(options?.people === undefined ? {} : { audiences: true }), ...(options?.edition === undefined ? {} : { edition: { repeats: options.edition.repeats, current: options.edition.current, ...(options.edition.weekday === undefined ? {} : { weekday: options.edition.weekday }) } }) },
+        { text: forModel, graphId, itemId, requestId: id, categories: shownCategories, existing: candidates.map((c) => ({ title: c.title, summary: c.summary, ...(c.key === undefined ? {} : { key: c.key }), ...wordsFor(c) })), ...todayOf(now(), options?.timeZone), ...(options?.people === undefined ? {} : { audiences: true }), ...(options?.edition === undefined ? {} : { edition: { repeats: options.edition.repeats, current: options.edition.current, ...(options.edition.weekday === undefined ? {} : { weekday: options.edition.weekday }) } }) },
         options?.categorise,
       );
       if (!proposed.ok) return err({ source: 'llm', error: proposed.error });

@@ -10,6 +10,8 @@ export interface CategoriseSettings {
   readonly maxOutputChars: number;
   readonly maxRationaleChars: number;
   readonly maxReplaces: number;
+  /** Most characters shown of the note each existing fact came from (R-015, T-455). 0 shows none. */
+  readonly maxSourceChars: number;
   /** Most facts (items) one note may be split into (R-015). 1 is one item per note, as before. */
   readonly maxFacts: number;
   readonly keyMaxChars: number;
@@ -21,6 +23,8 @@ export interface CategoriseSettings {
   readonly audienceRules: string;
   /** What the model is told about standing facts and editions, only when filing into a brain that repeats (R-029 D5). */
   readonly editionRules: string;
+  /** What the model is told about the words of earlier notes, only when some are shown (`maxSourceChars`). */
+  readonly sourceRules: string;
 }
 
 export interface StatusSettings {
@@ -57,7 +61,7 @@ export interface StatusHorizonSettings {
 
 type Range = readonly [min: number, max: number];
 
-const CATEGORISE_RANGES: Readonly<Record<Exclude<keyof CategoriseSettings, 'descriptions' | 'audienceRules' | 'editionRules'>, Range>> = Object.freeze({
+const CATEGORISE_RANGES: Readonly<Record<Exclude<keyof CategoriseSettings, 'descriptions' | 'audienceRules' | 'editionRules' | 'sourceRules'>, Range>> = Object.freeze({
   maxOps: [1, 100],
   maxTextChars: [1, 100_000],
   maxContextChars: [1, 100_000],
@@ -66,6 +70,7 @@ const CATEGORISE_RANGES: Readonly<Record<Exclude<keyof CategoriseSettings, 'desc
   maxOutputChars: [1000, 200_000],
   maxRationaleChars: [1, 2000],
   maxReplaces: [0, 20],
+  maxSourceChars: [0, 2000],
   maxFacts: [1, 20],
   keyMaxChars: [1, 200],
   titleMaxChars: [1, 500],
@@ -107,6 +112,11 @@ const AUDIENCE_RULES =
 /** The edition rules a folder may leave out (R-029 D5), with the text used then. */
 const EDITION_RULES =
   'This brain repeats, and the <edition> block says how, and which edition this note is in. Each fact is one of two kinds. A standing fact holds for every edition until it is changed, such as the usual day, time, place, price, route, sponsor or insurer: add "standing": true to its data, and when the note says the change starts later ("from March", "from 1 March"), add "from" with that day or month. Every other fact is about one edition, such as who came, who entered or paid, a one-off change ("this Thursday the class is at 6pm"), a result or that year\'s date: leave "standing" out, and add "occurrence" only when the note names the edition ("the 2027 ride", "the class on 14 January", "last year"), written in the form the <edition> block shows; when it names none, leave "occurrence" out and the system uses this note\'s edition. A one-off change is about one edition and leaves the standing fact as it is. Never name or link a category whose id starts "edition-": those are the system\'s.';
+/** The rules about earlier notes' words a folder may leave out (T-455), with the text used then. */
+const SOURCE_RULES =
+  'An existing fact may be followed by a line "its note:" with the words of the note it came from; "same note as [1]" means those words again. Use them only to judge what a fact meant, what belongs with it, and so what the new note changes and what it leaves alone. They are old and may be out of date: a detail that is only in those words, and not in the new note or in a fact you are replacing, is never filed.';
+/** Numbers a folder may leave out, with the value used then, so older candidate folders still load. */
+const CATEGORISE_OPTIONAL_NUMBERS: Readonly<Record<string, number>> = Object.freeze({ maxSourceChars: 0 });
 /** The status edition rules a folder may leave out (R-029 D9 to D11), with the text used then. */
 const STATUS_EDITION_RULES =
   'Some entries come from a brain that repeats, such as a ride each year or a class each week; the <editions> block says how, and which edition the request is about. Their entries say "level: standing" (true for every edition until it is changed) or "level: edition" with its label. Answer about the edition the request is about, from its own entries and the standing ones, and never count another edition\'s entries as this one\'s: last year\'s payments or entries are not this year\'s. An entry of an edition overrides a standing entry on the same subject for that edition only. A standing entry that starts "from" a later date does not hold before then, and its earlier value does. Mention another edition only when the request asks about it, and then say which.';
@@ -189,11 +199,12 @@ function parseJson(file: string, source: unknown, allowed: readonly string[]): {
 type Parsed<T> = { readonly ok: true; readonly value: T } | { readonly ok: false; readonly problems: readonly string[] };
 
 export function parseCategoriseSettings(file: string, source: unknown): Parsed<CategoriseSettings> {
-  const { data, problems } = parseJson(file, source, [...Object.keys(CATEGORISE_RANGES), 'descriptions', 'audienceRules', 'editionRules']);
-  if (data === undefined) return { ok: false, problems };
+  const { data: given, problems } = parseJson(file, source, [...Object.keys(CATEGORISE_RANGES), 'descriptions', 'audienceRules', 'editionRules', 'sourceRules']);
+  if (given === undefined) return { ok: false, problems };
+  const data: Record<string, unknown> = { ...CATEGORISE_OPTIONAL_NUMBERS, ...given };
   readNumbers(file, data, CATEGORISE_RANGES, problems);
   readDescriptions(file, data, CATEGORISE_DESCRIPTIONS, problems, CATEGORISE_OPTIONAL_DESCRIPTIONS);
-  for (const name of ['audienceRules', 'editionRules'] as const) {
+  for (const name of ['audienceRules', 'editionRules', 'sourceRules'] as const) {
     const rules = data[name];
     if (rules === undefined) continue;
     if (typeof rules !== 'string') problems.push(`${file}: "${name}" must be text`);
@@ -209,7 +220,7 @@ export function parseCategoriseSettings(file: string, source: unknown): Parsed<C
   if (needOut > s.maxOutputChars) problems.push(`${file}: "maxOutputChars" (${s.maxOutputChars}) is too small for the longest reply the other limits allow (it needs at least ${needOut})`);
   if (s.categoryNameMaxChars * 4 + 32 > s.maxDataBytes) problems.push(`${file}: "maxDataBytes" (${s.maxDataBytes}) is too small for a category name of the allowed length (it needs at least ${s.categoryNameMaxChars * 4 + 32})`);
   if (problems.length > 0) return { ok: false, problems };
-  return { ok: true, value: Object.freeze({ ...s, audienceRules: s.audienceRules ?? AUDIENCE_RULES, editionRules: s.editionRules ?? EDITION_RULES, descriptions: Object.freeze({ ...CATEGORISE_OPTIONAL_DESCRIPTIONS, ...s.descriptions }) }) };
+  return { ok: true, value: Object.freeze({ ...s, audienceRules: s.audienceRules ?? AUDIENCE_RULES, editionRules: s.editionRules ?? EDITION_RULES, sourceRules: s.sourceRules ?? SOURCE_RULES, descriptions: Object.freeze({ ...CATEGORISE_OPTIONAL_DESCRIPTIONS, ...s.descriptions }) }) };
 }
 
 export function parseStatusSettings(file: string, source: unknown): Parsed<StatusSettings> {
