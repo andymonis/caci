@@ -116,7 +116,9 @@ describe('mapping a number to a fact', () => {
     expect(await s.send('/pay 2')).toMatchObject({ ok: false });
     expect(lastText(s)).toBe('Point 2 cites 2 facts: say which, from /pay 2.1 to /pay 2.2.');
     expect(calls.some((c) => c[0] === 'resolve')).toBe(false);
-    expect(await s.send('/pay 2.2')).toMatchObject({ ok: true, result: 'deleted' });
+    expect(await s.send('/pay 2.2')).toEqual({ ok: true, asking: true }); // your own brain: it deletes, so it asks first (A8)
+    expect(calls.some((c) => c[0] === 'resolve')).toBe(false);
+    expect(await s.confirmDelete()).toMatchObject({ ok: true, result: 'deleted' });
     expect(calls.find((c) => c[0] === 'resolve')).toEqual(['resolve', FACT_C, 'pay']);
     expect(lastText(s)).toBe('Mark this as paid: done for point 2.2; the fact was removed.');
     const answer = s.getState().messages.find((m) => m.kind === 'answer');
@@ -196,6 +198,7 @@ describe('what the service says back', () => {
     const { s } = await make({ resolve: () => bad('forbidden', 'Only the owner can remove a fact for everyone.') }, { onSignedOut: () => out++ });
     await s.ask('x');
     await s.send('/remove 1');
+    await s.confirmDelete();
     expect(lastText(s)).toBe('Only the owner can remove a fact for everyone.');
     const second = await make({ resolve: () => bad('signed-out', 'Your session has ended. Sign in again.') }, { onSignedOut: () => out++ });
     await second.s.ask('x');
@@ -220,7 +223,14 @@ describe('buttons use the same path, and everything goes with the answer', () =>
     const id = s.getState().messages.find((m) => m.kind === 'answer').id;
     expect(await s.applyVerb('pay', id, 0)).toEqual({ ok: true, result: 'hidden' });
     expect(calls.filter((c) => c[0] === 'resolve')).toEqual([['resolve', FACT_A, 'pay']]);
-    expect(await s.applyVerb('pay', id, 1, 1)).toMatchObject({ ok: true });
+    expect(await s.applyVerb('pay', id, 1, 1)).toEqual({ ok: true, asking: true });
+    expect(s.getState().asking).toEqual({ verb: 'pay', messageId: id, lineIndex: 1, factIndex: 1, typed: false });
+    expect(await s.confirmDelete()).toMatchObject({ ok: true });
+    expect(s.getState().asking).toBe(null);
+    expect(await s.confirmDelete()).toMatchObject({ ok: false, kind: 'invalid' }); // a third press sends nothing
+    await s.applyVerb('remove', id, 0);
+    s.cancelDelete();
+    expect(await s.confirmDelete()).toMatchObject({ ok: false, kind: 'invalid' });
     expect(s.getState().messages.at(-1).text).toContain('done for point 2.2');
     expect(await s.applyVerb('dance', id, 0)).toMatchObject({ ok: false });
     expect(await s.applyVerb('pay', id, 2)).toMatchObject({ ok: false, kind: 'invalid' });

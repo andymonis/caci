@@ -42,9 +42,14 @@ export function mountChatPage(document, notes, onSignedOut, ledger, facts, ownsC
   const applyVerb = async (name, id, line, factIndex) => {
     await chat.applyVerb(name, id, line, factIndex); // its failures are in the thread
   };
-  const drawer = createThreadDrawer({ thread, msgTemplate, lineTemplate, factTemplate: $('fact-template'), onShowSource: ledger === undefined ? undefined : showSource, verbTemplate, onVerb: facts === undefined ? undefined : applyVerb });
+  let typedIn = updateText; // the box a command was typed in, which gets the focus back if its delete is cancelled
+  const cancelDelete = (typed) => {
+    chat.cancelDelete();
+    if (typed) typedIn.focus();
+  };
+  const drawer = createThreadDrawer({ thread, msgTemplate, lineTemplate, factTemplate: $('fact-template'), onShowSource: ledger === undefined ? undefined : showSource, verbTemplate, onVerb: facts === undefined ? undefined : applyVerb, onConfirm: () => void chat.confirmDelete(), onCancel: cancelDelete });
   // what the verb buttons need: the service's vocabulary, who may remove (your own brain, or a circle you own), and what is done
-  const verbsFor = (state) => ({ items: state.verbs.items, doneCount: state.resolved.length, canRemove: (fact) => fact.scope.kind === 'personal' || ownsCircle(fact.scope.circleId), outcomeOf: (id, line, factIndex) => chat.outcomeOf(id, line, factIndex) });
+  const verbsFor = (state) => ({ items: state.verbs.items, doneCount: state.resolved.length, asking: state.asking, canRemove: (fact) => fact.scope.kind === 'personal' || ownsCircle(fact.scope.circleId), outcomeOf: (id, line, factIndex) => chat.outcomeOf(id, line, factIndex) });
 
   function render(state) {
     notice.textContent = chatModeNotice(state.mode);
@@ -63,10 +68,11 @@ export function mountChatPage(document, notes, onSignedOut, ledger, facts, ownsC
     event.preventDefault();
     setError(updateError, '');
     setError(questionError, '');
+    typedIn = updateText;
     const result = await chat.send(updateText.value);
     if (result.ok) {
       updateText.value = '';
-      updateText.focus();
+      if (result.asking !== true) updateText.focus(); // else the focus is on the question before a delete
       return;
     }
     if (result.kind === 'invalid' || result.kind === 'mode-unknown') {
@@ -78,10 +84,11 @@ export function mountChatPage(document, notes, onSignedOut, ledger, facts, ownsC
     event.preventDefault();
     setError(updateError, '');
     setError(questionError, '');
+    typedIn = questionText;
     const result = await chat.ask(questionText.value);
     if (result.ok) {
       questionText.value = '';
-      questionText.focus();
+      if (result.asking !== true) questionText.focus();
       return;
     }
     if (result.kind === 'invalid' || result.kind === 'mode-unknown') {

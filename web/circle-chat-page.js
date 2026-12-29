@@ -127,9 +127,13 @@ export function mountCircleChat(document, notes, onSignedOut, ledger, facts, ent
     if (active === undefined) return;
     await active.applyVerb(name, id, line, factIndex); // its failures are in the thread
   };
-  const drawer = createThreadDrawer({ thread: $('circle-thread'), msgTemplate: $('msg-template'), lineTemplate: $('msg-line-template'), factTemplate: $('fact-template'), onShowSource: ledger === undefined ? undefined : showSource, verbTemplate: facts === undefined ? undefined : $('verb-button-template'), onVerb: facts === undefined ? undefined : applyVerb });
+  const cancelDelete = (typed) => {
+    active?.cancelDelete();
+    if (typed) text.focus();
+  };
+  const drawer = createThreadDrawer({ thread: $('circle-thread'), msgTemplate: $('msg-template'), lineTemplate: $('msg-line-template'), factTemplate: $('fact-template'), onShowSource: ledger === undefined ? undefined : showSource, verbTemplate: facts === undefined ? undefined : $('verb-button-template'), onVerb: facts === undefined ? undefined : applyVerb, onConfirm: () => void active?.confirmDelete(), onCancel: cancelDelete });
   // only the circle's owner may remove a fact for everyone (the service decides in the end)
-  const verbsFor = (state) => ({ items: state.verbs.items, doneCount: state.resolved.length, canRemove: () => activeRole === 'owner', outcomeOf: (id, line, factIndex) => active?.outcomeOf(id, line, factIndex) });
+  const verbsFor = (state) => ({ items: state.verbs.items, doneCount: state.resolved.length, asking: state.asking, canRemove: () => activeRole === 'owner', outcomeOf: (id, line, factIndex) => active?.outcomeOf(id, line, factIndex) });
 
   const sessions = new Map(); // circle id -> { session, name, canCapture, role }
   let active;
@@ -178,7 +182,7 @@ export function mountCircleChat(document, notes, onSignedOut, ledger, facts, ent
     if (result.ok) {
       text.value = '';
       if (result.preview === true) preview.heading.focus();
-      else text.focus();
+      else if (result.asking !== true) text.focus(); // else the focus is on the question before a delete
     } else if (result.kind === 'invalid' || result.kind === 'mode-unknown' || result.kind === 'read-only') {
       setError(result.message);
       text.focus();

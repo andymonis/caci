@@ -12,6 +12,12 @@ export const DELETE_LABEL = 'Delete';
 /** What a fact's row says once it is dealt with, by what the service did. */
 export const DEALT_WITH = Object.freeze({ hidden: 'Hidden for you', deleted: 'Deleted' });
 
+/** The question before a delete (R-025 A8), and what its button says. In your own brain every verb deletes, for you alone. */
+export const askWords = (fact) =>
+  fact.scope.kind === 'personal'
+    ? { question: `Delete "${factText(fact)}"? This cannot be undone.`, yes: 'Yes, delete' }
+    : { question: `Remove "${factText(fact)}" for everyone? This cannot be undone.`, yes: 'Yes, remove for everyone' };
+
 /** A fact in words: its summary, which names its subject, or its title. */
 export const factText = (fact) => fact.summary || fact.title || 'A fact with no words';
 
@@ -30,7 +36,7 @@ export function factButtons(fact, items, mayRemove) {
   return { main: hides[0], more: [...hides.slice(1), ...(mayRemove ? removes : [])] };
 }
 
-export function createThreadDrawer({ thread, msgTemplate, lineTemplate, factTemplate, onShowSource, verbTemplate, onVerb }) {
+export function createThreadDrawer({ thread, msgTemplate, lineTemplate, factTemplate, onShowSource, verbTemplate, onVerb, onConfirm, onCancel }) {
   const clone = (template) => template.content.firstElementChild.cloneNode(true);
   const slot = (row, name) => {
     const found = row.querySelector(`[data-slot="${name}"]`);
@@ -42,9 +48,12 @@ export function createThreadDrawer({ thread, msgTemplate, lineTemplate, factTemp
   let lastMessage = 0;
   /** What is open, as `messageId:line` for Details and `messageId:line:fact` for More. */
   const open = new Set();
-  /** The fact whose button was pressed: its row takes the focus back once the answer is in, as a redraw loses it. */
+  /** The fact whose button was pressed, by which verb and after which message: its row takes the focus back once the answer is in, as a redraw loses it. */
   let acted;
   let landing;
+  /** The fact being asked about, so that the question takes the focus once. */
+  let asked;
+  const press = (key, verb) => void (acted = { key, verb, after: lastMessage });
 
   /** Makes a button show or hide a part of the page in place, without drawing the thread again. */
   function toggles(button, part, key) {
@@ -60,7 +69,7 @@ export function createThreadDrawer({ thread, msgTemplate, lineTemplate, factTemp
     });
   }
 
-  function factRow(message, index, fact, factIndex, busy, verbs, failure) {
+  function factRow(message, index, fact, factIndex, busy, verbs, last) {
     const row = clone(factTemplate);
     const key = `${message.id}:${index}:${factIndex}`;
     const words = factText(fact);
@@ -76,12 +85,13 @@ export function createThreadDrawer({ thread, msgTemplate, lineTemplate, factTemp
       button.disabled = busy;
       button.setAttribute('aria-label', `${verb.label}: ${said}`);
       button.addEventListener('click', () => {
-        acted = key;
+        press(key, verb.name);
         onVerb(verb.name, message.id, index, factIndex);
       });
     };
     const outcome = verbs?.outcomeOf?.(message.id, index, factIndex);
-    const offered = outcome === undefined && verbTemplate && typeof onVerb === 'function' ? factButtons(fact, verbs?.items ?? [], verbs?.canRemove?.(fact) === true) : { main: undefined, more: [] };
+    const question = verbs?.asking && `${verbs.asking.messageId}:${verbs.asking.lineIndex}:${verbs.asking.factIndex}` === key ? verbs.asking : undefined;
+    const offered = outcome === undefined && question === undefined && verbTemplate && typeof onVerb === 'function' ? factButtons(fact, verbs?.items ?? [], verbs?.canRemove?.(fact) === true) : { main: undefined, more: [] };
     main.hidden = offered.main === undefined;
     if (offered.main !== undefined) act(main, offered.main);
     const extras = offered.more.map((verb) => {
@@ -90,7 +100,7 @@ export function createThreadDrawer({ thread, msgTemplate, lineTemplate, factTemp
       return button;
     });
     const source = slot(row, 'source');
-    source.hidden = typeof onShowSource !== 'function' || outcome === 'deleted';
+    source.hidden = typeof onShowSource !== 'function' || outcome === 'deleted' || question !== undefined;
     if (!source.hidden) {
       source.disabled = busy;
       source.setAttribute('aria-label', `Show the source: ${said}`);
@@ -102,25 +112,48 @@ export function createThreadDrawer({ thread, msgTemplate, lineTemplate, factTemp
     toggles(more, extra, key);
     if (more.hidden) extra.hidden = true;
     // a press that failed says why here too: the thread's own message is at the bottom, which may be out of sight
-    const failed = acted === key && !busy ? failure : '';
+    const mine = acted?.key === key;
+    const failed = mine && !busy && last?.kind === 'error' && last.id > acted.after ? last.text : '';
     state.textContent = outcome === undefined ? failed : DEALT_WITH[outcome];
     state.hidden = state.textContent === '';
-    if (acted === key) landing = outcome === undefined ? (main.hidden ? more : main) : state;
+    const ask = slot(row, 'ask');
+    ask.hidden = question === undefined;
+    if (question !== undefined) {
+      const asks = askWords(fact);
+      slot(row, 'question').textContent = asks.question;
+      const yes = slot(row, 'yes');
+      yes.textContent = asks.yes;
+      yes.addEventListener('click', () => {
+        press(key, question.verb);
+        onConfirm();
+      });
+      slot(row, 'no').addEventListener('click', () => {
+        if (!question.typed) press(key, question.verb); // a typed command goes back to its box, which the page knows
+        onCancel(question.typed);
+      });
+    }
+    const pressed = offered.main?.name === acted?.verb ? main : extras[offered.more.findIndex((v) => v.name === acted?.verb)];
+    if (question !== undefined) landing = ask;
+    else if (mine) landing = outcome !== undefined ? state : (pressed ?? (main.hidden ? more : main));
     return row;
   }
 
   return {
     /**
      * Draws the messages; the same last message, count and busy state draws nothing again. `busy` disables the buttons that ask the service.
-     * `verbs` (R-025) is what to offer on a fact: `{ items, canRemove(fact), outcomeOf(messageId, line, fact), doneCount }`, where `items`
-     * are the service's `{ name, effect, help, label? }` and a fact that has been dealt with says so instead of offering buttons.
+     * `verbs` (R-025) is what to offer on a fact: `{ items, canRemove(fact), outcomeOf(messageId, line, fact), doneCount, asking }`, where `items`
+     * are the service's `{ name, effect, help, label? }` and a fact that has been dealt with says so instead of offering buttons. `asking` is the
+     * delete that waits for a second press: its Details is opened, and the question is on the fact's own row.
      */
     draw(messages, busy = false, verbs = undefined) {
       const last = messages.at(-1);
-      const key = `${messages.length}:${last ? last.id : 0}:${busy ? 'b' : ''}:${(verbs?.items ?? []).length}:${verbs?.doneCount ?? 0}`;
+      const asking = verbs?.asking ?? undefined;
+      const askKey = asking && `${asking.messageId}:${asking.lineIndex}:${asking.factIndex}`;
+      const key = `${messages.length}:${last ? last.id : 0}:${busy ? 'b' : ''}:${(verbs?.items ?? []).length}:${verbs?.doneCount ?? 0}:${askKey ?? ''}`;
       if (key === drawn) return;
       drawn = key;
       landing = undefined;
+      if (asking) open.add(`${asking.messageId}:${asking.lineIndex}`);
       const rows = messages.map((message) => {
         const row = clone(msgTemplate);
         row.setAttribute('class', messageClass(message));
@@ -144,7 +177,7 @@ export function createThreadDrawer({ thread, msgTemplate, lineTemplate, factTemp
               const list = slot(item, 'facts');
               details.hidden = false;
               details.setAttribute('aria-label', `Details: ${[...line].slice(0, 80).join('')}`);
-              list.replaceChildren(...facts.map((fact, factIndex) => factRow(message, index, fact, factIndex, busy, verbs, last.kind === 'error' ? last.text : '')));
+              list.replaceChildren(...facts.map((fact, factIndex) => factRow(message, index, fact, factIndex, busy, verbs, last)));
               toggles(details, list, `${message.id}:${index}`);
             }
             return item;
@@ -162,7 +195,12 @@ export function createThreadDrawer({ thread, msgTemplate, lineTemplate, factTemp
       const grew = (last ? last.id : 0) !== lastMessage;
       lastMessage = last ? last.id : 0;
       thread.scrollTop = grew && acted === undefined ? thread.scrollHeight : was; // something new to read moves the thread; a fact's own button does not
-      if (!busy && acted !== undefined) {
+      const newQuestion = askKey !== undefined && askKey !== asked;
+      asked = askKey;
+      if (newQuestion) {
+        acted = undefined;
+        landing?.focus(asking.typed ? undefined : { preventScroll: true }); // a typed command's fact may be out of sight: go to it
+      } else if (!busy && acted !== undefined) {
         acted = undefined;
         // give the focus back, unless the person has moved on to something else meanwhile
         const page = thread.ownerDocument;
@@ -181,6 +219,7 @@ export function createThreadDrawer({ thread, msgTemplate, lineTemplate, factTemp
       lastMessage = 0;
       open.clear();
       acted = undefined;
+      asked = undefined;
       thread.replaceChildren();
     },
   };

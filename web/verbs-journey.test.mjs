@@ -136,6 +136,9 @@ describe('verbs and resolving a fact, through the pages, against the real servic
     const yogaOne = viewsEve.find((v) => v.text.includes('YOGA-ONE'));
     expect(yogaOne.buttons.map((x) => x.textContent)).toContain('Remove for everyone');
     yogaOne.buttons.find((x) => x.textContent === 'Remove for everyone').fire('click');
+    const asked = el(eve, 'circle-thread').children.flatMap((row) => row.querySelector('[data-slot="lines"]').children).flatMap((l) => l.querySelector('[data-slot="facts"]').children).find((f) => !f.querySelector('[data-slot="ask"]').hidden);
+    expect(asked.querySelector('[data-slot="question"]').textContent).toMatch(/^Remove ".*YOGA-ONE.*" for everyone\? This cannot be undone\.$/);
+    asked.querySelector('[data-slot="yes"]').fire('click');
     await waitFor(() => idleCircle(eve) && (cthread(eve).at(-1)?.text ?? '').startsWith('Remove this fact for everyone: done'), 'the removal');
     await pulse(gus);
     expect(cthread(gus).at(-1).lines.join('\n')).not.toContain('YOGA-ONE');

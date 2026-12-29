@@ -161,7 +161,9 @@ describe('Home: numbered points and buttons', () => {
     const { page, svc } = await start();
     await ask(page);
     await send(page, '/pay 2');
-    await ask(page, '/clear 3');
+    await ask(page, '/clear 3'); // your own brain: it asks first
+    at(factRows(lines(page, 'chat-thread')[2])[0], 'yes').fire('click');
+    await settle();
     expect(svc.bodies('POST /api/facts/resolve').map((b) => `${b.verb} ${b.id}`)).toEqual(['pay bins-1', 'clear note-9']);
     expect(svc.keys().some((k) => k.includes('/api/capture/propose'))).toBe(false);
     expect(page.el('update-text').value === '' || page.el('update-text').value === '/pay 2').toBe(true);
@@ -239,6 +241,96 @@ describe('a circle screen: the same, for that circle', () => {
     await settle();
     expect(svc.bodies('POST /api/facts/resolve').map((b) => b.verb)).toEqual(['pay', 'clear']);
     expect(svc.keys().some((k) => k.includes('propose'))).toBe(false);
+  });
+});
+
+describe('a delete asks first, in the page (R-025 A8, VR-FR-16)', () => {
+  const RESOLVE = 'POST /api/facts/resolve';
+  const row = (page, line, fact = 0, id = 'chat-thread') => factRows(lines(page, id)[line])[fact];
+  const question = (page, line, fact, id) => (at(row(page, line, fact, id), 'ask').hidden ? '' : at(row(page, line, fact, id), 'question').textContent);
+
+  it('VR-AC-15: Remove for everyone takes two presses, naming the fact; cancelling changes nothing and returns the focus', async () => {
+    const { page, svc } = await start();
+    await ask(page);
+    const remove = () => at(row(page, 0), 'verbs').children[0];
+    at(row(page, 0), 'more').fire('click');
+    remove().fire('click');
+    await settle();
+    expect(question(page, 0)).toBe('Remove "Yoga costs <b>£5</b>" for everyone? This cannot be undone.');
+    expect(at(row(page, 0), 'yes').textContent).toBe('Yes, remove for everyone');
+    expect(page.focused()).toBe(at(row(page, 0), 'ask'));
+    expect(factView(row(page, 0))).toMatchObject({ main: '', more: [] });
+    at(row(page, 0), 'no').fire('click');
+    expect(question(page, 0)).toBe('');
+    expect(page.focused()).toBe(remove());
+    expect(svc.bodies(RESOLVE)).toEqual([]);
+    remove().fire('click');
+    at(row(page, 0), 'yes').fire('click');
+    await settle();
+    expect(svc.bodies(RESOLVE)).toEqual([{ scope: { kind: 'circle', circleId: C1 }, id: 'yoga-1', verb: 'remove' }]);
+    expect(factView(row(page, 0))).toMatchObject({ main: '', more: [], state: 'Deleted' });
+    expect(page.focused()).toBe(at(row(page, 0), 'state'));
+  });
+
+  it('Delete in your own brain asks the same; Not for me in a circle does not', async () => {
+    const { page, svc } = await start();
+    await ask(page);
+    main(lines(page, 'chat-thread')[2]).fire('click');
+    expect(question(page, 2)).toBe('Delete "Dentist on Friday"? This cannot be undone.');
+    expect(svc.bodies(RESOLVE)).toEqual([]);
+    at(row(page, 2), 'no').fire('click');
+    expect(page.focused()).toBe(main(lines(page, 'chat-thread')[2]));
+    main(lines(page, 'chat-thread')[1]).fire('click');
+    await settle();
+    expect(svc.bodies(RESOLVE)).toHaveLength(1);
+  });
+
+  it('a typed /remove, and /clear or /pay in your own brain, open the fact and ask there; cancel goes back to the box', async () => {
+    const { page, svc } = await start();
+    await ask(page);
+    for (const [text, line, words] of [['/remove 1', 0, /^Remove "/], ['/clear 3', 2, /^Delete "/], ['/pay 3', 2, /^Delete "/], ['/remove 4.1', 3, /^Remove "/]]) {
+      for (const [how, box] of [[send, 'update-text'], [ask, 'question-text']]) {
+        await how(page, text);
+        expect(question(page, line), text).toMatch(words);
+        expect(at(lines(page, 'chat-thread')[line], 'facts').hidden, text).toBe(false);
+        expect(page.focused(), text).toBe(at(row(page, line), 'ask'));
+        expect(page.el(box).value, text).toBe('');
+        at(row(page, line), 'no').fire('click');
+        expect(page.focused(), text).toBe(page.el(box));
+        expect(question(page, line), text).toBe('');
+      }
+    }
+    expect(svc.bodies(RESOLVE)).toEqual([]);
+  });
+
+  it('on a circle screen a typed /remove asks too, and one press sends nothing', async () => {
+    const { page, svc } = await start({ points: [point('Pay for yoga', [FACT_C1])] }, `#/circle/${C1}`);
+    page.el('circle-pulse').fire('click');
+    await settle();
+    page.el('circle-update-text').value = '/remove 1';
+    page.el('circle-update-form').fire('submit');
+    await settle();
+    expect(question(page, 0, 0, 'circle-thread')).toMatch(/^Remove "/);
+    expect(page.focused()).toBe(at(row(page, 0, 0, 'circle-thread'), 'ask'));
+    expect(svc.bodies(RESOLVE)).toEqual([]);
+    at(row(page, 0, 0, 'circle-thread'), 'yes').fire('click');
+    await settle();
+    expect(svc.bodies(RESOLVE).map((b) => b.verb)).toEqual(['remove']);
+  });
+
+  it('doing something else drops the question, and an earlier failure is not repeated beside a cancelled one', async () => {
+    const { page, svc } = await start({ resolve: { status: 500, body: { error: { code: 'X', message: 'x' } } } });
+    await ask(page);
+    main(lines(page, 'chat-thread')[0]).fire('click');
+    await settle();
+    expect(factView(row(page, 0)).state).not.toBe('');
+    at(row(page, 0), 'verbs').children[0].fire('click');
+    at(row(page, 0), 'no').fire('click');
+    expect(factView(row(page, 0)).state).toBe('');
+    at(row(page, 0), 'verbs').children[0].fire('click');
+    await ask(page, 'What else?');
+    expect(question(page, 0)).toBe('');
+    expect(svc.bodies(RESOLVE)).toHaveLength(1);
   });
 });
 

@@ -65,6 +65,8 @@ export function createChatSession({ notes, ledger, facts, onSignedOut, timeZone 
   let verbs = { status: 'unknown', items: Object.freeze([]) };
   /** Facts already dealt with, as `messageId:lineIndex:factIndex` -> 'hidden' or 'deleted', what the service did: in memory with the answer, gone with it. */
   const resolved = new Map();
+  /** A delete that waits for a second press (R-025 A8): which fact, by which verb, and whether it was typed. Anything else done here drops it. */
+  let asking = null;
   /** The note waiting for its person to say who will see each fact (R-030 D13): the service's proposal, or nothing. */
   let pending = null;
   const place = circle === undefined ? undefined : Object.freeze({ circleId: circle.circleId, circleName: circle.circleName, canCapture: circle.canCapture === true, individual: circle.individual === true });
@@ -76,6 +78,7 @@ export function createChatSession({ notes, ledger, facts, onSignedOut, timeZone 
       messages: Object.freeze([...messages]),
       verbs: Object.freeze({ status: verbs.status, items: verbs.items }),
       resolved: Object.freeze([...resolved.keys()]),
+      asking,
       busy,
       circle: place,
       pending,
@@ -108,6 +111,7 @@ export function createChatSession({ notes, ledger, facts, onSignedOut, timeZone 
   /** Runs one request: `body()` returns a promise; anything late after a reset is dropped. */
   async function exclusive(body) {
     busy = true;
+    asking = null;
     const mine = epoch;
     notify();
     try {
@@ -211,11 +215,17 @@ export function createChatSession({ notes, ledger, facts, onSignedOut, timeZone 
     return true;
   }
 
-  /** Applies one verb to one fact of one line of an answer in the thread, and says what was done. */
-  async function apply(verb, messageId, lineIndex, factIndex, label) {
+  /** Applies one verb to one fact of one line of an answer in the thread, and says what was done. One that deletes only asks, until `sure`. */
+  async function apply(verb, messageId, lineIndex, factIndex, { typed = false, sure = false } = {}) {
     const message = messages.find((m) => m.id === messageId);
     const fact = message?.lineFacts[lineIndex]?.[factIndex];
     if (fact === undefined) return invalid('There is nothing for that verb to apply to.');
+    const label = message.lineFacts[lineIndex].length > 1 ? `${lineIndex + 1}.${factIndex + 1}` : String(lineIndex + 1);
+    if (!sure && (verb.effect === 'remove' || fact.scope.kind === 'personal')) {
+      asking = Object.freeze({ verb: verb.name, messageId, lineIndex, factIndex, typed });
+      if (!busy) notify(); // a typed command is drawn once, when it ends
+      return Object.freeze({ ok: true, asking: true });
+    }
     return exclusive(async (mine) => {
       const r = await facts.resolve(fact, verb.name);
       if (mine !== epoch) return DROPPED;
@@ -294,7 +304,7 @@ export function createChatSession({ notes, ledger, facts, onSignedOut, timeZone 
         return invalid(m);
       }
     }
-    return apply(verb, answer.id, line, factIndex, behind.length > 1 ? `${line + 1}.${factIndex + 1}` : String(line + 1));
+    return apply(verb, answer.id, line, factIndex, { typed: true });
   }
 
   return Object.freeze({
@@ -309,6 +319,7 @@ export function createChatSession({ notes, ledger, facts, onSignedOut, timeZone 
       busy = false;
       messages = [];
       pending = null;
+      asking = null;
       resolved.clear();
       verbs = { status: 'unknown', items: Object.freeze([]) };
       mode = { status: 'unknown', value: null, error: null };
@@ -415,8 +426,19 @@ export function createChatSession({ notes, ledger, facts, onSignedOut, timeZone 
       if (busy) return BUSY;
       const verb = verbs.items.find((v) => v.name === verbName);
       if (verb === undefined || facts === undefined) return invalid(NO_VERBS);
-      const label = (messages.find((m) => m.id === messageId)?.lineFacts[lineIndex]?.length ?? 0) > 1 ? `${lineIndex + 1}.${factIndex + 1}` : String(lineIndex + 1);
-      return apply(verb, messageId, lineIndex, factIndex, label);
+      return apply(verb, messageId, lineIndex, factIndex);
+    },
+    /** The second press: does the delete that was asked about. */
+    async confirmDelete() {
+      if (busy) return BUSY;
+      const verb = verbs.items.find((v) => v.name === asking?.verb);
+      if (verb === undefined) return invalid('There is nothing to confirm.');
+      return apply(verb, asking.messageId, asking.lineIndex, asking.factIndex, { sure: true });
+    },
+    /** Drops the delete that was asked about. Nothing is sent. */
+    cancelDelete() {
+      asking = null;
+      notify();
     },
     /** Whether the fact behind one line of an answer has been dealt with in this thread. */
     isResolved(messageId, lineIndex, factIndex = 0) {
