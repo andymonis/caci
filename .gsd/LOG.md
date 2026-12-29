@@ -649,3 +649,21 @@ Both scenarios, brain arm: 44 notes filed, 45 questions. Cost from the token cou
 
 ## 2026-12-18 T-443 security review and closing B6
 R-029 gains *Threats and controls* (10) and *Where each criterion is checked* (all nine), and `review.test.ts` keeps them honest; residual risks 6 to 9 added (two brains labelled apart, the unrepeated paid-run fix, the strict brain-eval rules, a member's question at the 200 ms edge). The export holds `repeats` and the weekday on the brain, a yearly circle's editions with dates, and each fact's `standing`/`from` or `edition`. D17: the editions list is label and date only, members and observers of an individual circle are refused it, strangers get the no-such-circle answer (tests named in the review). The owner's hand check in Chrome is the last step.
+
+## 2026-12-22 Owner-run checks settled
+The owner reports Tailscale on the Pi works (the doctor's field names need no change). The real-model comparisons are closed for now: Opus stays on both capabilities through development; cheaper tiers come later through pattern learning, not a fresh comparison. The real agent on `/mcp` (G2's hand run) is deferred, not dropped.
+
+## 2026-12-22 Old circles on the Pi left as they are
+The pre-B5 circles stay `shared` and non-repeating; no migration or change. The owner will create new circles (individual by default); the Pi has only two test users, so nothing is exposed.
+
+## 2026-12-26 Real use on the Pi: a readable Pulse, types, and what the brain is
+The HydraRide test gave a Pulse with 36 unreadable buttons. Owner: the brain is a shared memory, not a task engine; unstructured thoughts are welcome and the model interprets them. `clear` is personal and for one event; Done is for everyone, by owners and managers only. R-025 Amendment 1 confirmed; its Part 1 is U1. R-031 redrafted from "open issues" to five fixed types with quick commands. A payment ledger (its own spec) and a v2 restructure are in the Backlog.
+
+## 2026-12-26 The V2 architecture is recorded (R-032)
+Owner: V2 is a restructure, not a rewrite: a modular monolith with AWS-style separation (API, Authentication, Brain, Comms and so on), one Node instance at first, everything across a boundary by API. Recorded as a future requirement, not planned. Checked in the code: SQLite files, one shared `users.db` with cross-component triggers, proposals and hourly limits in memory, and in-process daily jobs are what prevent several pods today.
+
+## 2026-12-26 Hiding names and V2 answers (R-033, R-032)
+Owner: the circle should own the names and the key, so destroying the circle destroys any way back (R-033, to explore). For V2: AWS is a style only, Node and local development preferred, the Pi stays for now, a hosted service such as Railway likely first, Circles its own service, and a personal brain may be a circle of one.
+
+## 2026-12-29 B6 closed after the owner's hand check (T-443)
+On the owner's machine with the real model: a weekly circle, its previews and its Pulse, which named the right class (Friday 1 January). **The yearly circle was not checked by hand**, only by the automated tests; the owner accepted that. Two faults were found, neither from B6. (1) A correction to the day lost the time, because both were in one fact: planned as C1. (2) A member pressed `pay` on the class's start time, taking it for "sign up and pay"; it hid the start time from that member's checks, as R-025 D10 says, so the Pulse said no time was given. U1 removes that button. Sign-up and payment is R-026 (paused).

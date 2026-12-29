@@ -67,12 +67,15 @@ _Each requirement gets an id and a testable acceptance criterion._
 | R-022 | [Agent Access: the Brain as a Source an Agent Can Use — Specification](specs/R-022-agent-access.md) |
 | R-023 | [Joining a Circle by Link — Specification](specs/R-023-join-links.md) |
 | R-024 | [Usage Metering — Specification](specs/R-024-usage-metering.md) |
-| R-025 | [Verbs and Fact Resolution — Specification](specs/R-025-verbs-and-resolution.md) (confirmed 2026-11-25; milestone R1, T-336 to T-351) |
+| R-025 | [Verbs and Fact Resolution — Specification](specs/R-025-verbs-and-resolution.md) (confirmed 2026-11-25; milestone R1, T-336 to T-351; Amendment 1 confirmed 2026-12-26, its Part 1 planned as milestone U1, T-444 to T-450) |
 | R-026 | [Sign-up Sheets: Limited Places in a Circle — Specification](specs/R-026-sign-up-sheets.md) (confirmed 2026-11-27; milestone E1, T-352 to T-368; paused 2026-12-10) |
 | R-027 | [The Reliable Brain: History, Retrieval Through the Graph, and No Size Limit — Specification](specs/R-027-reliable-brain.md) (built 2026-12-10; milestone B2, T-369 to T-390) |
 | R-028 | [Dated Facts: Checks Over an Unlimited Brain — Specification](specs/R-028-dated-facts.md) (built 2026-12-11; milestone B3, T-391 to T-400; R-027 Part E) |
-| R-029 | [Editions: Events That Repeat — Specification](specs/R-029-editions.md) (**proposed 2026-12-15**, confirmed 2026-12-17, being built as milestone B6, T-429 to T-443) |
+| R-029 | [Editions: Events That Repeat — Specification](specs/R-029-editions.md) (built 2026-12-29; milestone B6, T-429 to T-443) |
 | R-030 | [Individual Visibility: Members See Only Their Own Entries — Specification](specs/R-030-individual-visibility.md) (built 2026-12-16; milestone B5, T-406 to T-428) |
+| R-031 | [Types: What Kind of Thing a Fact Is, and Done — Specification](specs/R-031-types.md) (**proposed 2026-12-26**; types and budget agreed, the rest to be confirmed when planned) |
+| R-032 | [V2 Architecture: One Project, Separate Services — Requirement for the Future](specs/R-032-v2-architecture.md) (**recorded 2026-12-26**, not planned) |
+| R-033 | [Hiding Names: Each Circle Holds Its Own Key — Requirement for the Future](specs/R-033-hiding-names.md) (**recorded 2026-12-26**, to explore; the pseudonymisation release gate) |
 
 ## 6. Constraints & decisions
 - **Stack:** TypeScript (strict, ESM), Node 22+, npm. Platform constraints are NFR-01 to NFR-03 in the R-001 spec.
