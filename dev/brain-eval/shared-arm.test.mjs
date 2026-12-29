@@ -132,10 +132,11 @@ describe('the format', () => {
     expect(narrowTo(ride(), ['zoe'])).toBeUndefined();
   });
 
-  it('the two scenarios that were drafts are in the library now, sound and repeating (R-029, T-441)', () => {
+  it('the scenarios with brains are in the library, sound, and the two that were drafts repeat (R-029, T-441)', () => {
     const r = loadScenarios(fileURLToPath(new URL('./scenarios', import.meta.url)));
     expect(r.problems ?? []).toEqual([]);
     expect(r.scenarios.filter((s) => s.brains !== undefined).map((s) => [s.id, s.brains.map((b) => [b.repeats, b.weekday ?? b.firstEdition, b.firstDate])])).toEqual([
+      ['correction-keeps-the-rest', [['weekly', 'thursday', undefined], [undefined, undefined, undefined], [undefined, undefined, undefined], [undefined, undefined, undefined], ['weekly', 'thursday', undefined]]],
       ['hydra-ride-three-years', [['yearly', '2027', '2027-06-06'], ['yearly', '2027', '2027-06-06']]],
       ['thursday-yoga-term', [['weekly', 'thursday', undefined]]],
     ]);

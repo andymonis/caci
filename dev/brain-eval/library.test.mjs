@@ -21,9 +21,9 @@ describe('the library', () => {
     expect(loaded.ok, JSON.stringify(loaded.problems)).toBe(true);
     for (const s of all) expect(validateScenario(s), s.id).toEqual([]);
   });
-  it('has sixteen scenarios, two with shared brains that repeat, with 10 to 40 notes each and about 30 to 100 questions one person asks', () => {
-    expect(all.map((s) => s.id)).toEqual(['activity-cancelled', 'appointment-details-one-changes', 'appointment-moved-twice', 'changed-routine', 'contact-details-change', 'dates-due-and-events', 'fact-corrected', 'group-event-plans-change', 'hydra-ride-three-years', 'medication-change', 'old-detail-still-relevant', 'profile-one-value-changes', 'second-medication-added', 'thursday-yoga-term', 'two-appointments-similar-words', 'two-people-not-mixed']);
-    expect(all.filter((s) => s.brains !== undefined).map((s) => [s.id, s.brains.map((b) => b.repeats)])).toEqual([['hydra-ride-three-years', ['yearly', 'yearly']], ['thursday-yoga-term', ['weekly']]]);
+  it('has seventeen scenarios, three with shared brains, with 10 to 40 notes each and about 30 to 100 questions one person asks', () => {
+    expect(all.map((s) => s.id)).toEqual(['activity-cancelled', 'appointment-details-one-changes', 'appointment-moved-twice', 'changed-routine', 'contact-details-change', 'correction-keeps-the-rest', 'dates-due-and-events', 'fact-corrected', 'group-event-plans-change', 'hydra-ride-three-years', 'medication-change', 'old-detail-still-relevant', 'profile-one-value-changes', 'second-medication-added', 'thursday-yoga-term', 'two-appointments-similar-words', 'two-people-not-mixed']);
+    expect(all.filter((s) => s.brains !== undefined).map((s) => [s.id, s.brains.map((b) => b.repeats)])).toEqual([['correction-keeps-the-rest', ['weekly', undefined, undefined, undefined, 'weekly']], ['hydra-ride-three-years', ['yearly', 'yearly']], ['thursday-yoga-term', ['weekly']]]);
     expect(all.flatMap((s) => s.questions).filter((q) => q.needs !== undefined)).toEqual([]); // nothing waits for R-029 any more
     for (const s of scenarios) {
       expect(s.notes.length, s.id).toBeGreaterThanOrEqual(10);
@@ -55,6 +55,20 @@ describe('the library', () => {
   it('covers each of the eight situations the plan names', () => {
     const text = scenarios.map((s) => `${s.id} ${s.title} ${s.description}`).join(' ').toLowerCase();
     for (const word of ['medication', 'moved twice', 'phone number', 'corrected', 'cancelled', 'early safety detail', 'two people', 'routine']) expect(text, word).toContain(word);
+  });
+  it('has corrections that each name one detail, in a brain that repeats and in one that does not, asking for all of them after each (C1)', () => {
+    const s = all.find((x) => x.id === 'correction-keeps-the-rest');
+    for (const brain of ['choir', 'quiz']) {
+      const [first, ...corrections] = s.notes.filter((n) => n.brain === brain);
+      expect(first.text).toMatch(/ at 7pm in .*£/);
+      for (const n of corrections) {
+        expect([/day\b/i, /\dpm/, /£/].filter((detail) => detail.test(n.text)), n.id).toHaveLength(1);
+        expect(s.questions.find((q) => q.after === n.id && q.kind === 'override').must, n.id).toHaveLength(3);
+      }
+    }
+    const trip = (id) => { const { ask, must } = s.questions.find((q) => q.id === id); return { ask, must }; };
+    expect(trip('trip-from-a-sentence')).toEqual(trip('trip-from-bullets'));
+    expect(s.notes.filter((n) => n.brain === 'yoga')).toHaveLength(5);
   });
   it('invents everything: no real-looking email, url or long number is in any note', () => {
     for (const s of scenarios) for (const n of s.notes) expect(n.text, n.id).not.toMatch(/@(?!example\.test)|https?:|www\./);

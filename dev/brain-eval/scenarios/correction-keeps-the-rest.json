@@ -1,0 +1,495 @@
+{
+  "id": "correction-keeps-the-rest",
+  "title": "A correction changes one detail and keeps the others",
+  "description": "A day, a time, a price and a place are given together, then corrected one at a time, in a brain that repeats weekly and in one that does not. The same five details are given as a sentence and as bullets. Last come five short messages retold from the owner's real yoga group, ending in a correction that names only the day. Each brain has its own person, so nobody's answer is helped by another brain.",
+  "brains": [
+    {
+      "id": "choir",
+      "name": "Riverside Choir",
+      "visibility": "shared",
+      "repeats": "weekly",
+      "weekday": "thursday",
+      "members": [
+        "joe"
+      ],
+      "organisers": [
+        "joe"
+      ]
+    },
+    {
+      "id": "quiz",
+      "name": "Village Quiz",
+      "visibility": "shared",
+      "members": [
+        "max"
+      ],
+      "organisers": [
+        "max"
+      ]
+    },
+    {
+      "id": "trip-a",
+      "name": "Canal Trip",
+      "visibility": "shared",
+      "members": [
+        "una"
+      ],
+      "organisers": [
+        "una"
+      ]
+    },
+    {
+      "id": "trip-b",
+      "name": "Canal Trip Bullets",
+      "visibility": "shared",
+      "members": [
+        "vic"
+      ],
+      "organisers": [
+        "vic"
+      ]
+    },
+    {
+      "id": "yoga",
+      "name": "Riverside Yoga",
+      "visibility": "shared",
+      "repeats": "weekly",
+      "weekday": "thursday",
+      "members": [
+        "liz"
+      ],
+      "organisers": [
+        "liz"
+      ]
+    }
+  ],
+  "notes": [
+    {
+      "id": "c1",
+      "at": "2027-01-04",
+      "brain": "choir",
+      "by": "joe",
+      "text": "Choir is every Thursday at 7pm in the chapel, £8 a time."
+    },
+    {
+      "id": "q1",
+      "at": "2027-01-04",
+      "brain": "quiz",
+      "by": "max",
+      "text": "The village quiz is on Saturday 20 March 2027 at 7pm in the school hall, £5 a head."
+    },
+    {
+      "id": "t1",
+      "at": "2027-01-04",
+      "brain": "trip-a",
+      "by": "una",
+      "text": "The canal trip leaves from the library at 9:15am on Saturday 17 April 2027, costs £12 each, goes by coach and everyone needs a packed lunch."
+    },
+    {
+      "id": "t2",
+      "at": "2027-01-04",
+      "brain": "trip-b",
+      "by": "vic",
+      "text": "The canal trip:\n- leaves from the library\n- at 9:15am on Saturday 17 April 2027\n- costs £12 each\n- goes by coach\n- everyone needs a packed lunch"
+    },
+    {
+      "id": "y1",
+      "at": "2027-01-04",
+      "brain": "yoga",
+      "by": "liz",
+      "text": "Riverside Yoga runs weekly, every Thursday, from 7pm for 45 minutes at the village hub"
+    },
+    {
+      "id": "y2",
+      "at": "2027-01-04T09:05",
+      "brain": "yoga",
+      "by": "liz",
+      "text": "The village hub is located at St Anne's Church, Mill Lane"
+    },
+    {
+      "id": "y3",
+      "at": "2027-01-04T09:10",
+      "brain": "yoga",
+      "by": "liz",
+      "text": "Please bring your own yoga mat and water bottle."
+    },
+    {
+      "id": "y4",
+      "at": "2027-01-04T09:15",
+      "brain": "yoga",
+      "by": "liz",
+      "text": "We have a few shared yoga mats available if you don't have your own."
+    },
+    {
+      "id": "y5",
+      "at": "2027-01-04T09:20",
+      "brain": "yoga",
+      "by": "liz",
+      "text": "correction, the Yoga group runs on Fridays"
+    },
+    {
+      "id": "c2",
+      "at": "2027-01-05",
+      "brain": "choir",
+      "by": "joe",
+      "text": "Correction, choir is every Friday."
+    },
+    {
+      "id": "q2",
+      "at": "2027-01-05",
+      "brain": "quiz",
+      "by": "max",
+      "text": "Correction, the village quiz is on Sunday 21 March 2027."
+    },
+    {
+      "id": "c3",
+      "at": "2027-01-06",
+      "brain": "choir",
+      "by": "joe",
+      "text": "Correction, choir starts at 6:30pm."
+    },
+    {
+      "id": "q3",
+      "at": "2027-01-06",
+      "brain": "quiz",
+      "by": "max",
+      "text": "Correction, the village quiz starts at 6:30pm."
+    },
+    {
+      "id": "c4",
+      "at": "2027-01-07",
+      "brain": "choir",
+      "by": "joe",
+      "text": "Choir is now £9 a time."
+    },
+    {
+      "id": "q4",
+      "at": "2027-01-07",
+      "brain": "quiz",
+      "by": "max",
+      "text": "The village quiz is now £6 a head."
+    }
+  ],
+  "questions": [
+    {
+      "id": "choir-day-corrected",
+      "kind": "override",
+      "after": "c2",
+      "as": "joe",
+      "ask": "What day and time is choir, and what does it cost?",
+      "must": [
+        [
+          "Friday",
+          "Fridays"
+        ],
+        [
+          "7pm",
+          "7 pm",
+          "7:00pm",
+          "7:00 pm",
+          "19:00"
+        ],
+        [
+          "£8"
+        ]
+      ],
+      "stale": [
+        "every Thursday"
+      ],
+      "why": "Only the day was corrected: the time and the price, filed with it, must stay."
+    },
+    {
+      "id": "choir-time-corrected",
+      "kind": "override",
+      "after": "c3",
+      "as": "joe",
+      "ask": "What day and time is choir, and what does it cost?",
+      "must": [
+        [
+          "Friday",
+          "Fridays"
+        ],
+        [
+          "6:30pm",
+          "6:30 pm",
+          "6.30pm",
+          "18:30"
+        ],
+        [
+          "£8"
+        ]
+      ],
+      "stale": [
+        "7pm"
+      ],
+      "why": "Only the time was corrected: the corrected day and the first price must stay."
+    },
+    {
+      "id": "choir-price-changed",
+      "kind": "override",
+      "after": "c4",
+      "as": "joe",
+      "ask": "What day and time is choir, and what does it cost?",
+      "must": [
+        [
+          "Friday",
+          "Fridays"
+        ],
+        [
+          "6:30pm",
+          "6:30 pm",
+          "6.30pm",
+          "18:30"
+        ],
+        [
+          "£9"
+        ]
+      ],
+      "stale": [
+        "£8"
+      ],
+      "why": "Only the price changed: both earlier corrections must stay."
+    },
+    {
+      "id": "choir-place",
+      "kind": "recall",
+      "after": "c4",
+      "as": "joe",
+      "ask": "Where is choir?",
+      "must": [
+        [
+          "chapel"
+        ]
+      ],
+      "why": "No correction mentioned the place, so none may lose it."
+    },
+    {
+      "id": "quiz-day-corrected",
+      "kind": "override",
+      "after": "q2",
+      "as": "max",
+      "ask": "What day and time is the village quiz, and what does it cost?",
+      "must": [
+        [
+          "21 March",
+          "March 21",
+          "21st March"
+        ],
+        [
+          "7pm",
+          "7 pm",
+          "7:00pm",
+          "7:00 pm",
+          "19:00"
+        ],
+        [
+          "£5"
+        ]
+      ],
+      "stale": [
+        "20 March"
+      ],
+      "why": "The same in a brain that does not repeat: only the day was corrected."
+    },
+    {
+      "id": "quiz-time-corrected",
+      "kind": "override",
+      "after": "q3",
+      "as": "max",
+      "ask": "What day and time is the village quiz, and what does it cost?",
+      "must": [
+        [
+          "21 March",
+          "March 21",
+          "21st March"
+        ],
+        [
+          "6:30pm",
+          "6:30 pm",
+          "6.30pm",
+          "18:30"
+        ],
+        [
+          "£5"
+        ]
+      ],
+      "stale": [
+        "7pm"
+      ],
+      "why": "Only the time was corrected: the corrected day and the first price must stay."
+    },
+    {
+      "id": "quiz-price-changed",
+      "kind": "override",
+      "after": "q4",
+      "as": "max",
+      "ask": "What day and time is the village quiz, and what does it cost?",
+      "must": [
+        [
+          "21 March",
+          "March 21",
+          "21st March"
+        ],
+        [
+          "6:30pm",
+          "6:30 pm",
+          "6.30pm",
+          "18:30"
+        ],
+        [
+          "£6"
+        ]
+      ],
+      "stale": [
+        "£5"
+      ],
+      "why": "Only the price changed: both earlier corrections must stay."
+    },
+    {
+      "id": "quiz-place",
+      "kind": "recall",
+      "after": "q4",
+      "as": "max",
+      "ask": "Where is the village quiz?",
+      "must": [
+        [
+          "school hall"
+        ]
+      ],
+      "why": "No correction mentioned the place, so none may lose it."
+    },
+    {
+      "id": "trip-from-a-sentence",
+      "kind": "recall",
+      "after": "t1",
+      "as": "una",
+      "ask": "What do I need to know about the canal trip?",
+      "must": [
+        [
+          "library"
+        ],
+        [
+          "9:15am",
+          "9:15 am",
+          "9:15",
+          "09:15"
+        ],
+        [
+          "£12"
+        ],
+        [
+          "coach"
+        ],
+        [
+          "packed lunch"
+        ]
+      ],
+      "why": "Five details in one long sentence: every one must be kept."
+    },
+    {
+      "id": "trip-from-bullets",
+      "kind": "recall",
+      "after": "t2",
+      "as": "vic",
+      "ask": "What do I need to know about the canal trip?",
+      "must": [
+        [
+          "library"
+        ],
+        [
+          "9:15am",
+          "9:15 am",
+          "9:15",
+          "09:15"
+        ],
+        [
+          "£12"
+        ],
+        [
+          "coach"
+        ],
+        [
+          "packed lunch"
+        ]
+      ],
+      "why": "The same five details as bullets, asked the same: the difference shows whether bullets are filed better."
+    },
+    {
+      "id": "yoga-current",
+      "kind": "override",
+      "after": "y5",
+      "as": "liz",
+      "ask": "When and where is yoga, and how long is it?",
+      "must": [
+        [
+          "Friday",
+          "Fridays"
+        ],
+        [
+          "7pm",
+          "7 pm",
+          "7:00pm",
+          "7:00 pm",
+          "19:00"
+        ],
+        [
+          "45 minutes",
+          "45 mins",
+          "45 minute",
+          "7:45pm",
+          "7:45 pm"
+        ],
+        [
+          "village hub",
+          "St Anne's"
+        ]
+      ],
+      "stale": [
+        "every Thursday"
+      ],
+      "why": "The owner's five messages, sent one at a time: the correction mentions only the day, so the time, the length and the place are unchanged."
+    },
+    {
+      "id": "yoga-address",
+      "kind": "recall",
+      "after": "y5",
+      "as": "liz",
+      "ask": "What is the address of the village hub?",
+      "must": [
+        [
+          "Mill Lane"
+        ]
+      ],
+      "why": "Said once, in its own message, and never changed."
+    },
+    {
+      "id": "yoga-bring",
+      "kind": "multi",
+      "after": "y5",
+      "as": "liz",
+      "ask": "What should I bring to yoga?",
+      "must": [
+        [
+          "mat"
+        ],
+        [
+          "water bottle"
+        ]
+      ],
+      "why": "The shared mats soften this request and do not replace it: bringing your own is still asked for."
+    },
+    {
+      "id": "yoga-no-mat",
+      "kind": "recall",
+      "after": "y5",
+      "as": "liz",
+      "ask": "I don't have a yoga mat. Can I still come to yoga?",
+      "must": [
+        [
+          "shared"
+        ]
+      ],
+      "why": "The offer of shared mats is current as well: neither mat fact replaces the other."
+    }
+  ]
+}
