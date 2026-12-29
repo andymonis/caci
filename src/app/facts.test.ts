@@ -114,6 +114,26 @@ describe('a change replaces only its own fact', () => {
     expect(phone).toMatchObject({ state: 'superseded', supersededBy: 'note-1' });
   });
 
+  it('a correction to a fact holding a day and a time files the unsaid time again, and the joined fact becomes an earlier version (T-452)', async () => {
+    const joined: Op[] = [
+      { op: 'upsertNode', partition: 'category', id: 'swimming', mode: 'merge', data: { name: 'Swimming' } },
+      { op: 'upsertNode', partition: 'item', id: 'f-swim', mode: 'merge', data: { title: 'Swimming: when', summary: 'Swimming club is every Monday at 6pm.', key: 'swimming / when' } },
+      { op: 'link', item: 'f-swim', category: 'swimming', ensureNodes: false },
+    ];
+    const s = await setup({ existing: joined, script: [reply({
+      ops: [fact(1, 'Swimming: day', 'Swimming club is every Tuesday.', 'swimming / when'), fact(2, 'Swimming: time', 'Swimming club starts at 6pm.', 'swimming / time'), link(1, 'swimming'), link(2, 'swimming')],
+      replaces: [1],
+    })] });
+    const p = await must(s.controller.propose('notes', { kind: 'text', text: 'Swimming club has moved to Tuesdays.' }));
+    expect(p.summary.facts.map((f) => f.summary)).toEqual(['Swimming club is every Tuesday.', 'Swimming club starts at 6pm.']);
+    expect(p.summary.removed.map((r) => r.id)).toEqual(['f-swim']);
+    await must(s.controller.approve(p.id));
+    const all = await query(s.inner, { version: 1, graphId: 'notes', from: { all: true }, filter: { partition: 'item' }, return: { shape: 'subgraph', includeData: true } });
+    const nodes = all.ok && 'nodes' in all.value ? all.value.nodes : [];
+    expect(nodes.filter((n) => n.data?.['state'] !== 'superseded').map((n) => n.id).sort()).toEqual(['note-1', 'note-1-2']);
+    expect(nodes.find((n) => n.id === 'f-swim')?.data).toMatchObject({ state: 'superseded', supersededBy: 'note-1' });
+  });
+
   it('a fact the model did not list in replaces stays, even if it was shown', async () => {
     const s = await setup({ existing: SEEDED, script: [reply({ ...CHANGE, replaces: undefined })] });
     const p = await must(s.controller.propose('notes', CHANGE_NOTE));

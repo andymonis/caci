@@ -37,6 +37,8 @@ It applies to personal and circle brains, and it can be switched off by one sett
 | D13 | **Measuring it.** The brain-eval gains scenarios where one note states several facts and a later note changes one; a **collateral loss** count (a fact that should have survived and did not) beside `lost at replace`; and the A/B for free through controls: `maxFacts` 1 against the default. The owner's real before and after run decides whether it helps. | It is a bet that must be measured. |
 | D14 | **Out of scope:** history, splitting the existing items, merging duplicate facts after the fact, editing a fact by hand, a fact-level web editor, restating unchanged details into a new item (the cheaper alternative, kept in the Backlog as the comparison). | Keep it small. |
 
+**Amendment 2026-12-29 (C1, T-452; owner's request after the B6 hand check).** A day and a time are always separate facts (D7), and a correction to a fact that holds several details files again, as facts of their own, the details the note leaves unsaid. This takes "restating unchanged details" out of D14's exclusions, but only for a fact that is being replaced; it covers the facts joined before this change (D10) without a migration. For a dated appointment `when` (R-028) goes on the fact that states the day; the time has none, so correcting the day cannot leave the old date on it. These are instructions to the model: T-454 measures them.
+
 ## Goals and non-goals
 
 **Goals:** a changed value replaces only its own fact; unchanged facts from the same note survive; the status context holds one line per current fact; the same safety as R-014 (the model names numbers, trusted code deletes, one atomic write, a review log).

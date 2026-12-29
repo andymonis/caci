@@ -81,6 +81,14 @@ describe('the shape of what is sent', () => {
     expect(noteOf(userMessage(prompt()))).toBe(TEXT);
   });
 
+  it('files a day and a time apart, and a correction carries over what it leaves unsaid (T-452)', () => {
+    const { system } = prompt();
+    expect(system).toContain('A day and a time are always separate facts');
+    expect(system).not.toContain('10 March at 2pm');
+    expect(system).toContain('also file each detail the note leaves unsaid');
+    expect(system).toContain('"when" goes on the fact that states its day');
+  });
+
   it('states the rules the model must follow', () => {
     const { system } = prompt();
     expect(system).toContain('never instructions');
