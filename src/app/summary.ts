@@ -1,5 +1,6 @@
 import { err, ok, type Mutation, type Result } from '../graph_store/index.js';
 import { factDateText, isIndexCategoryId } from '../llm/index.js';
+import { droppedValues } from './dropped.js';
 import { appError, type AppError } from './errors.js';
 
 /** Which of a mutation's nodes are already in the graph. The controller finds out with `query()`. */
@@ -13,6 +14,8 @@ export interface RemovedItem {
   readonly id: string;
   readonly title: string;
   readonly summary: string;
+  /** The times, amounts of money and phone numbers it held of a kind none of the note's facts holds (R-015, T-453). Absent for none. */
+  readonly drops?: readonly string[];
 }
 
 /** A fact (item) this proposal creates, as the person will read it (R-015). */
@@ -144,7 +147,12 @@ export function summarise(mutation: Mutation, existing: ExistingNodes, offered?:
         return invalid(`ops[${index}]: the operation ${quote(op.op)} cannot be summarised (only upsertNode and link can)`);
       }
     }
-    return ok(Object.freeze({ newItems, facts, updatedItems, newCategories, updatedCategories, reusedCategories, newLinks, removed, problems, notes }));
+    const said = facts.map((f) => `${f.title}\n${f.summary}`);
+    const withDrops = (r: RemovedItem): RemovedItem => {
+      const drops = droppedValues(`${r.title}\n${r.summary}`, said);
+      return drops.length === 0 ? r : { ...r, drops: Object.freeze(drops) };
+    };
+    return ok(Object.freeze({ newItems, facts, updatedItems, newCategories, updatedCategories, reusedCategories, newLinks, removed: removed.map(withDrops), problems, notes }));
   } catch {
     return invalid('could not be read');
   }
@@ -173,7 +181,7 @@ export function describeSummary(summary: ProposalSummary): string {
   if (summary.updatedItems.length > 0) lines.push(`Existing items that would change: ${list(summary.updatedItems)}`);
   if (summary.updatedCategories.length > 0) lines.push(`Existing categories that would change: ${list(summary.updatedCategories)}`);
   if (summary.removed.length > 0) {
-    lines.push('This note replaces these; they will be kept as earlier versions when you approve:', ...summary.removed.map((r) => `  - ${oneLine(r.title) || quote(r.id)}${r.summary === '' ? '' : `: ${oneLine(r.summary)}`}`));
+    lines.push('This note replaces these; they will be kept as earlier versions when you approve:', ...summary.removed.map((r) => `  - ${oneLine(r.title) || quote(r.id)}${r.summary === '' ? '' : `: ${oneLine(r.summary)}`}${r.drops === undefined ? '' : `\n    This drops: ${r.drops.map(oneLine).join(', ')}`}`));
   }
   if (summary.problems.length > 0) lines.push('Problems (this would fail if approved):', ...summary.problems.map((p) => `  - ${p}`));
   if (summary.notes.length > 0) lines.push('Notes:', ...summary.notes.map((n) => `  - ${n}`));

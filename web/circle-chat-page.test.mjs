@@ -283,6 +283,25 @@ describe('a circle screen\'s chat', () => {
   });
 });
 
+describe('Send in a shared circle (T-453)', () => {
+  it('records straight away, except when it would drop a detail: then it shows what, and waits', async () => {
+    const drops = { ...SUMMARY, facts: [{ id: 'i1', title: 'Day', summary: 'Yoga is every Friday.' }], removed: [{ id: 'o', title: 'Yoga', summary: 'Thursdays at 7pm', drops: ['7pm'] }] };
+    const { page, svc, addr } = await start({ 'GET /api/brain/scopes': undefined, 'POST /api/capture/propose': { status: 201, body: { proposal: { ...proposal, scope: { kind: 'circle', circleId: C1, circleName: 'Ride' }, summary: drops } } } }, '#/');
+    svc.state.scopes = [OWN, { role: 'member', visibility: 'shared', scope: { kind: 'circle', circleId: C1, circleName: 'Ride' }, canCapture: true }];
+    addr.go(`#/circle/${C1}`);
+    await settle();
+    await send(page, 'Yoga is every Friday');
+    expect(page.el('circle-preview').hidden).toBe(false);
+    expect(page.el('circle-preview-heading').textContent).toBe('Check this update');
+    expect(page.el('circle-preview-lines').children.map((l) => l.querySelector('[data-slot="text"]').textContent)).toEqual([
+      'This note records: Yoga is every Friday.',
+      'This note replaces: Yoga (Thursdays at 7pm). The old note will be kept as an earlier version when you approve.',
+      'This drops: 7pm. To keep it, add it to your note and send it again.',
+    ]);
+    expect(svc.keys().filter((k) => k.endsWith('/approve'))).toEqual([]);
+  });
+});
+
 describe('Send in a circle whose members see only their own entries (R-030 D13)', () => {
   const ORGANISER = { role: 'owner', visibility: 'individual', scope: { kind: 'circle', circleId: C1, circleName: 'Ride' }, canCapture: true };
   const IN = { kind: 'circle', circleId: C1, circleName: 'Ride' };

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { circleNotice, countText, expiresText, formatTime, MODE_LOADING, MODE_UNKNOWN, MODE_WORDS, modeNotice, noteLines, opText, outcomeText, PERSONAL_NOTICE, previewNotice, problemLines, readOnlyLine, REJECTED_WORDS, replaceLines, factLines, dateLines, scopeLine, scopeNotice, withWait, writtenText } from './capture-view.js';
+import { circleNotice, countText, expiresText, formatTime, MODE_LOADING, MODE_UNKNOWN, MODE_WORDS, modeNotice, noteLines, opText, outcomeText, PERSONAL_NOTICE, previewNotice, problemLines, readOnlyLine, REJECTED_WORDS, replaceLines, dropsSomething, factLines, dateLines, scopeLine, scopeNotice, withWait, writtenText } from './capture-view.js';
 
 const SUMMARY = (extra = {}) => ({ newItems: [], updatedItems: [], newCategories: [], updatedCategories: [], reusedCategories: [], newLinks: [], problems: [], notes: [], ...extra });
 
@@ -138,6 +138,12 @@ describe('replacing and removing (R-014)', () => {
       'This note replaces: Tablet A (2 x daily). The old note will be kept as an earlier version when you approve.',
       'This note replaces: n1. The old note will be kept as an earlier version when you approve.',
     ]);
+  });
+  it('replaceLines says what a replacement would drop, under it, and dropsSomething says whether any would (T-453)', () => {
+    const s = SUMMARY({ removed: [{ id: 'n0', title: 'Yoga', summary: 'Thursdays at 7pm, £8', drops: ['7pm', '£8'] }, { id: 'n1', title: 'Mats', summary: '' }] });
+    expect(replaceLines(s)[1]).toBe('This drops: 7pm, £8. To keep it, add it to your note and send it again.');
+    expect(replaceLines(s)).toHaveLength(3);
+    expect([dropsSomething(s), dropsSomething(SUMMARY({ removed: [{ id: 'n1', title: 'Mats', summary: '' }] })), dropsSomething(SUMMARY())]).toEqual([true, false, false]);
   });
   it('writtenText adds what was removed', () => {
     const removed = [{ id: 'a', title: 'A', summary: '' }];

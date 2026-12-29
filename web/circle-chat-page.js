@@ -6,7 +6,7 @@
 import { createChatSession } from './chat-session.js';
 import { AUDIENCE_HINT, audienceRows, changedAudiences, PREVIEW_CHANGED } from './audience-view.js';
 import { changedEditions, EDITION_HINT, latestKnown, levelRows, newEditionRows } from './edition-view.js';
-import { conflictText, dateLines, replaceLines } from './capture-view.js';
+import { chatPreviewLines } from './capture-view.js';
 import { chatModeNotice, CIRCLE_ORGANISERS_ADD, CIRCLE_READ_ONLY, CIRCLE_VISIBLE, CIRCLE_VISIBLE_MEMBER, CIRCLE_VISIBLE_ORGANISER } from './chat-view.js';
 import { createThreadDrawer } from './thread-view.js';
 
@@ -102,7 +102,7 @@ export function mountCircleChat(document, notes, onSignedOut, ledger, facts, ent
         onDate: (label, value) => void dates.set(label, value),
       }),
     );
-    const lines = [...dateLines(p.summary), ...replaceLines(p.summary), ...(p.conflicts ?? []).map((c) => `${conflictText(c)} Approving keeps what the brain holds; to use this note's, discard it and send it again starting with !`)];
+    const lines = chatPreviewLines(p);
     preview.lines.replaceChildren(
       ...lines.map((line) => {
         const row = previewLineTemplate.content.firstElementChild.cloneNode(true);

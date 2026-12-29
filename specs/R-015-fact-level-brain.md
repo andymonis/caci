@@ -41,6 +41,8 @@ It applies to personal and circle brains, and it can be switched off by one sett
 
 **The words of earlier notes (T-455).** With `maxSourceChars` over 0 (shipped 0 until T-454 shows it helps), each existing fact offered to filing brings the words of the note it came from, read from the change log (R-017), cut to that many characters, on one escaped line, once for each note, and left out where they would pass `maxContextChars`. Only for a person who may read those words themselves: the own brain, or a circle whose whole brain they see (R-030 D17). Words that are gone, or a log that cannot be read, change nothing else. Residual risk: a detail deleted from the brain may still be in an earlier note's words, so the model is told never to file a detail found only there; the preview shows whatever it files.
 
+**What a replacement drops (T-453).** Code compares each replaced fact with the note's new facts, by kind: a time, an amount of money, a phone number. When it held one and no new fact holds any of that kind, the preview says "This drops: 7pm", in both apps and with no model call; a changed value (7pm to 6pm) says nothing. The everyday chat, which has no preview (R-016 D5), then stops at one. Residual risk: only these three kinds are seen, so a dropped place or name is not said here (it is in the "replaces" line); and a note that gives another time for something else hides a dropped one.
+
 ## Goals and non-goals
 
 **Goals:** a changed value replaces only its own fact; unchanged facts from the same note survive; the status context holds one line per current fact; the same safety as R-014 (the model names numbers, trusted code deletes, one atomic write, a review log).

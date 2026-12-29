@@ -103,12 +103,12 @@ function summaryOf(json) {
   // `facts` (R-015): the new items with their title and summary; an answer without it means none.
   if (json.facts !== undefined && !(Array.isArray(json.facts) && json.facts.every((f) => isObject(f) && typeof f.id === 'string' && typeof f.title === 'string' && typeof f.summary === 'string' && (f.date === undefined || typeof f.date === 'string')))) return undefined;
   // `removed` (R-014): the notes this one replaces; an answer without it means none.
-  if (json.removed !== undefined && !(Array.isArray(json.removed) && json.removed.every((r) => isObject(r) && typeof r.id === 'string' && typeof r.title === 'string' && typeof r.summary === 'string'))) return undefined;
+  if (json.removed !== undefined && !(Array.isArray(json.removed) && json.removed.every((r) => isObject(r) && typeof r.id === 'string' && typeof r.title === 'string' && typeof r.summary === 'string' && (r.drops === undefined || strings(r.drops))))) return undefined;
   return Object.freeze({
     ...Object.fromEntries(lists.map((k) => [k, Object.freeze([...json[k]])])),
     // a fact's date as the service wrote it (R-028 D12), for the preview's "Date:" lines
     facts: Object.freeze((json.facts ?? []).map((f) => Object.freeze({ id: f.id, title: f.title, summary: f.summary, ...(f.date === undefined ? {} : { date: f.date }) }))),
-    removed: Object.freeze((json.removed ?? []).map((r) => Object.freeze({ id: r.id, title: r.title, summary: r.summary }))),
+    removed: Object.freeze((json.removed ?? []).map((r) => Object.freeze({ id: r.id, title: r.title, summary: r.summary, ...(r.drops === undefined ? {} : { drops: Object.freeze([...r.drops]) }) }))),
     newLinks: Object.freeze(json.newLinks.map((l) => Object.freeze({ item: l.item, category: l.category }))),
   });
 }

@@ -88,13 +88,30 @@ export function dateLines(summary) {
   return facts.filter((f) => typeof f.date === 'string' && f.date !== '').map((f) => `Date: ${f.title !== '' ? f.title : f.id}, ${f.date}`);
 }
 
-/** The notes a proposal would remove, one line each, in the person's words (R-014). Empty when it replaces nothing. */
+/** What a replaced fact held that nothing in the note says again (R-015, T-453): "7pm, £8", or nothing. */
+const dropsOf = (r) => (Array.isArray(r.drops) ? r.drops.join(', ') : '');
+/** Whether approving would drop a time, a price or a phone number: the everyday chat then stops at the preview. */
+export const dropsSomething = (summary) => (Array.isArray(summary.removed) ? summary.removed : []).some((r) => dropsOf(r) !== '');
+
+/** The notes a proposal would remove, one line each (and one for what that would drop), in the person's words (R-014). Empty when it replaces nothing. */
 export function replaceLines(summary) {
   const removed = Array.isArray(summary.removed) ? summary.removed : [];
-  return removed.map((r) => {
+  return removed.flatMap((r) => {
     const name = r.title !== '' ? r.title : r.id;
-    return `This note replaces: ${name}${r.summary === '' ? '' : ` (${r.summary})`}. The old note will be kept as an earlier version when you approve.`;
+    const line = `This note replaces: ${name}${r.summary === '' ? '' : ` (${r.summary})`}. The old note will be kept as an earlier version when you approve.`;
+    return dropsOf(r) === '' ? [line] : [line, `This drops: ${dropsOf(r)}. To keep it, add it to your note and send it again.`];
   });
+}
+
+/**
+ * The lines of the everyday chat's preview: the facts it would record (unless they are listed above it, with who will see them or which
+ * time they are about), their dates, what it replaces and would drop, and any conflict, with how to use the note's value instead.
+ */
+export function chatPreviewLines(proposal) {
+  const listed = (proposal.audiences ?? []).length > 0 || (proposal.editions ?? []).length > 0;
+  const facts = listed ? [] : (proposal.summary.facts ?? []).map((f) => `This note records: ${f.summary !== '' ? f.summary : f.title !== '' ? f.title : f.id}`);
+  const conflicts = (proposal.conflicts ?? []).map((c) => `${conflictText(c)} Approving keeps what the brain holds; to use this note's, discard it and send it again starting with !`);
+  return [...facts, ...dateLines(proposal.summary), ...replaceLines(proposal.summary), ...conflicts];
 }
 
 /** The lines under "Be careful": problems first (approving may be refused), then notes. */

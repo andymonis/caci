@@ -480,6 +480,7 @@ export interface RemovedFact {
 
 // @public
 export interface RemovedItem {
+    readonly drops?: readonly string[];
     // (undocumented)
     readonly id: string;
     // (undocumented)

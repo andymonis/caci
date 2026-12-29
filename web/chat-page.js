@@ -2,6 +2,7 @@
 // attributes and the focus; thread rows come from `<template>` elements; anything the person, the service or the model wrote is text.
 // It returns the hooks `user-mount.js` calls: `route(name)` when the screen changes and `reset()` on sign-out.
 
+import { chatPreviewLines } from './capture-view.js';
 import { createChatSession } from './chat-session.js';
 import { chatModeNotice } from './chat-view.js';
 import { createThreadDrawer } from './thread-view.js';
@@ -25,6 +26,9 @@ export function mountChatPage(document, notes, onSignedOut, ledger, facts, ownsC
   const questionText = $('question-text');
   const questionError = $('question-error');
   const questionAsk = $('question-ask');
+  // T-453: a note that would drop a detail waits here
+  const preview = { section: $('chat-preview'), heading: $('chat-preview-heading'), lines: $('chat-preview-lines'), error: $('chat-preview-error'), approve: $('chat-preview-approve'), discard: $('chat-preview-discard') };
+  const previewLineTemplate = $('preview-line-template');
   const checks = { pulse: $('check-pulse'), 'coming-up': $('check-coming-up'), 'long-range': $('check-long-range') };
   const msgTemplate = $('msg-template');
   const lineTemplate = $('msg-line-template');
@@ -57,6 +61,18 @@ export function mountChatPage(document, notes, onSignedOut, ledger, facts, ownsC
     retry.hidden = state.mode.status !== 'error';
     retry.disabled = state.busy;
     drawer.draw(state.messages, state.busy, verbsFor(state));
+    preview.section.hidden = state.pending === null;
+    preview.lines.replaceChildren(
+      ...(state.pending === null ? [] : chatPreviewLines(state.pending)).map((line) => {
+        const row = previewLineTemplate.content.firstElementChild.cloneNode(true);
+        row.querySelector('[data-slot="text"]').textContent = line;
+        return row;
+      }),
+    );
+    if (state.pending === null) setError(preview.error, '');
+    preview.approve.disabled = state.busy;
+    preview.discard.disabled = state.busy;
+    updateText.disabled = state.pending !== null;
     updateSend.disabled = !state.canSend;
     questionAsk.disabled = !state.canAsk;
     for (const button of Object.values(checks)) button.disabled = !state.canAsk;
@@ -72,13 +88,27 @@ export function mountChatPage(document, notes, onSignedOut, ledger, facts, ownsC
     const result = await chat.send(updateText.value);
     if (result.ok) {
       updateText.value = '';
-      if (result.asking !== true) updateText.focus(); // else the focus is on the question before a delete
+      if (result.preview === true) preview.heading.focus();
+      else if (result.asking !== true) updateText.focus(); // else the focus is on the question before a delete
       return;
     }
     if (result.kind === 'invalid' || result.kind === 'mode-unknown') {
       setError(updateError, result.message);
       updateText.focus();
     }
+  });
+  preview.approve.addEventListener('click', async () => {
+    setError(preview.error, '');
+    const result = await chat.approvePending();
+    if (result.ok || chat.getState().pending === null) updateText.focus();
+    else if (result.kind !== 'busy' && result.kind !== 'dropped') {
+      setError(preview.error, result.message);
+      preview.error.focus();
+    }
+  });
+  preview.discard.addEventListener('click', async () => {
+    await chat.discardPending();
+    updateText.focus();
   });
   questionForm.addEventListener('submit', async (event) => {
     event.preventDefault();

@@ -110,6 +110,16 @@
           <button type="button" id="check-long-range" class="secondary">Long range</button>
         </div>
 
+        <section id="chat-preview" aria-labelledby="chat-preview-heading" hidden>
+          <h3 id="chat-preview-heading" tabindex="-1">Check this update</h3>
+          <ul id="chat-preview-lines" class="plain"></ul>
+          <p id="chat-preview-error" class="error" role="alert" tabindex="-1" hidden></p>
+          <p>
+            <button type="button" id="chat-preview-approve">Approve and record</button>
+            <button type="button" id="chat-preview-discard" class="secondary">Discard</button>
+          </p>
+        </section>
+
         <form id="update-form" method="post" novalidate>
           <label for="update-text">Update</label>
           <textarea id="update-text" name="update" rows="2" autocomplete="off" aria-describedby="update-error"></textarea>

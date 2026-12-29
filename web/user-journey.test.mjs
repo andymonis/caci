@@ -63,6 +63,27 @@ const navLinks = (b) => el(b, 'nav-circles').children.map((row) => row.querySele
 const circleReady = (b) => !el(b, 'view-circle').hidden && el(b, 'circle-heading').textContent !== '' && b.page.document.title === `${el(b, 'circle-heading').textContent} – CaCi` && !el(b, 'circle-pulse').disabled;
 
 describe('the everyday app, through the pages, against the real service', () => {
+  it('a correction that would lose the time stops at the preview; discarded it changes nothing, approved it is recorded (T-453)', async () => {
+    await boot();
+    const eve = browser();
+    await register(eve, 'eve', 'Eve Smith');
+    const lines = () => el(eve, 'chat-preview-lines').children.map((l) => l.querySelector('[data-slot="text"]').textContent);
+    const held = () => !el(eve, 'chat-preview').hidden && !el(eve, 'chat-preview-approve').disabled;
+    await send(eve, 'Swimming club day is every Monday at 6pm', lastIs(eve, 'Recorded'));
+    await send(eve, 'Swimming club day is now every Tuesday', held);
+    expect(lines().at(-1)).toBe('This drops: 6pm. To keep it, add it to your note and send it again.');
+    el(eve, 'chat-preview-discard').fire('click');
+    await waitFor(lastIs(eve, 'Discarded'), 'the discard');
+    // with the time in it nothing is dropped, so it is recorded straight away, and the first fact was still there to replace
+    await send(eve, 'Swimming club day is now every Tuesday at 6pm', lastIs(eve, 'Recorded'));
+    expect(thread(eve).at(-1).lines.some((l) => l.startsWith('Replaced:') && l.includes('Monday'))).toBe(true);
+    await send(eve, 'Swimming club day is now every Friday', held);
+    el(eve, 'chat-preview-approve').fire('click');
+    await waitFor(lastIs(eve, 'Recorded'), 'the approval');
+    expect(el(eve, 'chat-preview').hidden).toBe(true);
+    expect(thread(eve).at(-1).lines.some((l) => l.includes('Friday'))).toBe(true);
+  });
+
   it('register, the model notice first, record, replace, record into a circle, ask, change settings, sign out and sign in', async () => {
     await boot();
     const eve = browser();

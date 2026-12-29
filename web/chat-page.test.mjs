@@ -99,6 +99,53 @@ describe('the chat on Home', () => {
     await send(page, 'now 2');
     expect(thread(page)[1].lines).toEqual(['Dose: 2 tablets', 'Replaced: Dose: 1 tablet']);
   });
+  describe('a note that would drop a detail (T-453)', () => {
+    const DROPS = { facts: [{ id: 'i1', title: 'Yoga: day', summary: 'Yoga is every Friday.' }], removed: [{ id: 'i0', title: 'Yoga', summary: 'Yoga is every Thursday at 7pm.', drops: ['7pm'] }] };
+    const APPROVE = 'POST /api/capture/proposals/prop-aaa-1/approve';
+    const REJECT = 'POST /api/capture/proposals/prop-aaa-1/reject';
+    const lines = (page) => page.el('chat-preview-lines').children.map((l) => l.querySelector('[data-slot="text"]').textContent);
+    const held = async (extra = {}) => {
+      const s = await start(BASE({ 'POST /api/capture/propose': { status: 201, body: { proposal: proposal(DROPS) } }, ...extra }));
+      expect(s.page.el('chat-preview').hidden).toBe(true);
+      await send(s.page, 'Correction, yoga is every Friday');
+      return s;
+    };
+    const press = async (page, id) => { page.el(id).fire('click'); await settle(); };
+
+    it('stops at a preview that says so, with nothing recorded and the box closed until it is answered', async () => {
+      const { page, svc } = await held();
+      expect(page.el('chat-preview').hidden).toBe(false);
+      expect(page.focused().id).toBe('chat-preview-heading');
+      expect(lines(page)).toEqual(['This note records: Yoga is every Friday.', 'This note replaces: Yoga (Yoga is every Thursday at 7pm.). The old note will be kept as an earlier version when you approve.', 'This drops: 7pm. To keep it, add it to your note and send it again.']);
+      expect(svc.keys()).not.toContain(APPROVE);
+      expect([page.el('update-text').disabled, page.el('update-send').disabled, page.el('question-ask').disabled]).toEqual([true, true, false]);
+    });
+    it('Approve records it against your brain', async () => {
+      const { page, svc } = await held();
+      await press(page, 'chat-preview-approve');
+      expect(svc.keys()).toContain(APPROVE);
+      expect(page.el('chat-preview').hidden).toBe(true);
+      expect(thread(page).at(-1).text).toBe('Recorded against your brain');
+      expect([page.focused().id, page.el('update-text').disabled]).toEqual(['update-text', false]);
+    });
+    it('Discard records nothing', async () => {
+      const { page, svc } = await held();
+      await press(page, 'chat-preview-discard');
+      expect(svc.keys()).toContain(REJECT);
+      expect(svc.keys()).not.toContain(APPROVE);
+      expect(page.el('chat-preview').hidden).toBe(true);
+      expect(thread(page).at(-1).text).toBe('Discarded: nothing was recorded.');
+    });
+    it('a failed approval is said beside the buttons and keeps the note waiting; one that has expired is said in the thread', async () => {
+      const failed = await held({ [APPROVE]: { status: 409, body: { error: { code: 'WRITE_REFUSED', message: 'could not write' } } } });
+      await press(failed.page, 'chat-preview-approve');
+      expect([failed.page.el('chat-preview').hidden, failed.page.el('chat-preview-error').hidden, failed.page.focused().id]).toEqual([false, false, 'chat-preview-error']);
+      const gone = await held({ [APPROVE]: { status: 404, body: { error: { code: 'NOT_FOUND', message: 'no such proposal' } } } });
+      await press(gone.page, 'chat-preview-approve');
+      expect([gone.page.el('chat-preview').hidden, gone.page.focused().id]).toEqual([true, 'update-text']);
+      expect(thread(gone.page).at(-1).text).toContain('Not recorded');
+    });
+  });
   it('a refusal is said in the thread in the service\'s words, nothing is cleared wrongly, and the proposal is discarded', async () => {
     const { page, svc } = await start(BASE({ 'POST /api/capture/proposals/prop-aaa-1/approve': { status: 409, body: { error: { code: 'WRITE_REFUSED', message: 'could not write' } } } }));
     await send(page, 'hello');

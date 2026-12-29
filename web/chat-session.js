@@ -6,19 +6,20 @@
 // - **A circle's screen** (`circle` given: its id, name and whether the person may add to it): **Send** records the note against
 //   that circle's brain (a read-only circle refuses it, the service decides in the end) and **Pulse** asks for a status of that
 //   circle only, with the predefined text the service holds (D18 to D21). There is no question field there.
-// - A note is proposed AND approved in one go (no preview, no Undo, D5) and the thread says which brain it was recorded against,
+// - A note is proposed AND approved in one go (no preview, no Undo, D5; but see the exceptions below) and the thread says which brain it was recorded against,
 //   the facts recorded and any fact replaced (D6). Any problem, refusal or failure records nothing, says why in the service's
 //   words, and rejects the proposal so no place is held.
 // - **A circle whose members see only their own entries** (R-030 D13) is the exception: there Send makes a preview that says who will see
 //   each fact, held here as `pending`, and nothing is recorded until `approvePending`; `discardPending` drops it. **So is a circle that
 //   repeats** (R-029 D5, D7): its preview says which time each fact is about, and an edition the note would start is started only then.
+//   **So is any note, on Home too, that would drop a detail** (R-015, T-453): a time, a price or a phone number in a fact it replaces.
 // - One request at a time. The thread is in memory only: `reset()` (sign-out, leaving) clears it and drops late answers.
 // - **Verbs** (R-025): text beginning with `/` is a command and is never filed or asked (D17): `/pay 2` applies the verb `pay` to the
 //   fact behind point 2 of the last answer, `/pay` alone to a one-point answer, `/pay 2.1` to the first of several facts a point cites.
 //   The page keeps the answer's fact references in memory only (they go with the answer) and the server never parses a number.
 // - Nothing is written to the browser; nothing the person or CaCi wrote is treated as anything but text.
 
-import { formatTime, withWait } from './capture-view.js';
+import { dropsSomething, formatTime, withWait } from './capture-view.js';
 import { CHECK_LABELS } from './notes-client.js';
 import { pointText, sharedSource, STATUS_NOTHING } from './status-view.js';
 import { browserTimeZone } from './status-session.js';
@@ -67,7 +68,7 @@ export function createChatSession({ notes, ledger, facts, onSignedOut, timeZone 
   const resolved = new Map();
   /** A delete that waits for a second press (R-025 A8): which fact, by which verb, and whether it was typed. Anything else done here drops it. */
   let asking = null;
-  /** The note waiting for its person to say who will see each fact (R-030 D13): the service's proposal, or nothing. */
+  /** The note waiting for its person: to say who will see each fact (R-030 D13), or to see what it would drop (T-453). The service's proposal, or nothing. */
   let pending = null;
   const place = circle === undefined ? undefined : Object.freeze({ circleId: circle.circleId, circleName: circle.circleName, canCapture: circle.canCapture === true, individual: circle.individual === true });
   const listeners = new Set();
@@ -151,7 +152,7 @@ export function createChatSession({ notes, ledger, facts, onSignedOut, timeZone 
       say('cacci', 'error', 'Not recorded: the filing did not fit what is already there. Try again.');
       return Object.freeze({ ok: false, kind: 'refused', message: 'Not recorded' });
     }
-    if (preview || Array.isArray(proposal.editions)) {
+    if (preview || Array.isArray(proposal.editions) || dropsSomething(proposal.summary)) {
       pending = proposal;
       return Object.freeze({ ok: true, preview: true });
     }
@@ -368,7 +369,7 @@ export function createChatSession({ notes, ledger, facts, onSignedOut, timeZone 
         if (mine !== epoch) return DROPPED;
         if (done.ok) {
           pending = null;
-          recorded({ ...held, summary: done.value.summary }, recordedCircle(place?.circleName));
+          recorded({ ...held, summary: done.value.summary }, place === undefined ? RECORDED_PERSONAL : recordedCircle(place.circleName));
           return Object.freeze({ ok: true });
         }
         if (done.error.kind === 'changed') {
