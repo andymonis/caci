@@ -20,7 +20,7 @@
 
 import { formatTime, withWait } from './capture-view.js';
 import { CHECK_LABELS } from './notes-client.js';
-import { sourcesText, STATUS_NOTHING } from './status-view.js';
+import { pointText, sharedSource, STATUS_NOTHING } from './status-view.js';
 import { browserTimeZone } from './status-session.js';
 
 const BUSY = Object.freeze({ ok: false, kind: 'busy', message: 'Please wait: the last request is still being sent.' });
@@ -93,7 +93,7 @@ export function createChatSession({ notes, ledger, facts, onSignedOut, timeZone 
     }
   }
   function say(from, kind, text, extra = {}) {
-    messages.push(Object.freeze({ id: ++counter, from, kind, text, lines: Object.freeze(extra.lines ?? []), lineFacts: Object.freeze((extra.lineFacts ?? []).map((f) => Object.freeze([...f]))) }));
+    messages.push(Object.freeze({ id: ++counter, from, kind, text, origin: extra.origin ?? '', lines: Object.freeze(extra.lines ?? []), lineFacts: Object.freeze((extra.lineFacts ?? []).map((f) => Object.freeze([...f]))) }));
   }
   function signedOut(error) {
     if (error.kind !== 'signed-out' || typeof onSignedOut !== 'function') return;
@@ -190,9 +190,11 @@ export function createChatSession({ notes, ledger, facts, onSignedOut, timeZone 
     const a = r.value;
     const empty = a.nothing || a.points.length === 0;
     // a focused check that finds nothing is silent: its headline is the whole answer (R-018 D1)
-    const lines = empty ? (focused ? [] : [STATUS_NOTHING]) : a.points.map((p) => `${p.text}${sourcesText(p.sources) === '' ? '' : ` (${sourcesText(p.sources)})`}`);
+    // where it came from is said once under the answer when every point shares it, else on each point (R-025 A4)
+    const origin = empty ? '' : sharedSource(a.points);
+    const lines = empty ? (focused ? [] : [STATUS_NOTHING]) : a.points.map((p) => (origin === '' ? pointText(p) : p.text));
     const lineFacts = empty ? (focused ? [] : [[]]) : a.points.map((p) => (Array.isArray(p.facts) ? p.facts : []));
-    say('cacci', 'answer', a.headline, { lines, lineFacts });
+    say('cacci', 'answer', a.headline, { lines, lineFacts, origin });
     return Object.freeze({ ok: true });
   }
 

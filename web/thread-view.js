@@ -79,6 +79,9 @@ export function createThreadDrawer({ thread, msgTemplate, lineTemplate, onShowSo
           }),
         );
         lines.hidden = message.lines.length === 0;
+        const origin = slot(row, 'origin');
+        origin.textContent = message.origin ?? '';
+        origin.hidden = origin.textContent === '';
         return row;
       });
       drawnRows = rows;

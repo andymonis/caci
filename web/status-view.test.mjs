@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { metaLine, pointText, requestCount, sourcesText, STATUS_CONTEXT, STATUS_LEFT_OUT, STATUS_MODE_LOADING, STATUS_MODE_UNKNOWN, STATUS_MODE_WORDS, STATUS_NOT_SAVED, STATUS_NOTHING, STATUS_SUGGESTIONS, statusModeNotice, withWait } from './status-view.js';
+import { metaLine, pointText, requestCount, sharedSource, sourcesText, STATUS_CONTEXT, STATUS_LEFT_OUT, STATUS_MODE_LOADING, STATUS_MODE_UNKNOWN, STATUS_MODE_WORDS, STATUS_NOT_SAVED, STATUS_NOTHING, STATUS_SUGGESTIONS, statusModeNotice, withWait } from './status-view.js';
 
 const C = (name) => ({ kind: 'circle', circleId: 'c0123456789abcdef', circleName: name });
 
@@ -70,5 +70,18 @@ describe('the small print', () => {
     expect(withWait('Too many.', 1)).toBe('Too many. Try again in 1 second.');
     expect(withWait('Too many.', 90)).toBe('Too many. Try again in 90 seconds.');
     expect(withWait('Too many.', undefined)).toBe('Too many.');
+  });
+});
+
+describe('where a whole answer came from (R-025 A4)', () => {
+  const C = (circleName) => ({ kind: 'circle', circleId: 'c1', circleName });
+  const p = (...sources) => ({ text: 't', sources });
+  it('is said once when every point shares it, and not when they differ, one has none, or there are no points', () => {
+    expect(sharedSource([p(C('Hydra')), p(C('Hydra')), p(C('Hydra'))])).toBe('From: "Hydra"');
+    expect(sharedSource([p({ kind: 'personal' })])).toBe('From: your own notes');
+    expect(sharedSource([p(C('Hydra')), p({ kind: 'personal' })])).toBe('');
+    expect(sharedSource([p(C('Hydra')), p(C('Hydra'), { kind: 'personal' })])).toBe('');
+    expect(sharedSource([p(C('Hydra')), p()])).toBe('');
+    for (const none of [[], undefined]) expect(sharedSource(none)).toBe('');
   });
 });

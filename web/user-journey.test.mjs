@@ -58,7 +58,7 @@ const askQ = async (b, text) => {
   await waitFor(() => idle(b) && thread(b).at(-1)?.cls.startsWith('msg cacci') && thread(b).at(-1)?.text !== '', 'the answer');
 };
 
-const cthread = (b) => el(b, 'circle-thread').children.map((row) => ({ cls: row.getAttribute('class'), text: row.querySelector('[data-slot="text"]').textContent, lines: row.querySelector('[data-slot="lines"]').children.map((l) => l.querySelector('[data-slot="text"]').textContent) }));
+const cthread = (b) => el(b, 'circle-thread').children.map((row) => ({ cls: row.getAttribute('class'), text: row.querySelector('[data-slot="text"]').textContent, origin: row.querySelector('[data-slot="origin"]').hidden ? '' : row.querySelector('[data-slot="origin"]').textContent, lines: row.querySelector('[data-slot="lines"]').children.map((l) => l.querySelector('[data-slot="text"]').textContent) }));
 const navLinks = (b) => el(b, 'nav-circles').children.map((row) => row.querySelector('[data-slot="link"]').textContent);
 const circleReady = (b) => !el(b, 'view-circle').hidden && el(b, 'circle-heading').textContent !== '' && b.page.document.title === `${el(b, 'circle-heading').textContent} – CaCi` && !el(b, 'circle-pulse').disabled;
 
@@ -208,7 +208,8 @@ describe('the everyday app, through the pages, against the real service', () => 
     const pulseAnswer = cthread(eve).at(-1);
     expect(pulseAnswer.lines.join('\n')).toContain('CLUB-MARK');
     expect(pulseAnswer.lines.join('\n')).not.toContain('OWN-MARK');
-    expect(pulseAnswer.lines.join('\n')).toContain('From: "Club"');
+    expect(pulseAnswer.origin).toBe('From: "Club"');
+    expect(pulseAnswer.lines.join('\n')).not.toContain('From:');
 
     // the observer: the link, no way to add, a working Pulse
     fay.go(`#/circle/${club}`);

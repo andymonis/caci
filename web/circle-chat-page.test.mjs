@@ -90,7 +90,7 @@ describe('a circle screen\'s chat', () => {
     expect(body.scope).toEqual({ kind: 'circle', circleId: C1 });
     expect(body.text).toBeUndefined();
     expect(thread(page).map((m) => [m.cls, m.text])).toEqual([['msg me', 'Pulse'], ['msg cacci', 'The circle is quiet.']]);
-    expect(thread(page)[1].lines).toEqual(['Bins on Thursday (From: "Parent care")']);
+    expect(thread(page)[1].lines).toEqual(['Bins on Thursday']);
     expect(svc.keys().filter((k) => k.includes('/propose'))).toEqual([]);
   });
 
@@ -185,7 +185,7 @@ describe('a circle screen\'s chat', () => {
     expect(t[0].text).toBe(evil);
     expect(t.at(-1).text).toBe(evil);
     expect(t.at(-1).lines[0]).toContain(evil);
-    for (const row of page.el('circle-thread').children) expect(row.children.map((c) => c.tagName)).toEqual(['p', 'ul']);
+    for (const row of page.el('circle-thread').children) expect(row.children.map((c) => c.tagName)).toEqual(['p', 'ul', 'p']);
   });
 
   it('a changed right starts a fresh thread so the buttons follow the service', async () => {

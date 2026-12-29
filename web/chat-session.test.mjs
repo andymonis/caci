@@ -127,7 +127,8 @@ describe('on a circle\'s screen', () => {
     expect(calls.find((c) => c[0] === 'pulse')).toEqual(['pulse', { kind: 'circle', circleId: C1 }, 'Europe/London']);
     expect(PULSE_LABEL).toBe('Pulse');
     expect(texts(s)).toEqual(['me:text:Pulse', 'cacci:answer:Circle is quiet.']);
-    expect(s.getState().messages.at(-1).lines).toEqual(['Bins on Thursday (From: "Parent care")']);
+    expect(s.getState().messages.at(-1).lines).toEqual(['Bins on Thursday']);
+    expect(s.getState().messages.at(-1).origin).toBe('From: "Parent care"');
     expect(names({ calls })).not.toContain('status');
   });
   it('a pulse with nothing relevant, a limit or a missing circle is said in words', async () => {
@@ -515,7 +516,7 @@ describe('the three checks (R-018)', () => {
     expect(calls.filter((c) => c[0] === 'check')).toEqual([['check', 'pulse', undefined, 'Europe/London'], ['check', 'coming-up', undefined, 'Europe/London'], ['check', 'long-range', undefined, 'Europe/London']]);
     expect(texts(s)).toEqual(['me:text:Pulse', 'cacci:answer:A quiet week.', 'me:text:Coming up', 'cacci:answer:A quiet month.', 'me:text:Long range', 'cacci:answer:A quiet year.']);
     const answer = s.getState().messages.at(-1);
-    expect(answer.lines).toEqual(['Point for long-range (From: your own notes)']);
+    expect(answer).toMatchObject({ lines: ['Point for long-range'], origin: 'From: your own notes' });
     expect(answer.lineFacts).toEqual([[{ scope: { kind: 'personal' }, id: 'note-9' }]]);
     expect(names({ calls })).not.toContain('status');
   });

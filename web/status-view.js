@@ -39,6 +39,12 @@ export function sourcesText(sources) {
   return names.length === 0 ? '' : `From: ${names.join(', ')}`;
 }
 
+/** The one place a whole answer came from (R-025 A4), as `sourcesText` says it: '' when its points differ, or one has none. */
+export function sharedSource(points) {
+  const all = Array.isArray(points) ? points.map((p) => sourcesText(p.sources)) : [];
+  return all.length > 0 && all.every((s) => s === all[0]) ? all[0] : '';
+}
+
 /** One point as one line: the text and, in brackets, where it came from. */
 export function pointText(point) {
   const from = sourcesText(point.sources);

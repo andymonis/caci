@@ -54,8 +54,8 @@ async function start(over = {}, hash = `#/circle/${C1}`) {
 }
 
 
-const homeThread = (page) => page.el('chat-thread').children.map((row) => ({ cls: row.getAttribute('class'), text: row.querySelector('[data-slot="text"]').textContent, lines: row.querySelector('[data-slot="lines"]').children.map((l) => l.querySelector('[data-slot="text"]').textContent) }));
-const circleThread = (page) => page.el('circle-thread').children.map((row) => ({ cls: row.getAttribute('class'), text: row.querySelector('[data-slot="text"]').textContent, lines: row.querySelector('[data-slot="lines"]').children.map((l) => l.querySelector('[data-slot="text"]').textContent) }));
+const homeThread = (page) => page.el('chat-thread').children.map((row) => ({ cls: row.getAttribute('class'), text: row.querySelector('[data-slot="text"]').textContent, origin: row.querySelector('[data-slot="origin"]').hidden ? '' : row.querySelector('[data-slot="origin"]').textContent, lines: row.querySelector('[data-slot="lines"]').children.map((l) => l.querySelector('[data-slot="text"]').textContent) }));
+const circleThread = (page) => page.el('circle-thread').children.map((row) => ({ cls: row.getAttribute('class'), text: row.querySelector('[data-slot="text"]').textContent, origin: row.querySelector('[data-slot="origin"]').hidden ? '' : row.querySelector('[data-slot="origin"]').textContent, lines: row.querySelector('[data-slot="lines"]').children.map((l) => l.querySelector('[data-slot="text"]').textContent) }));
 const click = async (page, id) => { page.el(id).fire('click'); await settle(); };
 const checkBody = (svc) => svc.bodies('POST /api/status');
 const answerWith = (headline, points = [], nothing = points.length === 0) => ({ status: 200, body: { status: { headline, points, nothing, generatedAt: 1, mode: 'demo', entriesUsed: 1, entriesLeftOut: 0 } } });
@@ -78,7 +78,7 @@ describe('the three checks on Home (R-018 D12)', () => {
       expect(b.pulse).toBeUndefined();
     }
     expect(homeThread(page).filter((m) => m.cls === 'msg me').map((m) => m.text)).toEqual(['Pulse', 'Coming up', 'Long range']);
-    expect(homeThread(page).at(-1)).toMatchObject({ cls: 'msg cacci', text: 'One thing needs you this week.', lines: ['Dentist tomorrow at 9:15. (From: your own notes)'] });
+    expect(homeThread(page).at(-1)).toMatchObject({ cls: 'msg cacci', text: 'One thing needs you this week.', lines: ['Dentist tomorrow at 9:15.'], origin: 'From: your own notes' });
   });
 
   it('a check clears an earlier problem shown beside the boxes', async () => {
@@ -93,7 +93,7 @@ describe('the three checks on Home (R-018 D12)', () => {
   it('a silent answer is the headline alone: no second line', async () => {
     const { page } = await start({ 'POST /api/status': SILENT }, '#/');
     await click(page, 'check-pulse');
-    expect(homeThread(page).at(-1)).toMatchObject({ text: 'Nothing needs your attention this week.', lines: [] });
+    expect(homeThread(page).at(-1)).toMatchObject({ text: 'Nothing needs your attention this week.', lines: [], origin: '' });
     expect(page.el('chat-thread').children.at(-1).querySelector('[data-slot="lines"]').hidden).toBe(true);
   });
 
@@ -133,7 +133,7 @@ describe('the three checks on a circle screen (R-018 D12)', () => {
     expect(bodies[2]).toMatchObject({ check: 'long-range', scope: { kind: 'circle', circleId: C1 } });
     for (const b of bodies.slice(1)) expect(b.text).toBeUndefined();
     expect(circleThread(page).filter((m) => m.cls === 'msg me').map((m) => m.text)).toEqual(['Pulse', 'Coming up', 'Long range']);
-    for (const m of circleThread(page).filter((x) => x.cls === 'msg cacci')) expect(m).toMatchObject({ text: 'Nothing needs your attention this week.', lines: [] });
+    for (const m of circleThread(page).filter((x) => x.cls === 'msg cacci')) expect(m).toMatchObject({ text: 'Nothing needs your attention this week.', lines: [], origin: '' });
   });
 
   it('an observer can ask all three of the circle, though not add to it', async () => {

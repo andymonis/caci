@@ -127,7 +127,7 @@ describe('the chat on Home', () => {
     expect(svc.calls.find((c) => c.key === 'POST /api/status').body.text).toBe('What is Mum taking?');
     const t = thread(page);
     expect(t.map((m) => [m.cls, m.text])).toEqual([['msg me', 'What is Mum taking?'], ['msg cacci', 'Heading out']]);
-    expect(t[1].lines).toEqual(['Take 2 tablets (From: your own notes)']);
+    expect(t[1].lines).toEqual(['Take 2 tablets']);
     expect(page.el('question-text').value).toBe('');
   });
   it('an answer with nothing relevant says so; a limit is said with its wait', async () => {
@@ -191,7 +191,7 @@ describe('the chat on Home', () => {
     expect(t[0].text).toBe(evil);
     expect(t[1].text).toBe(evil);
     expect(t[1].lines[0]).toContain(evil);
-    for (const row of page.el('chat-thread').children) expect(row.children.map((c) => c.tagName)).toEqual(['p', 'ul']);
+    for (const row of page.el('chat-thread').children) expect(row.children.map((c) => c.tagName)).toEqual(['p', 'ul', 'p']);
   });
   it('the thread stays when going to Settings and back, and is gone after signing out', async () => {
     const { page } = await start();

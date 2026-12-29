@@ -62,7 +62,7 @@ describe('Home: numbered points and buttons', () => {
     await ask(page);
     expect(svc.keys().filter((k) => k === 'GET /api/facts/verbs')).toHaveLength(1);
     const views = lines(page, 'chat-thread').map(lineView);
-    expect(views.map((v) => [v.num, v.text])).toEqual([['1.', 'Pay for yoga <b>now</b> (From: your own notes)'], ['2.', 'Bins on Thursday (From: your own notes)'], ['3.', 'Dentist on Friday (From: your own notes)'], ['4.', 'Two facts (From: your own notes)'], ['5.', 'No fact (From: your own notes)']]);
+    expect(views.map((v) => [v.num, v.text])).toEqual([['1.', 'Pay for yoga <b>now</b>'], ['2.', 'Bins on Thursday'], ['3.', 'Dentist on Friday'], ['4.', 'Two facts'], ['5.', 'No fact']]);
     // the circle you own offers remove; a circle you only belong to does not; your own brain does
     expect(views[0].verbs).toEqual(['clear', 'pay', 'remove']);
     expect(views[1].verbs).toEqual(['clear', 'pay']);
