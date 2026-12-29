@@ -153,6 +153,68 @@ describe('verbs and resolving a fact, through the pages, against the real servic
     expect(cthread(gus).at(-1).lines.join('\n')).toContain('YOGA-TWO');
   });
 
+  it('the HydraRide notes: a Pulse that reads as plain text, facts in words, hide and undo, and a removal that asks first (R-025 Amendment 1)', async () => {
+    await boot();
+    const mia = browser();
+    await register(mia, 'mia', 'Mia');
+    const raj = browser();
+    await register(raj, 'raj', 'Raj');
+    const circles = createCirclesClient({ fetchFn: mia.fetchFn });
+    const ride = (await circles.createCircle({ name: 'HydraRide' })).value.id;
+    expect((await circles.invite(ride, { username: 'raj', role: 'member' })).ok).toBe(true);
+    const theirs = createCirclesClient({ fetchFn: raj.fetchFn });
+    expect((await theirs.acceptInvitation((await theirs.myInvitations()).value.items[0].id)).ok).toBe(true);
+    // the owner's real notes, retold: several small updates, not one long one
+    await open(mia, ride);
+    for (const note of ['HydraRide is a charity ride over three distances, all from the same place.', 'Speak to the parish about the road closure by Friday. Speak to the council about the licence by Friday.', 'Toilets need to be resolved by Friday. Food and drink at the finish is unresolved, decide by Friday.', 'Registration is unresolved, decide by Friday.']) {
+      el(mia, 'circle-update-text').value = note;
+      el(mia, 'circle-update-form').fire('submit');
+      const button = el(mia, 'circle-preview-approve');
+      await waitFor(() => idleCircle(mia) && el(mia, 'circle-update-text').value === '' && !button.disabled, 'the preview');
+      button.fire('click');
+      await waitFor(() => idleCircle(mia) && cthread(mia).at(-1)?.text === 'Recorded against the circle "HydraRide"' && !el(mia, 'circle-update-text').disabled, 'the note to be filed');
+    }
+
+    const slotOf = (node, name) => node.querySelector(`[data-slot="${name}"]`);
+    /** Every button on show, looking only inside what is on show. */
+    const onShow = (node) => (node.hidden ? [] : [...(node.tagName === 'button' ? [node.textContent] : []), ...node.children.flatMap(onShow)]);
+    const answerOf = (b) => el(b, 'circle-thread').children.filter((row) => slotOf(row, 'lines').children.some((l) => !slotOf(l, 'details').hidden)).at(-1);
+    const pointOf = (b, words) => slotOf(answerOf(b), 'lines').children.find((l) => slotOf(l, 'text').textContent.includes(words));
+    const factOf = (b, words) => slotOf(pointOf(b, words), 'facts').children[0];
+
+    await pulse(mia);
+    const points = slotOf(answerOf(mia), 'lines').children;
+    expect(points.length).toBeGreaterThanOrEqual(3);
+    expect(onShow(answerOf(mia))).toEqual(points.map(() => 'Details')); // one control a point, and no verb
+    expect(slotOf(answerOf(mia), 'origin').textContent).toBe('From: "HydraRide"');
+    slotOf(pointOf(mia, 'Toilets'), 'details').fire('click');
+    expect(slotOf(factOf(mia, 'Toilets'), 'words').textContent).toContain('Toilets need to be resolved');
+    expect(onShow(pointOf(mia, 'Toilets'))).toEqual(['Details', 'Not for me', 'More']);
+
+    // Mia hides the food for herself, and thinks again
+    slotOf(factOf(mia, 'Food'), 'main').fire('click');
+    await waitFor(() => idleCircle(mia) && slotOf(factOf(mia, 'Food'), 'state').textContent === 'Hidden for you', 'the food hidden');
+    slotOf(factOf(mia, 'Food'), 'undo').fire('click');
+    await waitFor(() => idleCircle(mia) && !slotOf(factOf(mia, 'Food'), 'main').hidden, 'the food back');
+
+    // the toilets are arranged: she removes that for everyone, which takes two presses, and cancelling changes nothing
+    const remove = () => slotOf(factOf(mia, 'Toilets'), 'verbs').children.find((b) => b.textContent === 'Remove for everyone');
+    remove().fire('click');
+    slotOf(factOf(mia, 'Toilets'), 'no').fire('click');
+    await open(raj, ride);
+    await pulse(raj);
+    expect(pointOf(raj, 'Toilets')).toBeDefined();
+    expect(slotOf(factOf(raj, 'Toilets'), 'verbs').children).toEqual([]); // a member is not offered it
+    remove().fire('click');
+    slotOf(factOf(mia, 'Toilets'), 'yes').fire('click');
+    await waitFor(() => idleCircle(mia) && slotOf(factOf(mia, 'Toilets'), 'state').textContent === 'Deleted', 'the removal');
+    for (const b of [mia, raj]) {
+      await pulse(b);
+      expect(pointOf(b, 'Toilets')).toBeUndefined();
+      expect(pointOf(b, 'Food')).toBeDefined();
+    }
+  });
+
   it('an outsider who holds a reference gets the made-up-circle answer, and a mistyped verb files nothing', async () => {
     await boot();
     const eve = browser();

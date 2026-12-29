@@ -120,15 +120,18 @@ CaCi stays the brain. A verb never makes a payment or calls any outside system: 
 | VR-AC-10 | `src/caci/resolution-clean.test.ts` — "removes nothing on a doubt: a graph that cannot be read ends the run with a failure and everything stays"; `src/resolutions/sqlite/sqlite-store.test.ts` — "a circle deleted through the circle store takes its records too" |
 | VR-AC-11 | `src/caci/controller-resolve.test.ts` — "LIMIT_REACHED at 2,000 and a store failure is a storage error, with nothing written"; `src/caci/controller-resolve-status.test.ts` — "a throwing warning hook changes nothing" |
 | VR-AC-12 | `src/service/facts-end-to-end.test.ts` — "the weekly yoga story"; `web/verbs-journey.test.mjs` — "a member pays this week from the Pulse, it leaves their view only, the owner removes it for everyone, next week appears fresh" |
+| VR-AC-13 | `web/chat-verbs-page.test.mjs` — "VR-AC-13: three points citing 12 facts show three controls and no verb button; opening the third shows its facts in words"; `web/verbs-journey.test.mjs` — "the HydraRide notes: a Pulse that reads as plain text, facts in words, hide and undo, and a removal that asks first" |
+| VR-AC-14 | `web/chat-verbs-page.test.mjs` — "VR-AC-14: pay has no button, and typing /pay 1 in the update box resolves that fact, filing nothing; so does the button"; `src/caci/verbs.test.ts` — "the shipped labels: no button for pay" |
+| VR-AC-15 | `web/chat-verbs-page.test.mjs` — "VR-AC-15: Remove for everyone takes two presses, naming the fact; cancelling changes nothing and returns the focus"; `web/chat-verbs-page.test.mjs` — "a typed /remove, and /clear or /pay in your own brain, open the fact and ask there; cancel goes back to the box"; `web/verbs-journey.test.mjs` — "the HydraRide notes: a Pulse that reads as plain text, facts in words, hide and undo, and a removal that asks first" |
 
 ### Residual risks (not covered, with the reason)
 
 1. **Recurring requests depend on someone posting each week's fact** (D8): forgetting means no reminder, by design.
 2. **A resolution cannot tell the owner who has paid**: the payment system is the record.
-3. **A resolution hides the fact from checks**, so a wrongly resolved fact can be missed until undone; there is no chat command for undo yet (HTTP and the agent tool have one).
+3. **A resolution hides the fact from checks**, so a wrongly resolved fact can be missed until undone; since U1 the fact offers Undo beside the answer it was hidden from, but once that answer is gone only HTTP and the agent tool can undo it (there is no `/undo`).
 4. **The `pay` signal is only as good as the agent or person acting on it**; CaCi does not verify any payment.
 5. **Resolved facts remain in the brain and in browse** until the owner removes them.
-6. **A point that cites several facts shows no fact text**: the person must choose by number (`2.1`, `2.2`) without seeing which is which, because the page holds only references.
+6. **A typed number is still easy to get wrong**: Details shows each fact in words beside its number (since U1), but nobody has to open it before typing `/clear 2.1`. A hide can be undone there, and a delete asks first, naming the fact.
 7. **An agent with the resolve flag and the personal scope can delete facts in the person's own brain** (`clear` in your own brain deletes, D6); the form says so in plain words, and the flag is off by default.
 8. **A resolution in a circle the person has since left stays until the daily clean or the circle goes**; it is private to them and holds no words.
 9. **The vocabulary route is an addition to the three routes of VR-FR-09** (`GET /api/facts/verbs`), so a screen can draw buttons for a customised `controls/verbs.json`.
@@ -146,7 +149,7 @@ CaCi stays the brain. A verb never makes a payment or calls any outside system: 
 
 ## Amendment 1 (proposed 2026-12-24, confirmed 2026-12-26): a readable Pulse, and "not for me, this time"
 
-**Status: confirmed by the owner 2026-12-26; nothing below is built yet. Part 1 is planned as milestone U1 (T-444 to T-450); Part 2 is not planned.** Everything above describes what runs today. A1 to A3 and the first half of A13 are the owner's (2026-12-24); the rest was proposed and confirmed with it. Its companion is [R-031](R-031-types.md) (types, and Done for everyone).
+**Status: confirmed by the owner 2026-12-26. Part 1 (A4 to A9) is built, as milestone U1 (T-444 to T-450, 2026-12-29); Part 2 is not planned.** Everything above describes what ran before it. A1 to A3 and the first half of A13 are the owner's (2026-12-24); the rest was proposed and confirmed with it. Its companion is [R-031](R-031-types.md) (types, and Done for everyone).
 
 ### Why
 
@@ -207,7 +210,7 @@ With R-031 the main button follows the fact's type (**Done** on a task), and "No
 | VR-FR-18 | A skip is applied in code before the model is asked, by A11 to A13. If skips cannot be read the answer is given without them, with the one fixed warning (VR-NFR-03). |
 | VR-FR-19 | Each cited fact in the page's answer says whether the asker has hidden it or skipped its edition, so Details can offer Undo (A13). Nobody else's is ever included. |
 
-### Acceptance criteria (tests to be named when built)
+### Acceptance criteria (VR-AC-13 to 15 are in *Where each criterion is checked*; the rest get tests when built)
 
 - **VR-AC-13** Given three points citing 12 facts, the page shows three controls and no verb button; opening the third shows its facts in words.
 - **VR-AC-14** No screen shows a `pay` button; `/pay 2` still works.

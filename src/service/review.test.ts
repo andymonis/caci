@@ -27,7 +27,7 @@ const SPECS = [
   { name: 'R-017', file: 'specs/R-017-input-ledger-and-export.md', minReferences: 60, minThreats: 11, criteria: 16, prefix: 'LX-AC-', criteriaHeading: '### Where each criterion is checked', minRisks: 12 },
   { name: 'R-018', file: 'specs/R-018-focused-answers.md', minReferences: 25, minThreats: 5, criteria: 8, prefix: 'FA-AC-', criteriaHeading: '### Where each criterion is checked', minRisks: 9 },
   { name: 'R-023', file: 'specs/R-023-join-links.md', minReferences: 35, minThreats: 11, criteria: 18, prefix: 'JL-AC-', criteriaHeading: '### Where each criterion is checked', minRisks: 9 },
-  { name: 'R-025', file: 'specs/R-025-verbs-and-resolution.md', minReferences: 30, minThreats: 8, criteria: 12, prefix: 'VR-AC-', criteriaHeading: '### Where each criterion is checked', minRisks: 9 },
+  { name: 'R-025', file: 'specs/R-025-verbs-and-resolution.md', minReferences: 36, minThreats: 8, criteria: 15, prefix: 'VR-AC-', criteriaHeading: '### Where each criterion is checked', minRisks: 9 },
   { name: 'R-024', file: 'specs/R-024-usage-metering.md', minReferences: 30, minThreats: 8, criteria: 12, prefix: 'UM-AC-', criteriaHeading: '### Where each criterion is checked', minRisks: 9 },
   { name: 'R-028', file: 'specs/R-028-dated-facts.md', minReferences: 25, minThreats: 8, criteria: 8, prefix: 'DF-AC-', criteriaHeading: '### Where each criterion is checked', minRisks: 8 },
   { name: 'R-030', file: 'specs/R-030-individual-visibility.md', minReferences: 45, minThreats: 11, criteria: 8, prefix: 'IV-AC-', criteriaHeading: '### Where each criterion is checked', minRisks: 9 },
