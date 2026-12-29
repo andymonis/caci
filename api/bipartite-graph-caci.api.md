@@ -116,6 +116,7 @@ export interface CaciController {
             readonly name: string;
             readonly effect: 'clear' | 'remove';
             readonly help: string;
+            readonly label?: string;
         }[];
     }, CaciError>>;
 }
@@ -707,6 +708,7 @@ export interface Verb {
     // (undocumented)
     readonly effect: VerbEffect;
     readonly help: string;
+    readonly label?: string;
     // (undocumented)
     readonly name: string;
 }

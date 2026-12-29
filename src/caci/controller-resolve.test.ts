@@ -210,13 +210,13 @@ describe('the verb operations never touch another person or a graph', () => {
 });
 
 describe('the vocabulary (R-025 D9)', () => {
-  it('a signed-in person gets the verbs with their effects and help lines, and nothing else', async () => {
+  it('a signed-in person gets the verbs with their effects, help lines and button labels, and nothing else', async () => {
     const { w } = await yoga();
     const r = must(await w.caci.verbs(w.tokens.bob));
     expect(r.items).toEqual([
-      { name: 'clear', effect: 'clear', help: 'Clear this for me.' },
+      { name: 'clear', effect: 'clear', help: 'Clear this for me.', label: 'Not for me' },
       { name: 'pay', effect: 'clear', help: 'Mark this as paid.' },
-      { name: 'remove', effect: 'remove', help: 'Remove this fact for everyone.' },
+      { name: 'remove', effect: 'remove', help: 'Remove this fact for everyone.', label: 'Remove for everyone' },
     ]);
     expect(Object.isFrozen(r.items[0])).toBe(true);
   });

@@ -127,15 +127,15 @@ describe('list', () => {
 });
 
 describe('verbs', () => {
-  const VERBS = { items: [{ name: 'clear', effect: 'clear', help: 'Clear this for me.' }, { name: 'remove', effect: 'remove', help: 'Remove this fact for everyone.' }] };
-  it('asks for the vocabulary and keeps name, effect and help only', async () => {
+  const VERBS = { items: [{ name: 'clear', effect: 'clear', help: 'Clear this for me.', label: 'Not for me' }, { name: 'remove', effect: 'remove', help: 'Remove this fact for everyone.' }] };
+  it("asks for the vocabulary and keeps name, effect, help and the button's label only", async () => {
     const { client, calls } = fake({ status: 200, body: { items: [{ ...VERBS.items[0], secret: 'x' }, VERBS.items[1]] } });
     expect(await client.verbs()).toEqual({ ok: true, value: VERBS });
     expect(calls[0].path).toBe('/api/facts/verbs');
     expect(calls[0].init.method).toBe('GET');
   });
   it('a misshapen vocabulary is a server problem', async () => {
-    for (const body of [{}, { items: 'x' }, { items: [{ name: 'Clear', effect: 'clear', help: 'x' }] }, { items: [{ name: 'a', effect: 'zap', help: 'x' }] }, { items: [{ name: 'a', effect: 'clear', help: '' }] }, { items: [{ name: 'a', effect: 'clear', help: 'x'.repeat(81) }] }, { items: Array.from({ length: 21 }, () => VERBS.items[0]) }]) {
+    for (const body of [{}, { items: 'x' }, { items: [{ name: 'Clear', effect: 'clear', help: 'x' }] }, { items: [{ name: 'a', effect: 'zap', help: 'x' }] }, { items: [{ name: 'a', effect: 'clear', help: '' }] }, { items: [{ name: 'a', effect: 'clear', help: 'x', label: '' }] }, { items: [{ name: 'a', effect: 'clear', help: 'x', label: 'x'.repeat(31) }] }, { items: [{ name: 'a', effect: 'clear', help: 'x'.repeat(81) }] }, { items: Array.from({ length: 21 }, () => VERBS.items[0]) }]) {
       expect((await fake({ status: 200, body }).client.verbs()).error.kind, JSON.stringify(body).slice(0, 60)).toBe('server');
     }
     expect((await fake({ status: 401 }).client.verbs()).error.kind).toBe('signed-out');

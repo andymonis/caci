@@ -75,12 +75,14 @@ function resolutionsOf(json) {
 }
 
 const HELP_MAX = 80;
+const LABEL_MAX = 30;
 function verbsOf(json) {
   if (!isObject(json) || !Array.isArray(json.items) || json.items.length > 20) return undefined;
   const items = [];
   for (const raw of json.items) {
     if (!isObject(raw) || typeof raw.name !== 'string' || !VERB.test(raw.name) || !EFFECTS.includes(raw.effect) || typeof raw.help !== 'string' || raw.help === '' || [...raw.help].length > HELP_MAX) return undefined;
-    items.push(Object.freeze({ name: raw.name, effect: raw.effect, help: raw.help }));
+    if (raw.label !== undefined && (typeof raw.label !== 'string' || raw.label === '' || [...raw.label].length > LABEL_MAX)) return undefined;
+    items.push(Object.freeze({ name: raw.name, effect: raw.effect, help: raw.help, ...(raw.label === undefined ? {} : { label: raw.label }) }));
   }
   return Object.freeze({ items: Object.freeze(items) });
 }
@@ -117,7 +119,7 @@ export function createFactsClient({ fetchFn }) {
       if (ref === undefined) return notFound();
       return send('POST', '/api/facts/unresolve', { scope: ref.scope, id: ref.id }, unresolvedOf, errorFor);
     },
-    /** The vocabulary of verbs the service offers: name, effect (`clear` or `remove`) and a help line each. */
+    /** The vocabulary of verbs the service offers: name, effect (`clear` or `remove`), a help line, and the button's label for those that have a button. */
     verbs() {
       return send('GET', '/api/facts/verbs', undefined, verbsOf, errorFor);
     },

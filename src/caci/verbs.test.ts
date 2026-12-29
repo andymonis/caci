@@ -62,6 +62,18 @@ describe('parsing the verbs file (R-025 D9)', () => {
     expect(problems(file([good, 'pay']))).toEqual(['verbs.json: verb 2 must be an object']);
   });
 
+  it('takes an optional button label of one line, 1 to 30 characters; without one there is none (R-025 A7)', () => {
+    const r = parseVerbs(file([{ ...good, label: ' I paid ' }, { ...good, name: 'plain' }]));
+    expect(r.ok && r.value.list.map((v) => v.label)).toEqual(['I paid', undefined]);
+    expect(r.ok && Object.hasOwn(r.value.get('plain') ?? {}, 'label')).toBe(false);
+    expect(parseVerbs(file([{ ...good, label: 'x'.repeat(30) }])).ok).toBe(true);
+    for (const label of ['', '  ', 'x'.repeat(31), 'two\nlines', 5, null]) expect(problems(file([{ ...good, label }]))[0]).toContain('verbs.json: verb 1: "label" must be one line');
+  });
+
+  it('the shipped labels: no button for pay (R-025 A1)', () => {
+    expect(defaultVerbs().list.map((v) => [v.name, v.label])).toEqual([['clear', 'Not for me'], ['pay', undefined], ['remove', 'Remove for everyone']]);
+  });
+
   it('accepts exactly 20 characters in a name and 80 in a help line', () => {
     expect(parseVerbs(file([{ name: 'a'.repeat(20), effect: 'clear', help: 'x'.repeat(80) }])).ok).toBe(true);
   });

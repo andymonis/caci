@@ -10,8 +10,10 @@ export type VerbEffect = 'clear' | 'remove';
 export interface Verb {
   readonly name: string;
   readonly effect: VerbEffect;
-  /** One line, used in the thread when the verb is applied and as a button's label. */
+  /** One line, used in the thread when the verb is applied. */
   readonly help: string;
+  /** What its button says (R-025 A7). A verb without one has no button and can still be typed. */
+  readonly label?: string;
 }
 
 /** The checked vocabulary. */
@@ -24,6 +26,7 @@ export interface Verbs {
 export const VERBS_FILE = 'verbs.json';
 export const MAX_VERBS = 20;
 export const MAX_VERB_HELP_CHARS = 80;
+export const MAX_VERB_LABEL_CHARS = 30;
 const NAME = /^[a-z0-9-]{1,20}$/;
 const EFFECTS = ['clear', 'remove'] as const;
 // eslint-disable-next-line no-control-regex
@@ -61,8 +64,8 @@ export function parseVerbs(text: string): Result<Verbs, readonly string[]> {
       problems.push(`${at} must be an object`);
       return;
     }
-    for (const key of Object.keys(entry)) if (!['name', 'effect', 'help'].includes(key)) problems.push(`${at}: unknown field "${key}"`);
-    const { name, effect, help } = entry;
+    for (const key of Object.keys(entry)) if (!['name', 'effect', 'help', 'label'].includes(key)) problems.push(`${at}: unknown field "${key}"`);
+    const { name, effect, help, label } = entry;
     let good = true;
     if (typeof name !== 'string' || !NAME.test(name)) {
       problems.push(`${at}: "name" must be 1 to 20 characters of a-z, 0-9 and -`);
@@ -79,7 +82,11 @@ export function parseVerbs(text: string): Result<Verbs, readonly string[]> {
       problems.push(`${at}: "help" must be one line of 1 to ${MAX_VERB_HELP_CHARS} characters`);
       good = false;
     }
-    if (good) list.push({ name: name as string, effect: effect as VerbEffect, help: (help as string).trim() });
+    if (label !== undefined && (typeof label !== 'string' || label.trim() === '' || [...label].length > MAX_VERB_LABEL_CHARS || CONTROL.test(label))) {
+      problems.push(`${at}: "label" must be one line of 1 to ${MAX_VERB_LABEL_CHARS} characters, or left out for no button`);
+      good = false;
+    }
+    if (good) list.push({ name: name as string, effect: effect as VerbEffect, help: (help as string).trim(), ...(label === undefined ? {} : { label: (label as string).trim() }) });
   });
   return problems.length > 0 ? err(problems) : ok(make(list));
 }
@@ -87,8 +94,8 @@ export function parseVerbs(text: string): Result<Verbs, readonly string[]> {
 /** A vocabulary for tests and tools: the shipped three. */
 export function defaultVerbs(): Verbs {
   return make([
-    { name: 'clear', effect: 'clear', help: 'Clear this for me.' },
+    { name: 'clear', effect: 'clear', help: 'Clear this for me.', label: 'Not for me' },
     { name: 'pay', effect: 'clear', help: 'Mark this as paid.' },
-    { name: 'remove', effect: 'remove', help: 'Remove this fact for everyone.' },
+    { name: 'remove', effect: 'remove', help: 'Remove this fact for everyone.', label: 'Remove for everyone' },
   ]);
 }

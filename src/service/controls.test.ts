@@ -228,7 +228,7 @@ describe('an edited folder is what the model is told (through a stand-in provide
 
 describe('the verbs file (R-025 D9, VR-AC-09)', () => {
   it('a missing or bad verbs file stops the start, names the file and leaves no data folder behind', async () => {
-    for (const content of [undefined, '{', '{"verbs":[]}', '{"verbs":[{"name":"Pay","effect":"clear","help":"x"}]}']) {
+    for (const content of [undefined, '{', '{"verbs":[]}', '{"verbs":[{"name":"Pay","effect":"clear","help":"x"}]}', '{"verbs":[{"name":"pay","effect":"clear","help":"x","label":""}]}']) {
       const data = join(tmp(), 'data');
       const dir = folder();
       rmSync(join(dir, 'verbs.json'));

@@ -202,7 +202,7 @@ describe('GET /api/facts/verbs', () => {
     const r = await send(a, 'GET', '/api/facts/verbs', t.bob);
     expect(r.status, r.text).toBe(200);
     expect(r.json.items.map((v: { name: string }) => v.name)).toEqual(['clear', 'pay', 'remove']);
-    expect(Object.keys(r.json.items[0]).sort()).toEqual(['effect', 'help', 'name']);
+    expect(Object.keys(r.json.items[0]).sort()).toEqual(['effect', 'help', 'label', 'name']);
     const q = await send(a, 'GET', '/api/facts/verbs?x=1', t.bob);
     expect(q.status).toBe(422);
     expect(q.json.error.field).toBe('x');
