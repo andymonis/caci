@@ -58,6 +58,18 @@ function recording(inner: StorageAdapter) {
 }
 
 describe('the entries of a status request', () => {
+  it("gives each entry's own words beside its id, one line and cut, in the same order (R-025 A6)", async () => {
+    const adapter = createMemoryAdapter();
+    await fill(adapter, 'mine', [
+      { id: minted(NOW - DAY), data: { title: 'Toilets\nneeded', summary: 's'.repeat(500) } },
+      { id: minted(NOW - 2 * DAY, 'bb-abcdef'), data: { title: 't'.repeat(300) } },
+      { id: minted(NOW - 3 * DAY, 'cc-abcdef'), data: { title: 5, other: 'x' } },
+    ]);
+    const c = await read(adapter, [scope('mine', ME)]);
+    expect(c.words).toHaveLength(c.ids.length);
+    expect(c.words).toEqual([{ title: 'Toilets needed', summary: 's'.repeat(400) }, { title: 't'.repeat(200), summary: '' }, { title: '', summary: '' }]);
+  });
+
   it('are the items of every readable scope, newest first, numbered by position, each with where it came from', async () => {
     const a = createMemoryAdapter();
     await fill(a, 'mine', [

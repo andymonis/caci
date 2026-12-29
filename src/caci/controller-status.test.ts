@@ -343,6 +343,20 @@ describe('text that tries to give orders', () => {
     expect(sentToModel(w)).not.toContain(mum?.facts[0]?.id ?? 'x-none');
   });
 
+  it('each fact carries its own words, one line and cut, from what was already read (R-025 A6)', async () => {
+    const { w } = await story();
+    const v = await ask(w, 'ann', 'How is Mum doing with her tablets?');
+    const facts = v.points.flatMap((p) => p.facts);
+    expect(facts.length).toBeGreaterThan(0);
+    for (const f of facts) {
+      expect(`${f.title}${f.summary}`).not.toBe('');
+      expect(`${f.title}${f.summary}`).not.toMatch(/\p{Cc}/u);
+      expect([...f.title].length).toBeLessThanOrEqual(200);
+      expect([...f.summary].length).toBeLessThanOrEqual(400);
+    }
+    expect(v.points.find((p) => p.text.includes('tablets'))?.facts.some((f) => /tablets/i.test(`${f.title} ${f.summary}`))).toBe(true);
+  });
+
   it('a pulse names only its own circle in its facts', async () => {
     const { w, parent } = await story();
     const v = await ask(w, 'ann', 'Give me a status', { scope: { kind: 'circle', circleId: parent } });

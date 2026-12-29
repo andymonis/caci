@@ -283,7 +283,9 @@ function statusOf(json) {
       for (const f of raw.facts) {
         const scope = isObject(f) ? provenanceOf(f.scope) : undefined;
         if (scope === undefined || typeof f.id !== 'string' || f.id === '' || [...f.id].length > 256) return undefined;
-        facts.push(Object.freeze({ scope, id: f.id }));
+        // the fact's own words (R-025 A6), so a button can say which fact it means; an answer without them still stands
+        if ((f.title !== undefined && typeof f.title !== 'string') || (f.summary !== undefined && typeof f.summary !== 'string')) return undefined;
+        facts.push(Object.freeze({ scope, id: f.id, title: f.title ?? '', summary: f.summary ?? '' }));
       }
     }
     points.push(Object.freeze({ text: raw.text, sources: Object.freeze(sources), facts: Object.freeze(facts) }));

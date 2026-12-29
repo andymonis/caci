@@ -507,7 +507,7 @@ describe('My Brain', () => {
 
 describe('status updates (R-011)', () => {
   const CIRCLE = 'c0123456789abcdef';
-  const VIEW = { headline: 'A quiet morning.', points: [{ text: 'Mum has new tablets.', sources: [{ kind: 'circle', circleId: CIRCLE, circleName: 'Parent care' }, { kind: 'personal' }], facts: [{ scope: { kind: 'circle', circleId: CIRCLE, circleName: 'Parent care' }, id: 'note-1' }, { scope: { kind: 'personal' }, id: 'a/b?c' }] }], nothing: false, generatedAt: 5, mode: 'demo', entriesUsed: 3, entriesLeftOut: 1 };
+  const VIEW = { headline: 'A quiet morning.', points: [{ text: 'Mum has new tablets.', sources: [{ kind: 'circle', circleId: CIRCLE, circleName: 'Parent care' }, { kind: 'personal' }], facts: [{ scope: { kind: 'circle', circleId: CIRCLE, circleName: 'Parent care' }, id: 'note-1', title: 'Mum: tablets', summary: 'Mum has new tablets.' }, { scope: { kind: 'personal' }, id: 'a/b?c', title: '', summary: '' }] }], nothing: false, generatedAt: 5, mode: 'demo', entriesUsed: 3, entriesLeftOut: 1 };
   const answer = { status: 200, body: { status: VIEW } };
 
   it('the limit is 500 characters', () => expect(STATUS_MAX).toBe(500));
@@ -608,8 +608,10 @@ describe('status updates (R-011)', () => {
     expect(Object.isFrozen(r.value.points[0].facts) && Object.isFrozen(r.value.points[0].facts[0]) && Object.isFrozen(r.value.points[0].facts[0].scope)).toBe(true);
     const bare = { ...VIEW, points: [{ text: 't', sources: [] }] };
     expect((await fake({ status: 200, body: { status: bare } }).client.status('x')).value.points[0].facts).toEqual([]);
+    const old = { ...VIEW, points: [{ text: 't', sources: [], facts: [{ scope: { kind: 'personal' }, id: 'a' }] }] }; // without words (R-025 A6)
+    expect((await fake({ status: 200, body: { status: old } }).client.status('x')).value.points[0].facts).toEqual([{ scope: { kind: 'personal' }, id: 'a', title: '', summary: '' }]);
     const bad = (facts) => ({ status: 200, body: { status: { ...VIEW, points: [{ text: 't', sources: [], facts }] } } });
-    for (const facts of ['x', [{ scope: { kind: 'personal' }, id: '' }], [{ scope: { kind: 'personal' } }], [{ scope: { kind: 'other' }, id: 'a' }], [{ id: 'a' }], [{ scope: { kind: 'personal' }, id: 'a'.repeat(257) }], Array.from({ length: 6 }, (_, i) => ({ scope: { kind: 'personal' }, id: `a${i}` }))]) {
+    for (const facts of ['x', [{ scope: { kind: 'personal' }, id: 'a', title: 5 }], [{ scope: { kind: 'personal' }, id: 'a', summary: {} }], [{ scope: { kind: 'personal' }, id: '' }], [{ scope: { kind: 'personal' } }], [{ scope: { kind: 'other' }, id: 'a' }], [{ id: 'a' }], [{ scope: { kind: 'personal' }, id: 'a'.repeat(257) }], Array.from({ length: 6 }, (_, i) => ({ scope: { kind: 'personal' }, id: `a${i}` }))]) {
       expect((await fake(bad(facts)).client.status('x')).error, JSON.stringify(facts).slice(0, 40)).toMatchObject({ kind: 'server' });
     }
   });

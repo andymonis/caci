@@ -247,6 +247,8 @@ describe('pulse', () => {
     const t = await w.bearer(ann, ['personal'], true);
     const out = data(await tools.call(t, 'pulse', { check: 'pulse' }));
     expect(out).toMatchObject({ headline: 'Dentist is on Tuesday.', nothing: false, points: [{ text: 'Dentist on Tuesday', from: [{ scope: 'personal', name: 'Your own notes' }], facts: [{ brain: { scope: 'personal' }, id: 'n-own' }] }], notes_read: 1, notes_left_out: 0 });
+    // the page's extra words (R-025 A6) are not in the agent's answer
+    expect((out as { points: Array<{ facts: unknown }> }).points[0]?.facts).toEqual([{ brain: { scope: 'personal', name: 'Your own notes' }, id: 'n-own' }]);
     expect(JSON.stringify(out)).not.toMatch(/model|usage|stub|mode"/);
     const bad = asResult(await tools.call(t, 'pulse', { check: 'daily' }));
     expect(bad.isError).toBe(true);

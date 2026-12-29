@@ -34,6 +34,16 @@ export interface StatusContextLimits {
 
 export const DEFAULT_STATUS_CONTEXT_LIMITS = Object.freeze({ maxTotalChars: 60_000, maxCheckChars: 60_000, maxCheckUndatedChars: 12_000, maxEntryChars: 600, maxPerScope: 200, maxReadPerScope: 2000, maxConcurrentReads: 4, dueLookbackDays: 90, maxPerMonth: 500 });
 
+/** A fact's own words, one line each (R-025 A6); empty when it has none. */
+export interface FactWords {
+  readonly title: string;
+  readonly summary: string;
+}
+
+/** The longest title and summary an answer carries for a cited fact (R-025 A6): the same as the change log keeps. */
+export const FACT_TITLE_MAX = 200;
+export const FACT_SUMMARY_MAX = 400;
+
 export interface StatusContext {
   /** The numbered entries (position + 1 is the number): for a question, the facts found for it first (R-027 D18), then the newest. */
   readonly entries: readonly StatusEntry[];
@@ -41,6 +51,8 @@ export interface StatusContext {
   readonly provenance: readonly Provenance[];
   /** The graph id of each entry's item, in the same order (never sent to the model; the controller turns it into a fact reference). */
   readonly ids: readonly string[];
+  /** Each entry's title and summary as a person reads them, in the same order (R-025 A6): for the page, beside the fact's reference. */
+  readonly words: readonly FactWords[];
   /** Items read and not used (too old for the budget or beyond the per-scope cap). Facts the asker has resolved are not counted here. */
   readonly entriesLeftOut: number;
   /** Facts left out because the asker has resolved them (R-025 D11), counted apart from `entriesLeftOut`. */
@@ -204,6 +216,10 @@ function earlierOf(id: string, byReplacer: ReadonlyMap<string, readonly Earlier[
 /** One line for the earlier versions: `earlier: "about 8am" until 2027-02-08; "…" until …`. */
 const earlierText = (list: readonly Earlier[]): string =>
   `earlier: ${list.map((e) => `"${clip(e.text, 120)}"${e.until === undefined ? '' : ` until ${new Date(e.until).toISOString().slice(0, 10)}`}`).join('; ')}`;
+
+const lineOf = (value: unknown, max: number): string => (typeof value === 'string' ? clip(oneLine(value), max) : '');
+/** A fact's title and summary for the page: from the data already read, never a new read. */
+const wordsFor = (data: JsonObject | undefined): FactWords => Object.freeze({ title: lineOf(data?.title, FACT_TITLE_MAX), summary: lineOf(data?.summary, FACT_SUMMARY_MAX) });
 
 function textOf(data: JsonObject | undefined, categories: readonly string[], maxChars: number, earlier: readonly Earlier[] = [], level?: string): string {
   const parts: string[] = [];
@@ -591,6 +607,7 @@ export function createStatusContext(adapter: StorageAdapter, limits: StatusConte
       const entries: StatusEntry[] = [];
       const provenance: Provenance[] = [];
       const ids: string[] = [];
+      const words: FactWords[] = [];
       const names = new Map<number, Map<string, string[]>>();
       for (const index of new Set(chosen.map((c) => c.scopeIndex))) {
         const got = await categoriesOf(readable[index] as ResolvedScope, chosen.filter((c) => c.scopeIndex === index).map((c) => c.id));
@@ -614,8 +631,9 @@ export function createStatusContext(adapter: StorageAdapter, limits: StatusConte
         entries.push(Object.freeze({ where: whereOf(scope.provenance), text: textOf(c.data, names.get(c.scopeIndex)?.get(c.id) ?? [], settings.maxEntryChars, history, level), ...(c.when === undefined ? {} : { when: c.when }) }));
         provenance.push(scope.provenance);
         ids.push(c.id);
+        words.push(wordsFor(c.data));
       }
-      return ok(Object.freeze({ entries: Object.freeze(entries), provenance: Object.freeze(provenance), ids: Object.freeze(ids), entriesLeftOut: Math.max(0, totalRead + datedRead - chosen.length), entriesResolved: perScope.reduce((n, s) => n + (s?.resolved ?? 0), 0), resolutionsUnavailable: perScope.some((s) => s?.unavailable === true), entriesOutsideWindow: outsideWindow, monthsCapped }));
+      return ok(Object.freeze({ entries: Object.freeze(entries), provenance: Object.freeze(provenance), ids: Object.freeze(ids), words: Object.freeze(words), entriesLeftOut: Math.max(0, totalRead + datedRead - chosen.length), entriesResolved: perScope.reduce((n, s) => n + (s?.resolved ?? 0), 0), resolutionsUnavailable: perScope.some((s) => s?.unavailable === true), entriesOutsideWindow: outsideWindow, monthsCapped }));
     },
   };
 }

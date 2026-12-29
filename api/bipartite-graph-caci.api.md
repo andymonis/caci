@@ -627,6 +627,18 @@ export interface StatusContextLimits {
 }
 
 // @public
+export interface StatusFact {
+    // (undocumented)
+    readonly id: string;
+    // (undocumented)
+    readonly scope: Provenance;
+    // (undocumented)
+    readonly summary: string;
+    // (undocumented)
+    readonly title: string;
+}
+
+// @public
 export interface StatusView {
     // (undocumented)
     readonly entriesLeftOut: number;
@@ -644,10 +656,7 @@ export interface StatusView {
     readonly points: ReadonlyArray<{
         readonly text: string;
         readonly sources: readonly Provenance[];
-        readonly facts: ReadonlyArray<{
-            readonly scope: Provenance;
-            readonly id: string;
-        }>;
+        readonly facts: ReadonlyArray<StatusFact>;
     }>;
 }
 

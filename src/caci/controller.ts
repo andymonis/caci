@@ -234,10 +234,18 @@ export const CHECK_HORIZON: Readonly<Record<Check, Horizon>> = Object.freeze({ p
 /** The longest request accepted for a status. */
 export const MAX_STATUS_REQUEST_CHARS = 500;
 
+/** A fact behind a point: its exact reference, and its words (one line each, empty when it has none), so a screen can say which fact a button means (R-025 A6). */
+export interface StatusFact {
+  readonly scope: Provenance;
+  readonly id: string;
+  readonly title: string;
+  readonly summary: string;
+}
+
 /** A status as a person is allowed to see it: the short answer, where each point came from, and nothing about the plumbing. */
 export interface StatusView {
   readonly headline: string;
-  readonly points: ReadonlyArray<{ readonly text: string; readonly sources: readonly Provenance[]; readonly facts: ReadonlyArray<{ readonly scope: Provenance; readonly id: string }> }>;
+  readonly points: ReadonlyArray<{ readonly text: string; readonly sources: readonly Provenance[]; readonly facts: ReadonlyArray<StatusFact> }>;
   /** True when nothing relevant was found (and there are no points). */
   readonly nothing: boolean;
   readonly generatedAt: number;
@@ -979,7 +987,7 @@ export function createCaciController(init: CaciControllerInit): CaciController {
           const seen = new Set<string>();
           const sources: Provenance[] = [];
           const factSeen = new Set<string>();
-          const facts: Array<{ readonly scope: Provenance; readonly id: string }> = [];
+          const facts: StatusFact[] = [];
           for (const ref of p.refs) {
             const where = provenance[ref - 1];
             const factId = context.value.ids[ref - 1];
@@ -987,7 +995,7 @@ export function createCaciController(init: CaciControllerInit): CaciController {
             const factKey = JSON.stringify([where.kind === 'personal' ? '' : where.circleId, factId]);
             if (!factSeen.has(factKey) && facts.length < 5) {
               factSeen.add(factKey);
-              facts.push(Object.freeze({ scope: Object.freeze(where.kind === 'personal' ? { kind: 'personal' as const } : { kind: 'circle' as const, circleId: where.circleId, circleName: where.circleName }), id: factId }));
+              facts.push(Object.freeze({ scope: Object.freeze(where.kind === 'personal' ? { kind: 'personal' as const } : { kind: 'circle' as const, circleId: where.circleId, circleName: where.circleName }), id: factId, title: context.value.words[ref - 1]?.title ?? '', summary: context.value.words[ref - 1]?.summary ?? '' }));
             }
             const key = where.kind === 'personal' ? 'personal' : `circle:${where.circleId}`;
             if (seen.has(key)) continue;
