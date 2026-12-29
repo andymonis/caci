@@ -143,3 +143,87 @@ CaCi stays the brain. A verb never makes a payment or calls any outside system: 
 5. Web client and chat logic: numbered points, `/verb N`, buttons.
 6. MCP tools and the token's `resolve` flag.
 7. Journey, hand check, security review and README.
+
+## Amendment 1 (proposed 2026-12-24, confirmed 2026-12-26): a readable Pulse, and "not for me, this time"
+
+**Status: confirmed by the owner 2026-12-26; nothing below is built yet. Part 1 is planned as milestone U1 (T-444 to T-450); Part 2 is not planned.** Everything above describes what runs today. A1 to A3 and the first half of A13 are the owner's (2026-12-24); the rest was proposed and confirmed with it. Its companion is [R-031](R-031-types.md) (types, and Done for everyone).
+
+### Why
+
+The owner's first real use on the Pi (HydraRide, six notes, then a Pulse) gave three points citing 12 facts, and so **36 buttons** named `clear 3.5`, `pay 3.5`, `remove 3.5`, none saying which fact it meant.
+
+1. The page draws every verb for every cited fact, and has only ids, not words (residual risk 6).
+2. `pay` is offered on every fact, whether or not it is about money.
+3. `remove` deletes for the whole circle on one press, and the chat has no undo for `clear`.
+4. `clear` hides one **fact**. The owner meant one **event**: "I cannot attend this class, so keep it out of my Pulse". Clearing "Yoga is every Thursday at 7pm" hides it every week, until undone.
+
+### Decisions
+
+| ID | Decision | Reason |
+|----|----------|--------|
+| A1 | **Owner: the buttons must not swamp the answer**, and `pay` must not appear on every fact. | The Pulse is for reading. |
+| A2 | **Owner: `clear` is personal and about this event only.** It keeps an event the person is not going to out of their own Pulse, and later events still appear. | The original intent of R-025. |
+| A3 | **Owner: `clear` is not "done".** Resolving an issue for everyone is R-031. | Two meanings need two buttons. |
+| A4 | **An answer reads as plain text.** Each point has one control, **Details**, closed at first. Where it came from is said once under the answer when every point has the same source, and on each point otherwise. | At most one control a point: 3 in the HydraRide Pulse, not 36. |
+| A5 | **Details lists the point's facts in words**, one row each with its own actions: one main button, and the rest behind **More** ("Show the source", "Remove for everyone"). The numbers `3.1` to `3.5` show only here, for typed commands. | The person sees what they act on. |
+| A6 | **The answer carries each cited fact's title and summary**, from the facts already read for that person. This changes D12's "ids only" for the page; it holds them in memory with the answer and forgets them together. | No extra request, and nothing the person could not already read (R-030). |
+| A7 | **A verb has an optional `label` in `controls/verbs.json`; a verb without one gets no button** but can still be typed. Shipped: `clear` is "Not for me", `remove` is "Remove for everyone", `pay` has none. In the person's own brain, where both delete (D6), the page shows one button, **Delete**. | Honest words. A button for payments waits until filing can tell a payment (R-031): `due` is not enough, as it also covers forms. |
+| A8 | **Remove for everyone and Delete ask first**, in the page (never a browser dialog), showing the fact's words. | They cannot be undone. |
+| A9 | **"Not for me" is undone in place:** the row becomes "Hidden for you · Undo". | Undo exists in the service (D15) but not on the page. |
+| A10 | **In a circle that repeats (R-029), "Not for me" is about an edition.** On a fact of one edition it skips that whole edition: "Not for me: Thursday 21 January". On a standing fact it asks **Just Thursday 21 January** (first) or **Always**. "Always" is today's `clear` on that one fact. In a circle that does not repeat it hides the one fact, as today. | A class has several facts (time, teacher, fee); one press should deal with all of them. |
+| A11 | **What a skip hides, for that person only:** every fact of that edition, including ones filed later; and standing facts, but only when the person has skipped **every** edition the check covers. A standing fact filed after the skip still shows. | Next week's class comes back by itself, Coming up still shows the other classes, and "from March, 7:30pm" is not missed. |
+| A12 | **The editions a check covers** are worked out in code: weekly, the class days in the window; monthly, the months it touches; yearly, the current edition. | Not a guess by the model. |
+| A13 | **Owner: a skipped class still answers a typed question**; a skip affects only the three checks (Pulse, Coming up, Long range). **Proposed: the same for a fact hidden with "Always"**, which changes D11 and VR-FR-06 for typed requests. In Details such a fact shows "Hidden for you · Undo". | Owner: situations change; life is busy and messy, and CaCi has to allow for it. Someone who can go after all asks about the class and undoes it there. |
+| A14 | **A skip is private**, as D7: not in the change log, and not shown to the organiser. | Not attending is told to people, not inferred from a button. |
+| A15 | **Storage:** a new table of skips `{ user, circle, edition, at }` in `users.db` (the next schema version), behind the `ResolutionStore` port, removed by trigger with the account or the circle. At most 500 a person, the oldest making way. Existing resolutions are untouched. | They mean different things; no old row changes. |
+| A16 | **Routes:** `resolve` and `unresolve` take an optional `edition`, only with a verb whose effect is `clear` and only in a circle that repeats; its form and weekday are checked as R-029 D6. Without it both behave as today. | Additive. |
+| A17 | **Out of scope:** skipping through MCP, skipping a run of weeks (a holiday), a screen listing everything hidden, telling the organiser, telling payments apart (R-031). | Keep it small. |
+
+### What it looks like
+
+```
+HydraRide has eight open issues, all logged today.
+ 1. Speak to the parish about the Wood St road closure and the date.   Details
+ 2. Speak to the council about the licence.                            Details
+ 3. Toilets, food and drink, and registration are unresolved.          Details
+From: HydraRideAdmin
+
+ 3. Details, opened
+    3.1  Toilets need to be resolved                 [Not for me]  More
+    3.2  Food and drink at the finish is unresolved  [Not for me]  More
+```
+
+With R-031 the main button follows the fact's type (**Done** on a task), and "Not for me" moves behind More there.
+
+### Requirements
+
+| ID | Requirement |
+|----|-------------|
+| VR-FR-13 | An answer shows no verb button until a Details is opened; at most one Details control a point; it works by keyboard, says whether it is open, and keeps the focus after an action. Replaces "one button per verb" in VR-FR-11. |
+| VR-FR-14 | Each cited fact in the page's answer carries its title and summary, only for facts in that person's own context. The MCP answer is unchanged. |
+| VR-FR-15 | `label` is optional in `verbs.json`, one line of 1 to 30 characters; an existing file without labels still loads, and shows no verb buttons. |
+| VR-FR-16 | A delete from a button needs a second press on a confirmation naming the fact. A typed `/remove N` asks the same. |
+| VR-FR-17 | A typed `/clear N` in a circle that repeats offers the same choice as the button (A10). |
+| VR-FR-18 | A skip is applied in code before the model is asked, by A11 to A13. If skips cannot be read the answer is given without them, with the one fixed warning (VR-NFR-03). |
+| VR-FR-19 | Each cited fact in the page's answer says whether the asker has hidden it or skipped its edition, so Details can offer Undo (A13). Nobody else's is ever included. |
+
+### Acceptance criteria (tests to be named when built)
+
+- **VR-AC-13** Given three points citing 12 facts, the page shows three controls and no verb button; opening the third shows its facts in words.
+- **VR-AC-14** No screen shows a `pay` button; `/pay 2` still works.
+- **VR-AC-15** Removing a fact for everyone takes two presses; cancelling changes nothing.
+- **VR-AC-16** Given a weekly class with facts for time, teacher and fee, one "Not for me" for 21 January removes all of them from that person's Pulse; another member's is unchanged; the class of 28 January appears once the window reaches it, with the standing time.
+- **VR-AC-17** With 21 January skipped, Coming up still shows the other classes; "what time is Thursday's class?" is answered, and Undo in its Details puts the class back in the Pulse.
+- **VR-AC-18** "Always" on a standing fact hides it from the checks every week; a typed question still finds it, and Undo there brings it back.
+- **VR-AC-19** A stranger, a non-member and a made-up circle get the same not-found for a skip; no route, log or answer shows a person's skips to anyone else.
+- **VR-AC-20** An existing `users.db` upgrades with every resolution unchanged.
+
+### New risks
+
+- **A skip hides what the person owes for that event** (a late cancellation fee): the confirmation line says "including anything to pay".
+- **Undo is only beside an answer** (agreed by the owner, 2026-12-24). After leaving the page, the way back is to ask about the thing and undo it there (A13). A "Hidden from me" list goes to the Backlog.
+- **Only circles set to repeat get this.** A yoga circle that does not repeat hides one fact at a time.
+
+### Build order
+
+Part 1 (A4 to A9) needs no migration and works in every circle. Part 2 (A10 to A16) needs B6 merged and has the migration.
