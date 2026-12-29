@@ -35,16 +35,16 @@ export function mountChatPage(document, notes, onSignedOut, ledger, facts, ownsC
     target.hidden = message === '';
   };
 
-  const showSource = async (id, index) => {
-    const result = await chat.showSource(id, index);
+  const showSource = async (id, index, factIndex) => {
+    const result = await chat.showSource(id, index, factIndex);
     if (result.ok) drawer.focusLast();
   };
   const applyVerb = async (name, id, line, factIndex) => {
     await chat.applyVerb(name, id, line, factIndex); // its failures are in the thread
   };
-  const drawer = createThreadDrawer({ thread, msgTemplate, lineTemplate, onShowSource: ledger === undefined ? undefined : showSource, verbTemplate, onVerb: facts === undefined ? undefined : applyVerb });
+  const drawer = createThreadDrawer({ thread, msgTemplate, lineTemplate, factTemplate: $('fact-template'), onShowSource: ledger === undefined ? undefined : showSource, verbTemplate, onVerb: facts === undefined ? undefined : applyVerb });
   // what the verb buttons need: the service's vocabulary, who may remove (your own brain, or a circle you own), and what is done
-  const verbsFor = (state) => ({ items: state.verbs.items, doneCount: state.resolved.length, canRemove: (fact) => fact.scope.kind === 'personal' || ownsCircle(fact.scope.circleId), isResolved: (id, line, factIndex) => chat.isResolved(id, line, factIndex) });
+  const verbsFor = (state) => ({ items: state.verbs.items, doneCount: state.resolved.length, canRemove: (fact) => fact.scope.kind === 'personal' || ownsCircle(fact.scope.circleId), outcomeOf: (id, line, factIndex) => chat.outcomeOf(id, line, factIndex) });
 
   function render(state) {
     notice.textContent = chatModeNotice(state.mode);

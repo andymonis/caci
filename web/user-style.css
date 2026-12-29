@@ -106,7 +106,8 @@ label.check { display: flex; gap: 0.5rem; align-items: center; min-height: 2.75r
 .warning { font-weight: 600; }
 .notice { border: 1px solid #ccc; border-radius: 0.5rem; padding: 0.75rem; margin: 1rem 0; }
 
-/* the numbered points of an answer and the verb buttons beside them (R-025) */
+/* the numbered points of an answer, and the facts behind one under Details (R-025 A4, A5) */
 .lines .num { opacity: 0.7; }
-.lines .verbs { margin-left: 0.5rem; }
-.lines .verbs button { margin-right: 0.35rem; }
+.facts { margin: 0.25rem 0 0.75rem; padding-left: 0.75rem; border-left: 2px solid #999; }
+.facts li { margin: 0.5rem 0; }
+.facts button { margin-right: 0.5rem; }

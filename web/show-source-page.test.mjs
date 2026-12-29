@@ -55,7 +55,7 @@ async function start(over = {}, hash = `#/circle/${C1}`) {
 const pulse = async (page) => { page.el('circle-pulse').fire('click'); await settle(); };
 
 
-const FACT = { scope: { kind: 'circle', circleId: C1, circleName: 'Parent care' }, id: 'note-1' };
+const FACT = { scope: { kind: 'circle', circleId: C1, circleName: 'Parent care' }, id: 'note-1', title: 'Mum: tablets', summary: 'Tablet B daily' };
 const POINTS = [{ text: 'Mum has Tablet B.', sources: [{ kind: 'circle', circleId: C1, circleName: 'Parent care' }], facts: [FACT] }, { text: 'Bins on Thursday', sources: [], facts: [] }];
 const SOURCE = { source: { scope: FACT.scope, fact: { title: 'Tablet B', summary: '1 x daily' }, current: true, replacedLater: true, recorded: true, enteredBy: { username: 'bob', displayName: 'Bob B' }, at: Date.UTC(2026, 9, 20, 9, 30), words: 'Mum now has 1 x Tablet B <b>daily</b>' } };
 const withStatus = { 'POST /api/status': { status: 200, body: { status: { headline: 'Quiet.', points: POINTS, nothing: false, generatedAt: 1, mode: 'demo', entriesUsed: 1, entriesLeftOut: 0 } } }, [`GET /api/ledger/source?scope=circle:${C1}&id=note-1`]: { status: 200, body: SOURCE } };
@@ -67,11 +67,13 @@ describe('Show the source on a circle screen', () => {
     const { page } = await start(withStatus);
     expect(buttons(page, 'circle-thread')).toEqual([]);
     await pulse(page);
-    const [first, second] = buttons(page, 'circle-thread').filter((b) => b);
+    const all = buttons(page, 'circle-thread');
+    expect(all).toHaveLength(2);
+    const [first, second] = all;
     expect(first.hidden).toBe(false);
     expect(first.textContent).toBe('Show the source');
-    expect(first.getAttribute('aria-label')).toBe('Show the source of: Mum has Tablet B. (From: "Parent care")');
-    expect(second.hidden).toBe(true);
+    expect(first.getAttribute('aria-label')).toBe('Show the source: Tablet B daily');
+    expect(second).toBe(null);
   });
 
   it('pressing it asks the ledger (scope and id in the address), adds who, when and the words as text, and moves the focus there', async () => {

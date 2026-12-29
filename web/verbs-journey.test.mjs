@@ -51,8 +51,8 @@ describe('verbs and resolving a fact, through the pages, against the real servic
   const lineViews = (b) => el(b, 'circle-thread').children.flatMap((row) => row.querySelector('[data-slot="lines"]').children).map((l) => ({
     num: l.querySelector('[data-slot="number"]').hidden ? '' : l.querySelector('[data-slot="number"]').textContent,
     text: l.querySelector('[data-slot="text"]').textContent,
-    buttons: l.querySelector('[data-slot="verbs"]').hidden ? [] : l.querySelector('[data-slot="verbs"]').children,
-    done: l.querySelector('[data-slot="verbs"]').textContent === 'Done',
+    buttons: l.querySelector('[data-slot="main"]') === null ? [] : [l.querySelector('[data-slot="main"]'), ...l.querySelector('[data-slot="verbs"]').children].filter((b) => !b.hidden),
+    state: l.querySelector('[data-slot="state"]')?.textContent ?? '',
   }));
   const idleCircle = (b) => !el(b, 'circle-pulse').disabled && !el(b, 'view-circle').hidden;
   const pulse = async (b) => {
@@ -87,18 +87,19 @@ describe('verbs and resolving a fact, through the pages, against the real servic
     };
     await post('Pay for this week yoga class by Friday YOGA-ONE');
 
-    // fay: the Pulse numbers the point and offers clear and pay, not remove
+    // fay: the Pulse numbers the point and offers Not for me, not Remove for everyone
     await open(fay, club);
     await pulse(fay);
     let views = lineViews(fay);
     expect(views).toHaveLength(1);
     expect(views[0].num).toBe('1.');
     expect(views[0].text).toContain('YOGA-ONE');
-    expect(views[0].buttons.map((x) => x.textContent)).toEqual(['clear', 'pay']);
-    // ... and pays it by the button
-    views[0].buttons[1].fire('click');
+    expect(views[0].buttons.map((x) => x.textContent)).toEqual(['Not for me']);
+    // ... and pays it by typing, as pay has no button (A1)
+    el(fay, 'circle-update-text').value = '/pay 1';
+    el(fay, 'circle-update-form').fire('submit');
     await waitFor(() => idleCircle(fay) && (cthread(fay).at(-1)?.text ?? '').startsWith('Mark this as paid: done for point 1'), 'the thread to say it was done');
-    expect(lineViews(fay)[0].done).toBe(true);
+    expect(lineViews(fay)[0].state).toBe('Hidden for you');
     // the next Pulse leaves it out for fay
     await pulse(fay);
     expect(cthread(fay).at(-1).text + cthread(fay).at(-1).lines.join()).not.toContain('YOGA-ONE');
@@ -108,13 +109,13 @@ describe('verbs and resolving a fact, through the pages, against the real servic
     await pulse(gus);
     views = lineViews(gus);
     expect(views[0].text).toContain('YOGA-ONE');
-    expect(views[0].buttons.map((x) => x.textContent)).toEqual(['clear', 'pay']);
+    expect(views[0].buttons.map((x) => x.textContent)).toEqual(['Not for me']);
 
     // eve, the owner, is offered remove as well
     await open(eve, club);
     await pulse(eve);
     views = lineViews(eve);
-    expect(views[0].buttons.map((x) => x.textContent)).toEqual(['clear', 'pay', 'remove']);
+    expect(views[0].buttons.map((x) => x.textContent)).toEqual(['Not for me', 'Remove for everyone']);
 
     // next week's request is a new fact and appears fresh for fay, while last week's stays cleared for her
     await post('Pay for next week yoga class by Friday YOGA-TWO');
@@ -133,8 +134,8 @@ describe('verbs and resolving a fact, through the pages, against the real servic
     await pulse(eve);
     const viewsEve = lineViews(eve);
     const yogaOne = viewsEve.find((v) => v.text.includes('YOGA-ONE'));
-    expect(yogaOne.buttons.map((x) => x.textContent)).toContain('remove');
-    yogaOne.buttons.find((x) => x.textContent === 'remove').fire('click');
+    expect(yogaOne.buttons.map((x) => x.textContent)).toContain('Remove for everyone');
+    yogaOne.buttons.find((x) => x.textContent === 'Remove for everyone').fire('click');
     await waitFor(() => idleCircle(eve) && (cthread(eve).at(-1)?.text ?? '').startsWith('Remove this fact for everyone: done'), 'the removal');
     await pulse(gus);
     expect(cthread(gus).at(-1).lines.join('\n')).not.toContain('YOGA-ONE');

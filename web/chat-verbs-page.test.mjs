@@ -1,19 +1,21 @@
 import { describe, expect, it } from 'vitest';
 import { fakePage, settle } from './fake-page.test-util.mjs';
+import { factButtons, factText } from './thread-view.js';
 import { userHooks } from './user-hooks.js';
 import { mountUser } from './user-mount.js';
 
-// R-025 VR-FR-11 and VR-FR-12 on the screens: numbered points, one button per verb the person may use, done marked, and `/verb N` in a box.
+// R-025 VR-FR-11 and VR-FR-12 on the screens: numbered points, dealt-with facts marked, and `/verb N` in a box. Amendment 1 (A4, A5, A7): the buttons are
+// under Details, one main one a fact and the rest behind More, and a verb without a label has none.
 
 const USER = { id: 'u0000000000000001', username: 'ann', displayName: 'Ann A' };
 const C1 = 'c0000000000000001';
 const C2 = 'c0000000000000002';
 const circle = (id, name, role = 'member') => ({ role, scope: { kind: 'circle', circleId: id, circleName: name }, canCapture: role !== 'observer' });
 const OWN = { scope: { kind: 'personal' }, canCapture: true };
-const VERBS = [{ name: 'clear', effect: 'clear', help: 'Clear this for me.' }, { name: 'pay', effect: 'clear', help: 'Mark this as paid.' }, { name: 'remove', effect: 'remove', help: 'Remove this fact for everyone.' }];
-const FACT_C1 = { scope: { kind: 'circle', circleId: C1, circleName: 'Yoga' }, id: 'yoga-1' };
-const FACT_C2 = { scope: { kind: 'circle', circleId: C2, circleName: 'Club' }, id: 'bins-1' };
-const FACT_OWN = { scope: { kind: 'personal' }, id: 'note-9' };
+const VERBS = [{ name: 'clear', effect: 'clear', help: 'Clear this for me.', label: 'Not for me' }, { name: 'pay', effect: 'clear', help: 'Mark this as paid.' }, { name: 'remove', effect: 'remove', help: 'Remove this fact for everyone.', label: 'Remove for everyone' }];
+const FACT_C1 = { scope: { kind: 'circle', circleId: C1, circleName: 'Yoga' }, id: 'yoga-1', title: 'Yoga: fee', summary: 'Yoga costs <b>£5</b>' };
+const FACT_C2 = { scope: { kind: 'circle', circleId: C2, circleName: 'Club' }, id: 'bins-1', title: 'Bins', summary: 'Bins go out on Thursday' };
+const FACT_OWN = { scope: { kind: 'personal' }, id: 'note-9', title: 'Dentist on Friday', summary: '' };
 const point = (text, facts) => ({ text, sources: [{ kind: 'personal' }], facts });
 const answer = (points) => ({ status: 200, body: { status: { headline: 'This week.', points, nothing: points.length === 0, generatedAt: 1, mode: 'demo', entriesUsed: 1, entriesLeftOut: 0, entriesResolved: 0 } } });
 
@@ -51,24 +53,74 @@ async function start(over = {}, hash = '') {
   return { page, svc };
 }
 const lines = (page, id) => page.el(id).children.flatMap((row) => row.querySelector('[data-slot="lines"]').children);
-const lineView = (l) => ({ num: l.querySelector('[data-slot="number"]').hidden ? '' : l.querySelector('[data-slot="number"]').textContent, text: l.querySelector('[data-slot="text"]').textContent, verbs: l.querySelector('[data-slot="verbs"]').hidden ? [] : l.querySelector('[data-slot="verbs"]').children.map((b) => b.textContent), done: l.querySelector('[data-slot="verbs"]').textContent === 'Done' });
+const at = (row, name) => row.querySelector(`[data-slot="${name}"]`);
+const factView = (f) => ({ num: at(f, 'number').textContent, words: at(f, 'words').textContent, main: at(f, 'main').hidden ? '' : at(f, 'main').textContent, more: at(f, 'verbs').children.map((b) => b.textContent), state: at(f, 'state').hidden ? '' : at(f, 'state').textContent });
+const factRows = (l) => at(l, 'facts').children;
+const lineView = (l) => ({ num: at(l, 'number').hidden ? '' : at(l, 'number').textContent, text: at(l, 'text').textContent, details: !at(l, 'details').hidden, open: !at(l, 'facts').hidden, facts: factRows(l).map(factView) });
+const said = (page, id = 'chat-thread') => page.el(id).children.map((row) => at(row, 'text').textContent);
 const ask = async (page, text = 'What is on?') => { page.el('question-text').value = text; page.el('question-form').fire('submit'); await settle(); };
 const send = async (page, text) => { page.el('update-text').value = text; page.el('update-form').fire('submit'); await settle(); };
-const buttons = (l) => l.querySelector('[data-slot="verbs"]').children;
+const main = (l, fact = 0) => at(factRows(l)[fact], 'main');
 
 describe('Home: numbered points and buttons', () => {
-  it('numbers the points of an answer and offers a button per verb the person may use', async () => {
+  it('numbers the points of an answer, each with one Details, closed, holding its facts in words and the buttons the person may use', async () => {
     const { page, svc } = await start();
     await ask(page);
     expect(svc.keys().filter((k) => k === 'GET /api/facts/verbs')).toHaveLength(1);
     const views = lines(page, 'chat-thread').map(lineView);
-    expect(views.map((v) => [v.num, v.text])).toEqual([['1.', 'Pay for yoga <b>now</b>'], ['2.', 'Bins on Thursday'], ['3.', 'Dentist on Friday'], ['4.', 'Two facts'], ['5.', 'No fact']]);
-    // the circle you own offers remove; a circle you only belong to does not; your own brain does
-    expect(views[0].verbs).toEqual(['clear', 'pay', 'remove']);
-    expect(views[1].verbs).toEqual(['clear', 'pay']);
-    expect(views[2].verbs).toEqual(['clear', 'pay', 'remove']);
-    expect(views[3].verbs).toEqual(['clear 4.1', 'pay 4.1', 'remove 4.1', 'clear 4.2', 'pay 4.2']);
-    expect(views[4].verbs).toEqual([]);
+    expect(views.map((v) => [v.num, v.text, v.details, v.open])).toEqual([['1.', 'Pay for yoga <b>now</b>', true, false], ['2.', 'Bins on Thursday', true, false], ['3.', 'Dentist on Friday', true, false], ['4.', 'Two facts', true, false], ['5.', 'No fact', false, false]]);
+    // a circle you own offers Remove for everyone behind More; one you only belong to does not; your own brain has Delete and nothing else
+    const yoga = (num) => ({ num, words: 'Yoga costs <b>£5</b>', main: 'Not for me', more: ['Remove for everyone'], state: '' });
+    const bins = (num) => ({ num, words: 'Bins go out on Thursday', main: 'Not for me', more: [], state: '' });
+    expect(views.map((v) => v.facts)).toEqual([[yoga('1.1')], [bins('2.1')], [{ num: '3.1', words: 'Dentist on Friday', main: 'Delete', more: [], state: '' }], [yoga('4.1'), bins('4.2')], []]);
+  });
+
+  it('VR-AC-13: three points citing 12 facts show three controls and no verb button; opening the third shows its facts in words', async () => {
+    const many = (from, n) => Array.from({ length: n }, (_, i) => ({ ...FACT_C1, id: `f${from + i}`, title: '', summary: `Fact number ${from + i}` }));
+    const { page } = await start({ points: [point('One', many(0, 5)), point('Two', many(5, 2)), point('Three', many(7, 5))] });
+    await ask(page);
+    /** Every button on show under an answer, looking inside only what is on show. */
+    const onShow = (el) => (el.hidden ? [] : [...(el.tagName === 'button' ? [el.textContent] : []), ...el.children.flatMap(onShow)]);
+    expect(onShow(page.el('chat-thread'))).toEqual(['Details', 'Details', 'Details']);
+    at(lines(page, 'chat-thread')[2], 'details').fire('click');
+    expect(lines(page, 'chat-thread').map((l) => lineView(l).open)).toEqual([false, false, true]);
+    expect(factRows(lines(page, 'chat-thread')[2]).map((f) => factView(f).words)).toEqual([7, 8, 9, 10, 11].map((n) => `Fact number ${n}`));
+    expect(onShow(lines(page, 'chat-thread')[2])).toEqual(['Details', ...Array.from({ length: 5 }, () => ['Not for me', 'More']).flat()]);
+  });
+
+  it('Details and More say whether they are open, and open and close in place without drawing the thread again', async () => {
+    const { page } = await start();
+    await ask(page);
+    const line = lines(page, 'chat-thread')[3];
+    const details = at(line, 'details');
+    expect(details.tagName).toBe('button'); // so the keyboard works it
+    expect([details.getAttribute('aria-expanded'), details.getAttribute('aria-label')]).toEqual(['false', 'Details: Two facts']);
+    details.fire('click');
+    expect(details.getAttribute('aria-expanded')).toBe('true');
+    const fact = factRows(line)[0];
+    expect(at(fact, 'extra').hidden).toBe(true);
+    at(fact, 'more').fire('click');
+    expect([at(fact, 'extra').hidden, at(fact, 'more').getAttribute('aria-expanded')]).toEqual([false, 'true']);
+    details.fire('click');
+    expect([at(line, 'facts').hidden, details.getAttribute('aria-expanded')]).toEqual([true, 'false']);
+    expect(lines(page, 'chat-thread')[3]).toBe(line);
+  });
+
+  it('acting on a fact keeps every open Details open, leaves the thread where it was, and gives the focus to that fact', async () => {
+    const { page } = await start();
+    await ask(page);
+    for (const n of [1, 3]) at(lines(page, 'chat-thread')[n], 'details').fire('click');
+    at(factRows(lines(page, 'chat-thread')[3])[0], 'more').fire('click');
+    Object.assign(page.el('chat-thread'), { scrollTop: 40, scrollHeight: 900 });
+    main(lines(page, 'chat-thread')[3], 1).fire('click');
+    await settle();
+    expect(lines(page, 'chat-thread').map((l) => lineView(l).open).slice(0, 5)).toEqual([false, true, false, true, false]);
+    expect(at(factRows(lines(page, 'chat-thread')[3])[0], 'extra').hidden).toBe(false);
+    expect(page.el('chat-thread').scrollTop).toBe(40);
+    expect(page.focused()).toBe(at(factRows(lines(page, 'chat-thread')[3])[1], 'state'));
+    // something new to read does move it
+    await ask(page, 'Again?');
+    expect(page.el('chat-thread').scrollTop).toBe(900);
   });
 
   it('text from the service or the model stays text: the markup in a point is never parsed', async () => {
@@ -79,32 +131,30 @@ describe('Home: numbered points and buttons', () => {
     expect(first.children.every((c) => c.tag === undefined || c.tag !== 'b')).toBe(true);
   });
 
-  it('clicking a button sends the exact reference and verb, says what was done, and shows the point as done', async () => {
+  it('clicking a button sends the exact reference and verb, says what was done, and the fact says so instead of offering buttons', async () => {
     const { page, svc } = await start();
     await ask(page);
-    const pay = buttons(lines(page, 'chat-thread')[1])[1];
-    expect(pay.textContent).toBe('pay');
-    expect(pay.getAttribute('aria-label')).toBe('Mark this as paid: point 2');
-    pay.fire('click');
+    const button = main(lines(page, 'chat-thread')[1]);
+    expect(button.getAttribute('aria-label')).toBe('Not for me: Bins go out on Thursday');
+    button.fire('click');
     await settle();
-    expect(svc.bodies('POST /api/facts/resolve')).toEqual([{ scope: { kind: 'circle', circleId: C2 }, id: 'bins-1', verb: 'pay' }]);
-    const rows = page.el('chat-thread').children.map((row) => row.querySelector('[data-slot="text"]').textContent);
-    expect(rows.at(-1)).toBe('Mark this as paid: done for point 2; it will stay out of your checks.');
+    expect(svc.bodies('POST /api/facts/resolve')).toEqual([{ scope: { kind: 'circle', circleId: C2 }, id: 'bins-1', verb: 'clear' }]);
+    expect(said(page).at(-1)).toBe('Clear this for me: done for point 2; it will stay out of your checks.');
     const views = lines(page, 'chat-thread').map(lineView);
-    expect(views[1].done).toBe(true);
-    expect(views[0].done).toBe(false);
+    expect(views[1].facts[0]).toMatchObject({ main: '', more: [], state: 'Hidden for you' });
+    expect(views[0].facts[0].state).toBe('');
   });
 
   it('the buttons are off while a request is out', async () => {
     let release;
     const { page } = await start({ resolve: () => new Promise((r) => (release = () => r({ status: 200, body: { resolved: { fact: FACT_C1, verb: 'pay', effect: 'clear', result: 'hidden' } } }))) });
     await ask(page);
-    buttons(lines(page, 'chat-thread')[0])[1].fire('click');
+    main(lines(page, 'chat-thread')[0]).fire('click');
     await new Promise((r) => setTimeout(r, 0));
-    expect(buttons(lines(page, 'chat-thread')[2]).every((b) => b.disabled)).toBe(true);
+    expect(main(lines(page, 'chat-thread')[2]).disabled).toBe(true);
     release();
     await settle();
-    expect(buttons(lines(page, 'chat-thread')[2]).every((b) => b.disabled)).toBe(false);
+    expect(main(lines(page, 'chat-thread')[2]).disabled).toBe(false);
   });
 
   it('typing /pay 2 in either box does the same and files nothing', async () => {
@@ -128,28 +178,29 @@ describe('Home: numbered points and buttons', () => {
     expect(svc.keys().some((k) => k.includes('propose') || k.includes('resolve'))).toBe(false);
   });
 
-  it('a fact that has gone says to ask again, and the point is not marked done', async () => {
+  it('a fact that has gone says to ask again, in the thread and beside the fact, and is not marked as dealt with', async () => {
     const { page } = await start({ resolve: { status: 404, body: { error: { code: 'NOT_FOUND', message: 'no such fact' } } } });
     await ask(page);
-    buttons(lines(page, 'chat-thread')[0])[1].fire('click');
+    main(lines(page, 'chat-thread')[0]).fire('click');
     await settle();
-    const rows = page.el('chat-thread').children.map((row) => row.querySelector('[data-slot="text"]').textContent);
-    expect(rows.at(-1)).toBe('That fact is no longer there. Ask again for a fresh answer.');
-    expect(lines(page, 'chat-thread').map(lineView)[0].done).toBe(false);
+    const gone = 'That fact is no longer there. Ask again for a fresh answer.';
+    expect(said(page).at(-1)).toBe(gone);
+    expect(lineView(lines(page, 'chat-thread')[0]).facts[0]).toMatchObject({ main: 'Not for me', state: gone });
+    expect(page.focused()).toBe(main(lines(page, 'chat-thread')[0]));
   });
 
   it('with no vocabulary there are no buttons, and the answer still shows (a number is shown when a fact is behind it)', async () => {
     const { page } = await start({ verbs: { status: 500, body: { error: { message: 'x' } } } });
     await ask(page);
     const views = lines(page, 'chat-thread').map(lineView);
-    expect(views.every((v) => v.verbs.length === 0)).toBe(true);
+    expect(views.flatMap((v) => v.facts).every((f) => f.main === '' && f.more.length === 0 && f.words !== '')).toBe(true);
     expect(views[0].text).toContain('Pay for yoga');
   });
 
   it('sign-out forgets the buttons and what was done', async () => {
     const { page } = await start();
     await ask(page);
-    buttons(lines(page, 'chat-thread')[0])[0].fire('click');
+    main(lines(page, 'chat-thread')[0]).fire('click');
     await settle();
     page.el('logout')?.fire?.('click');
     await settle();
@@ -159,31 +210,51 @@ describe('Home: numbered points and buttons', () => {
 
 describe('a circle screen: the same, for that circle', () => {
   const only = (facts) => ({ points: [point('Pay for yoga', facts), point('No fact', [])] });
-  it('the owner is offered remove; a member and an observer are not, and an observer can still pay', async () => {
-    for (const [role, want] of [['owner', ['clear', 'pay', 'remove']], ['manager', ['clear', 'pay']], ['member', ['clear', 'pay']], ['observer', ['clear', 'pay']]]) {
+  it('the owner is offered Remove for everyone, behind More; a manager, a member and an observer are not, and an observer can still hide', async () => {
+    for (const [role, more] of [['owner', ['Remove for everyone']], ['manager', []], ['member', []], ['observer', []]]) {
       const { page, svc } = await start({ ...only([FACT_C1]), scopes: [OWN, circle(C1, 'Yoga', role)] }, `#/circle/${C1}`);
       page.el('circle-pulse').fire('click');
       await settle();
       const views = lines(page, 'circle-thread').map(lineView);
       expect(views[0].num, role).toBe('1.');
-      expect(views[0].verbs, role).toEqual(want);
-      expect(views[1].verbs, role).toEqual([]);
+      expect(views[0].facts, role).toEqual([{ num: '1.1', words: 'Yoga costs <b>£5</b>', main: 'Not for me', more, state: '' }]);
+      expect(views[1].details, role).toBe(false);
       expect(svc.keys().filter((k) => k === 'GET /api/facts/verbs'), role).toHaveLength(1);
     }
   });
 
-  it('clicking pay on a circle point resolves that fact, and typing /pay 1 in the update box does too, filing nothing', async () => {
+  it('VR-AC-14: pay has no button, and typing /pay 1 in the update box resolves that fact, filing nothing; so does the button', async () => {
     const { page, svc } = await start(only([FACT_C1]), `#/circle/${C1}`);
     page.el('circle-pulse').fire('click');
     await settle();
-    buttons(lines(page, 'circle-thread')[0])[1].fire('click');
+    page.el('circle-update-text').value = '/pay 1';
+    page.el('circle-update-form').fire('submit');
     await settle();
     expect(svc.bodies('POST /api/facts/resolve')).toEqual([{ scope: { kind: 'circle', circleId: C1 }, id: 'yoga-1', verb: 'pay' }]);
-    expect(lines(page, 'circle-thread').map(lineView)[0].done).toBe(true);
-    page.el('circle-update-text').value = '/clear 1';
-    page.el('circle-update-form').fire('submit');
+    expect(lineView(lines(page, 'circle-thread')[0]).facts[0].state).toBe('Hidden for you');
+    page.el('circle-pulse').fire('click');
+    await settle();
+    const second = lines(page, 'circle-thread').filter((l) => at(l, 'text').textContent === 'Pay for yoga')[1];
+    main(second).fire('click');
     await settle();
     expect(svc.bodies('POST /api/facts/resolve').map((b) => b.verb)).toEqual(['pay', 'clear']);
     expect(svc.keys().some((k) => k.includes('propose'))).toBe(false);
+  });
+});
+
+describe('which buttons a fact has (R-025 A5, A7)', () => {
+  const own = { scope: { kind: 'personal' } };
+  const theirs = { scope: { kind: 'circle' } };
+  it('only labelled verbs; the first that hides is the main one; removing needs the right; your own brain has Delete alone', () => {
+    expect(factButtons(theirs, VERBS, true)).toEqual({ main: VERBS[0], more: [VERBS[2]] });
+    expect(factButtons(theirs, VERBS, false)).toEqual({ main: VERBS[0], more: [] });
+    expect(factButtons(own, VERBS, true)).toEqual({ main: { ...VERBS[0], label: 'Delete' }, more: [] });
+    const plain = VERBS.map(({ name, effect, help }) => ({ name, effect, help })); // an older verbs.json
+    expect([factButtons(theirs, plain, true), factButtons(own, plain, true)]).toEqual([{ main: undefined, more: [] }, { main: undefined, more: [] }]);
+    const paid = { ...VERBS[1], label: 'I paid' };
+    expect(factButtons(theirs, [VERBS[0], paid, VERBS[2]], true).more).toEqual([paid, VERBS[2]]);
+  });
+  it('a fact is said by its summary, else its title, else plainly', () => {
+    expect([factText({ title: 't', summary: 's' }), factText({ title: 't', summary: '' }), factText({ title: '', summary: '' })]).toEqual(['s', 't', 'A fact with no words']);
   });
 });

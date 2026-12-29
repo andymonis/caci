@@ -118,18 +118,18 @@ export function mountCircleChat(document, notes, onSignedOut, ledger, facts, ent
     preview.error.textContent = message;
     preview.error.hidden = message === '';
   };
-  const showSource = async (id, index) => {
+  const showSource = async (id, index, factIndex) => {
     if (active === undefined) return;
-    const result = await active.showSource(id, index);
+    const result = await active.showSource(id, index, factIndex);
     if (result.ok) drawer.focusLast();
   };
   const applyVerb = async (name, id, line, factIndex) => {
     if (active === undefined) return;
     await active.applyVerb(name, id, line, factIndex); // its failures are in the thread
   };
-  const drawer = createThreadDrawer({ thread: $('circle-thread'), msgTemplate: $('msg-template'), lineTemplate: $('msg-line-template'), onShowSource: ledger === undefined ? undefined : showSource, verbTemplate: facts === undefined ? undefined : $('verb-button-template'), onVerb: facts === undefined ? undefined : applyVerb });
+  const drawer = createThreadDrawer({ thread: $('circle-thread'), msgTemplate: $('msg-template'), lineTemplate: $('msg-line-template'), factTemplate: $('fact-template'), onShowSource: ledger === undefined ? undefined : showSource, verbTemplate: facts === undefined ? undefined : $('verb-button-template'), onVerb: facts === undefined ? undefined : applyVerb });
   // only the circle's owner may remove a fact for everyone (the service decides in the end)
-  const verbsFor = (state) => ({ items: state.verbs.items, doneCount: state.resolved.length, canRemove: () => activeRole === 'owner', isResolved: (id, line, factIndex) => active?.isResolved(id, line, factIndex) === true });
+  const verbsFor = (state) => ({ items: state.verbs.items, doneCount: state.resolved.length, canRemove: () => activeRole === 'owner', outcomeOf: (id, line, factIndex) => active?.outcomeOf(id, line, factIndex) });
 
   const sessions = new Map(); // circle id -> { session, name, canCapture, role }
   let active;

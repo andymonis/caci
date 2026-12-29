@@ -63,8 +63,8 @@ export function createChatSession({ notes, ledger, facts, onSignedOut, timeZone 
   let mode = { status: 'unknown', value: null, error: null };
   let messages = [];
   let verbs = { status: 'unknown', items: Object.freeze([]) };
-  /** Points already dealt with, as `messageId:lineIndex:factIndex`: in memory with the answer, gone with it. */
-  const resolved = new Set();
+  /** Facts already dealt with, as `messageId:lineIndex:factIndex` -> 'hidden' or 'deleted', what the service did: in memory with the answer, gone with it. */
+  const resolved = new Map();
   /** The note waiting for its person to say who will see each fact (R-030 D13): the service's proposal, or nothing. */
   let pending = null;
   const place = circle === undefined ? undefined : Object.freeze({ circleId: circle.circleId, circleName: circle.circleName, canCapture: circle.canCapture === true, individual: circle.individual === true });
@@ -75,7 +75,7 @@ export function createChatSession({ notes, ledger, facts, onSignedOut, timeZone 
       mode: Object.freeze({ ...mode }),
       messages: Object.freeze([...messages]),
       verbs: Object.freeze({ status: verbs.status, items: verbs.items }),
-      resolved: Object.freeze([...resolved]),
+      resolved: Object.freeze([...resolved.keys()]),
       busy,
       circle: place,
       pending,
@@ -224,7 +224,7 @@ export function createChatSession({ notes, ledger, facts, onSignedOut, timeZone 
         say('cacci', 'error', words(r.error));
         return Object.freeze({ ok: false, kind: r.error.kind, message: r.error.message });
       }
-      resolved.add(`${messageId}:${lineIndex}:${factIndex}`);
+      resolved.set(`${messageId}:${lineIndex}:${factIndex}`, r.value.result);
       const done = r.value.result === 'deleted' ? 'the fact was removed' : 'it will stay out of your checks';
       say('cacci', 'resolved', `${verb.help.replace(/\.$/, '')}: done for point ${label}; ${done}.`);
       return Object.freeze({ ok: true, result: r.value.result });
@@ -422,17 +422,23 @@ export function createChatSession({ notes, ledger, facts, onSignedOut, timeZone 
     isResolved(messageId, lineIndex, factIndex = 0) {
       return resolved.has(`${messageId}:${lineIndex}:${factIndex}`);
     },
+    /** What was done with it: 'hidden', 'deleted', or undefined when nothing was. */
+    outcomeOf(messageId, lineIndex, factIndex = 0) {
+      return resolved.get(`${messageId}:${lineIndex}:${factIndex}`);
+    },
     /** Whether a line of an answer has facts behind it that can be traced. */
     canShowSource(messageId, lineIndex) {
       if (ledger === undefined || typeof ledger.source !== 'function') return false;
       const m = messages.find((x) => x.id === messageId);
       return m !== undefined && m.kind === 'answer' && Number.isInteger(lineIndex) && (m.lineFacts[lineIndex]?.length ?? 0) > 0;
     },
-    /** Adds to the thread who entered the facts behind one line of an answer, when, and their words (R-017). */
-    async showSource(messageId, lineIndex) {
+    /** Adds to the thread who entered the facts behind one line of an answer (or only the one numbered `factIndex`), when, and their words (R-017). */
+    async showSource(messageId, lineIndex, factIndex) {
       if (busy) return BUSY;
       if (!this.canShowSource(messageId, lineIndex)) return Object.freeze({ ok: false, kind: 'invalid', message: 'There is nothing to trace for that line.' });
-      const facts = messages.find((x) => x.id === messageId).lineFacts[lineIndex];
+      const behind = messages.find((x) => x.id === messageId).lineFacts[lineIndex];
+      const facts = factIndex === undefined ? behind : behind.slice(factIndex, factIndex + 1);
+      if (facts.length === 0) return Object.freeze({ ok: false, kind: 'invalid', message: 'There is nothing to trace for that line.' });
       return exclusive(async (mine) => {
         const blocks = [];
         for (const f of facts) {

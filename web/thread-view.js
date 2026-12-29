@@ -1,9 +1,36 @@
 // Draws a chat thread (R-016) into a list: one row per message cloned from the page's templates, everything set as text. Shared by the
 // Home chat and the circle screens so they cannot drift. Returns a function that draws a state and skips a redraw when nothing changed.
+//
+// An answer reads as plain text (R-025 A4): each point that has facts behind it has one control, **Details**, closed at first. It lists
+// the facts in words, each with its number (what `/clear 3.1` means), one main button and, behind **More**, the rest. What is open is
+// kept here, so a redraw changes neither that, nor the scrolling, nor where the focus is.
 
 import { messageClass } from './chat-view.js';
 
-export function createThreadDrawer({ thread, msgTemplate, lineTemplate, onShowSource, verbTemplate, onVerb }) {
+/** The button in the person's own brain, where `clear` and `remove` both delete (R-025 A7). */
+export const DELETE_LABEL = 'Delete';
+/** What a fact's row says once it is dealt with, by what the service did. */
+export const DEALT_WITH = Object.freeze({ hidden: 'Hidden for you', deleted: 'Deleted' });
+
+/** A fact in words: its summary, which names its subject, or its title. */
+export const factText = (fact) => fact.summary || fact.title || 'A fact with no words';
+
+/**
+ * The buttons a fact has: `main`, or none, and `more`. Only verbs with a label have one (R-025 A7). Your own brain has the one button,
+ * Delete; elsewhere the first verb that hides is the main one, and a verb that deletes is offered only to someone who may.
+ */
+export function factButtons(fact, items, mayRemove) {
+  const labelled = items.filter((v) => typeof v.label === 'string');
+  const hides = labelled.filter((v) => v.effect === 'clear');
+  const removes = labelled.filter((v) => v.effect === 'remove');
+  if (fact.scope.kind === 'personal') {
+    const verb = hides[0] ?? removes[0];
+    return { main: verb === undefined ? undefined : { ...verb, label: DELETE_LABEL }, more: [] };
+  }
+  return { main: hides[0], more: [...hides.slice(1), ...(mayRemove ? removes : [])] };
+}
+
+export function createThreadDrawer({ thread, msgTemplate, lineTemplate, factTemplate, onShowSource, verbTemplate, onVerb }) {
   const clone = (template) => template.content.firstElementChild.cloneNode(true);
   const slot = (row, name) => {
     const found = row.querySelector(`[data-slot="${name}"]`);
@@ -12,26 +39,95 @@ export function createThreadDrawer({ thread, msgTemplate, lineTemplate, onShowSo
   };
   let drawn = '';
   let drawnRows = [];
+  let lastMessage = 0;
+  /** What is open, as `messageId:line` for Details and `messageId:line:fact` for More. */
+  const open = new Set();
+  /** The fact whose button was pressed: its row takes the focus back once the answer is in, as a redraw loses it. */
+  let acted;
+  let landing;
+
+  /** Makes a button show or hide a part of the page in place, without drawing the thread again. */
+  function toggles(button, part, key) {
+    const show = (yes) => {
+      part.hidden = !yes;
+      button.setAttribute('aria-expanded', yes ? 'true' : 'false');
+    };
+    show(open.has(key));
+    button.addEventListener('click', () => {
+      if (open.has(key)) open.delete(key);
+      else open.add(key);
+      show(open.has(key));
+    });
+  }
+
+  function factRow(message, index, fact, factIndex, busy, verbs, failure) {
+    const row = clone(factTemplate);
+    const key = `${message.id}:${index}:${factIndex}`;
+    const words = factText(fact);
+    slot(row, 'number').textContent = `${index + 1}.${factIndex + 1}`;
+    slot(row, 'words').textContent = words;
+    const said = [...words].slice(0, 80).join('');
+    const main = slot(row, 'main');
+    const more = slot(row, 'more');
+    const extra = slot(row, 'extra');
+    const state = slot(row, 'state');
+    const act = (button, verb) => {
+      button.textContent = verb.label;
+      button.disabled = busy;
+      button.setAttribute('aria-label', `${verb.label}: ${said}`);
+      button.addEventListener('click', () => {
+        acted = key;
+        onVerb(verb.name, message.id, index, factIndex);
+      });
+    };
+    const outcome = verbs?.outcomeOf?.(message.id, index, factIndex);
+    const offered = outcome === undefined && verbTemplate && typeof onVerb === 'function' ? factButtons(fact, verbs?.items ?? [], verbs?.canRemove?.(fact) === true) : { main: undefined, more: [] };
+    main.hidden = offered.main === undefined;
+    if (offered.main !== undefined) act(main, offered.main);
+    const extras = offered.more.map((verb) => {
+      const button = clone(verbTemplate);
+      act(button, verb);
+      return button;
+    });
+    const source = slot(row, 'source');
+    source.hidden = typeof onShowSource !== 'function' || outcome === 'deleted';
+    if (!source.hidden) {
+      source.disabled = busy;
+      source.setAttribute('aria-label', `Show the source: ${said}`);
+      source.addEventListener('click', () => onShowSource(message.id, index, factIndex));
+    }
+    slot(row, 'verbs').replaceChildren(...extras);
+    more.hidden = extras.length === 0 && source.hidden;
+    more.setAttribute('aria-label', `More: ${said}`);
+    toggles(more, extra, key);
+    if (more.hidden) extra.hidden = true;
+    // a press that failed says why here too: the thread's own message is at the bottom, which may be out of sight
+    const failed = acted === key && !busy ? failure : '';
+    state.textContent = outcome === undefined ? failed : DEALT_WITH[outcome];
+    state.hidden = state.textContent === '';
+    if (acted === key) landing = outcome === undefined ? (main.hidden ? more : main) : state;
+    return row;
+  }
+
   return {
     /**
-     * Draws the messages; the same last message, count and busy state draws nothing again. `busy` disables the Show the source buttons and
-     * the verb buttons. `verbs` (R-025) is what to offer on a point of an answer: `{ items, canRemove(fact), isResolved(messageId, line, fact) }`,
-     * where `items` are the service's `{ name, effect, help }` and a resolved fact shows as done instead of buttons.
+     * Draws the messages; the same last message, count and busy state draws nothing again. `busy` disables the buttons that ask the service.
+     * `verbs` (R-025) is what to offer on a fact: `{ items, canRemove(fact), outcomeOf(messageId, line, fact), doneCount }`, where `items`
+     * are the service's `{ name, effect, help, label? }` and a fact that has been dealt with says so instead of offering buttons.
      */
     draw(messages, busy = false, verbs = undefined) {
       const last = messages.at(-1);
-      const offered = verbs?.items ?? [];
-      const doneCount = verbs?.doneCount ?? 0;
-      const key = `${messages.length}:${last ? last.id : 0}:${busy ? 'b' : ''}:${offered.length}:${doneCount}`;
+      const key = `${messages.length}:${last ? last.id : 0}:${busy ? 'b' : ''}:${(verbs?.items ?? []).length}:${verbs?.doneCount ?? 0}`;
       if (key === drawn) return;
       drawn = key;
+      landing = undefined;
       const rows = messages.map((message) => {
         const row = clone(msgTemplate);
         row.setAttribute('class', messageClass(message));
         if (message.kind === 'source') row.setAttribute('tabindex', '-1');
         slot(row, 'text').textContent = message.text;
         const lines = slot(row, 'lines');
-        // an answer's points are numbered when any of them has a fact behind it, so `/pay 2` and the buttons name the same point
+        // an answer's points are numbered when any of them has a fact behind it, so `/pay 2` and the page name the same point
         const numbered = message.kind === 'answer' && (message.lineFacts ?? []).some((facts) => facts.length > 0);
         lines.replaceChildren(
           ...message.lines.map((line, index) => {
@@ -42,38 +138,14 @@ export function createThreadDrawer({ thread, msgTemplate, lineTemplate, onShowSo
               number.hidden = !numbered;
               number.textContent = numbered ? `${index + 1}.` : '';
             }
-            const verbSlot = item.querySelector('[data-slot="verbs"]');
+            const details = item.querySelector('[data-slot="details"]');
             const facts = message.kind === 'answer' ? (message.lineFacts?.[index] ?? []) : [];
-            if (verbSlot && verbTemplate && typeof onVerb === 'function' && offered.length > 0 && facts.length > 0) {
-              const buttons = [];
-              let allDone = true;
-              facts.forEach((fact, factIndex) => {
-                if (verbs.isResolved?.(message.id, index, factIndex)) return;
-                allDone = false;
-                const label = facts.length > 1 ? `${index + 1}.${factIndex + 1}` : String(index + 1);
-                for (const verb of offered) {
-                  if (verb.effect === 'remove' && verbs.canRemove?.(fact) !== true) continue; // only an owner may remove a fact for everyone
-                  const button = clone(verbTemplate);
-                  button.textContent = facts.length > 1 ? `${verb.name} ${label}` : verb.name;
-                  button.disabled = busy;
-                  button.setAttribute('aria-label', `${verb.help.replace(/\.$/, '')}: point ${label}`);
-                  button.addEventListener('click', () => onVerb(verb.name, message.id, index, factIndex));
-                  buttons.push(button);
-                }
-              });
-              if (allDone) verbSlot.textContent = 'Done';
-              else verbSlot.replaceChildren(...buttons);
-              verbSlot.hidden = !allDone && buttons.length === 0;
-            }
-            const button = item.querySelector('[data-slot="source"]');
-            if (button) {
-              const traceable = typeof onShowSource === 'function' && message.kind === 'answer' && (message.lineFacts?.[index]?.length ?? 0) > 0;
-              button.hidden = !traceable;
-              if (traceable) {
-                button.disabled = busy;
-                button.setAttribute('aria-label', `Show the source of: ${[...line].slice(0, 80).join('')}`);
-                button.addEventListener('click', () => onShowSource(message.id, index));
-              }
+            if (details && factTemplate && facts.length > 0) {
+              const list = slot(item, 'facts');
+              details.hidden = false;
+              details.setAttribute('aria-label', `Details: ${[...line].slice(0, 80).join('')}`);
+              list.replaceChildren(...facts.map((fact, factIndex) => factRow(message, index, fact, factIndex, busy, verbs, last.kind === 'error' ? last.text : '')));
+              toggles(details, list, `${message.id}:${index}`);
             }
             return item;
           }),
@@ -85,8 +157,17 @@ export function createThreadDrawer({ thread, msgTemplate, lineTemplate, onShowSo
         return row;
       });
       drawnRows = rows;
+      const was = thread.scrollTop;
       thread.replaceChildren(...rows);
-      thread.scrollTop = thread.scrollHeight;
+      const grew = (last ? last.id : 0) !== lastMessage;
+      lastMessage = last ? last.id : 0;
+      thread.scrollTop = grew && acted === undefined ? thread.scrollHeight : was; // something new to read moves the thread; a fact's own button does not
+      if (!busy && acted !== undefined) {
+        acted = undefined;
+        // give the focus back, unless the person has moved on to something else meanwhile
+        const page = thread.ownerDocument;
+        if (!page || !page.activeElement || page.activeElement === page.body) landing?.focus({ preventScroll: true });
+      }
     },
     /** Puts the focus on the newest message that has a source in it (so a person who asked for the source is taken to it). */
     focusLast() {
@@ -97,6 +178,9 @@ export function createThreadDrawer({ thread, msgTemplate, lineTemplate, onShowSo
     clear() {
       drawn = '';
       drawnRows = [];
+      lastMessage = 0;
+      open.clear();
+      acted = undefined;
       thread.replaceChildren();
     },
   };
