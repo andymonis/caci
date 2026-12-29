@@ -1,6 +1,6 @@
 # Types: What Kind of Thing a Fact Is, and Done — Specification
 
-**ID:** R-031. **Status: proposed 2026-12-26; the owner has agreed the five types (D7) and the $3 limit for the wider scope (2026-12-26); the rest is to be confirmed when it is planned. Nothing is built.** It replaces the first draft of this spec, "Open Issues and Done" (2026-12-24), and takes it in. D1 to D6 and the principle are the owner's (2026-12-24 to 26); the rest is proposed. Its companion is Amendment 1 of [R-025](R-025-verbs-and-resolution.md) (a readable Pulse, and "not for me, this time"), whose Part 1 is built first, as the buttons here live in its Details. **The payment ledger is not in this spec**; it gets its own afterwards.
+**ID:** R-031. **Status: proposed 2026-12-26; the owner has agreed the five types (D7) and the $3 limit for the wider scope (2026-12-26); the rest is to be confirmed when it is planned. Nothing is built.** It replaces the first draft of this spec, "Open Issues and Done" (2026-12-24), and takes it in. D1 to D6, D29 and the principle are the owner's (2026-12-24 to 29); the rest is proposed. Its companion is Amendment 1 of [R-025](R-025-verbs-and-resolution.md) (a readable Pulse, and "not for me, this time"), whose Part 1 is built first, as the buttons here live in its Details. **The payment ledger is not in this spec**; it gets its own afterwards.
 
 ## Principle (owner, 2026-12-24)
 
@@ -52,6 +52,7 @@ This spec gives each fact one **type** from a short fixed list. A **category** s
 | D26 | **Agents** see the type and state, and cannot close, reopen or retype. | R-025 D13: an agent never edits a circle brain. |
 | D27 | **No automatic backfill.** Facts already filed read as `note`; an owner or manager can give one a type in Details (D16). | As R-028 D4. |
 | D28 | **Out of scope:** the payment ledger; types made by users or operators; who is responsible, priority, sub-tasks, reminders, boards; merging categories about the same subject (R-021). | CaCi is the brain, not a task manager. |
+| D29 | **Owner: a summary**, `/summary` in a circle or on Home, and `/summary yoga` about one subject: **what is true now**, as one short paragraph, then **what changed** (each replaced value, with its date), then what is still open. Unlike the lists it **asks the model**, so it counts towards the hourly limit and is metered as a check. It says what it assumed ("the correction only mentions the day"). | From the owner's comparison with Opus on the same messages (2026-12-29): a clear summary was the best part, and CaCi has none; a Pulse is only about what needs attention. |
 
 **Two earlier decisions change, to be confirmed with this spec.** R-009 kept tasks and actions out of the brain; the owner relaxed that on 2026-10-22 for follow-up actions with no deadline, and this goes further. R-028 D16 left out an open or done state on facts; this adds it.
 
@@ -83,6 +84,7 @@ When two fit: money makes it a `payment`; something to do makes it a `task`, eve
 | TY-10 | The Brain and the export show each fact's type and state. |
 | TY-11 | The free demo model gives types to plainly worded notes and closes tasks, so the flow can be tried without cost. |
 | TY-12 | The quick commands are listed by `/help` and in the README. |
+| TY-13 | A summary is made from the facts the person may read, chosen as for a question and bounded as one is; it cites its facts like any answer, says when some were left out, and is not saved. |
 
 ## Acceptance criteria
 
@@ -101,6 +103,7 @@ When two fit: money makes it a `payment`; something to do makes it a `task`, eve
 | TY-AC-11 | A half-formed thought is filed as a note, with no question asked and no extra step. |
 | TY-AC-12 | A note given the type `task` afterwards appears in `/tasks` and, while open, in the Pulse. |
 | TY-AC-13 | On the paid run, nothing is closed that the notes do not settle. Wrong types and categories named after a kind are counted and explained to the owner. |
+| TY-AC-14 | Given the owner's five yoga messages sent one at a time, `/summary` gives Friday, 7pm, 45 minutes, the village hub at Christ Church, a water bottle and the mats, and says the day changed from Thursday. |
 
 ## Threats and controls (covering tests to be named when built)
 
@@ -132,5 +135,5 @@ A new brain-eval scenario based on the HydraRide transcript, with **invented nam
 2. The index, and the quick commands with their lists.
 3. The closed state, the change log migration, Done, Answered, Undo and correcting a type.
 4. Closing by note, with the preview and the member's case.
-5. Checks and answers.
+5. Checks, answers and `/summary`.
 6. The scenario, the paid run, the security review, the README and the owner's hand check.
