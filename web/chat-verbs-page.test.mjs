@@ -19,7 +19,7 @@ const FACT_OWN = { scope: { kind: 'personal' }, id: 'note-9', title: 'Dentist on
 const point = (text, facts) => ({ text, sources: [{ kind: 'personal' }], facts });
 const answer = (points) => ({ status: 200, body: { status: { headline: 'This week.', points, nothing: points.length === 0, generatedAt: 1, mode: 'demo', entriesUsed: 1, entriesLeftOut: 0, entriesResolved: 0 } } });
 
-function service({ scopes = [OWN, circle(C1, 'Yoga', 'owner'), circle(C2, 'Club', 'member')], points = [point('Pay for yoga <b>now</b>', [FACT_C1]), point('Bins on Thursday', [FACT_C2]), point('Dentist on Friday', [FACT_OWN]), point('Two facts', [FACT_C1, FACT_C2]), point('No fact', [])], verbs, resolve } = {}) {
+function service({ scopes = [OWN, circle(C1, 'Yoga', 'owner'), circle(C2, 'Club', 'member')], points = [point('Pay for yoga <b>now</b>', [FACT_C1]), point('Bins on Thursday', [FACT_C2]), point('Dentist on Friday', [FACT_OWN]), point('Two facts', [FACT_C1, FACT_C2]), point('No fact', [])], verbs, resolve, unresolve } = {}) {
   const calls = [];
   const fetchFn = async (path, init) => {
     const key = `${init.method} ${path}`;
@@ -31,6 +31,7 @@ function service({ scopes = [OWN, circle(C1, 'Yoga', 'owner'), circle(C2, 'Club'
       'GET /api/facts/verbs': verbs ?? { status: 200, body: { items: VERBS } },
       'POST /api/status': answer(points),
       'POST /api/facts/resolve': resolve ?? ((c) => { const b = c.at(-1).body; return { status: 200, body: { resolved: { fact: { scope: b.scope, id: b.id }, verb: b.verb, effect: b.verb === 'remove' ? 'remove' : 'clear', result: b.verb === 'remove' || b.scope.kind === 'personal' ? 'deleted' : 'hidden' } } }; }),
+      'POST /api/facts/unresolve': unresolve ?? ((c) => { const b = c.at(-1).body; return { status: 200, body: { unresolved: { fact: { scope: b.scope, id: b.id } } } }; }),
       'POST /api/logout': { status: 204 },
     };
     const entry = table[key] ?? { status: 401, body: { error: { code: 'UNAUTHENTICATED', message: 'not signed in' } } };
@@ -331,6 +332,55 @@ describe('a delete asks first, in the page (R-025 A8, VR-FR-16)', () => {
     await ask(page, 'What else?');
     expect(question(page, 0)).toBe('');
     expect(svc.bodies(RESOLVE)).toHaveLength(1);
+  });
+});
+
+describe('undo in place (R-025 A9)', () => {
+  const row = (page, line, fact = 0) => factRows(lines(page, 'chat-thread')[line])[fact];
+  const UNDO = 'POST /api/facts/unresolve';
+
+  it('a fact hidden by the button or by typing says Hidden for you, with Undo, which brings its buttons back wherever it is shown', async () => {
+    const { page, svc } = await start();
+    await ask(page);
+    main(lines(page, 'chat-thread')[1]).fire('click');
+    await settle();
+    await send(page, '/pay 4.2'); // the same fact, in another point
+    for (const r of [row(page, 1), row(page, 3, 1)]) {
+      expect(factView(r)).toMatchObject({ main: '', state: 'Hidden for you' });
+      expect([at(r, 'undo').hidden, at(r, 'undo').textContent, at(r, 'undo').getAttribute('aria-label')]).toEqual([false, 'Undo', 'Undo: Bins go out on Thursday']);
+    }
+    at(row(page, 1), 'undo').fire('click');
+    await settle();
+    expect(svc.bodies(UNDO)).toEqual([{ scope: { kind: 'circle', circleId: C2 }, id: 'bins-1' }]);
+    for (const r of [row(page, 1), row(page, 3, 1)]) {
+      expect(factView(r)).toMatchObject({ main: 'Not for me', state: '' });
+      expect(at(r, 'undo').hidden).toBe(true);
+    }
+    expect(page.focused()).toBe(main(lines(page, 'chat-thread')[1]));
+    expect(said(page).at(-1)).toBe('Undone: it will be in your checks again.');
+  });
+
+  it('a failed undo says so beside the fact and in the thread, and the fact stays hidden', async () => {
+    const { page } = await start({ unresolve: { status: 500, body: { error: { code: 'X', message: 'x' } } } });
+    await ask(page);
+    main(lines(page, 'chat-thread')[1]).fire('click');
+    await settle();
+    at(row(page, 1), 'undo').fire('click');
+    await settle();
+    expect(said(page).at(-1)).toMatch(/^Not undone: /);
+    expect(factView(row(page, 1)).state).toBe(`Hidden for you. ${said(page).at(-1)}`);
+    expect(at(row(page, 1), 'undo').hidden).toBe(false);
+  });
+
+  it('a deleted fact offers no Undo', async () => {
+    const { page, svc } = await start();
+    await ask(page);
+    main(lines(page, 'chat-thread')[2]).fire('click');
+    at(row(page, 2), 'yes').fire('click');
+    await settle();
+    expect(factView(row(page, 2)).state).toBe('Deleted');
+    expect(at(row(page, 2), 'undo').hidden).toBe(true);
+    expect(svc.bodies(UNDO)).toEqual([]);
   });
 });
 

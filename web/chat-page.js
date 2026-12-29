@@ -47,7 +47,7 @@ export function mountChatPage(document, notes, onSignedOut, ledger, facts, ownsC
     chat.cancelDelete();
     if (typed) typedIn.focus();
   };
-  const drawer = createThreadDrawer({ thread, msgTemplate, lineTemplate, factTemplate: $('fact-template'), onShowSource: ledger === undefined ? undefined : showSource, verbTemplate, onVerb: facts === undefined ? undefined : applyVerb, onConfirm: () => void chat.confirmDelete(), onCancel: cancelDelete });
+  const drawer = createThreadDrawer({ thread, msgTemplate, lineTemplate, factTemplate: $('fact-template'), onShowSource: ledger === undefined ? undefined : showSource, verbTemplate, onVerb: facts === undefined ? undefined : applyVerb, onConfirm: () => void chat.confirmDelete(), onCancel: cancelDelete, onUndo: (id, line, factIndex) => void chat.undo(id, line, factIndex) });
   // what the verb buttons need: the service's vocabulary, who may remove (your own brain, or a circle you own), and what is done
   const verbsFor = (state) => ({ items: state.verbs.items, doneCount: state.resolved.length, asking: state.asking, canRemove: (fact) => fact.scope.kind === 'personal' || ownsCircle(fact.scope.circleId), outcomeOf: (id, line, factIndex) => chat.outcomeOf(id, line, factIndex) });
 

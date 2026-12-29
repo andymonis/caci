@@ -36,7 +36,7 @@ export function factButtons(fact, items, mayRemove) {
   return { main: hides[0], more: [...hides.slice(1), ...(mayRemove ? removes : [])] };
 }
 
-export function createThreadDrawer({ thread, msgTemplate, lineTemplate, factTemplate, onShowSource, verbTemplate, onVerb, onConfirm, onCancel }) {
+export function createThreadDrawer({ thread, msgTemplate, lineTemplate, factTemplate, onShowSource, verbTemplate, onVerb, onConfirm, onCancel, onUndo }) {
   const clone = (template) => template.content.firstElementChild.cloneNode(true);
   const slot = (row, name) => {
     const found = row.querySelector(`[data-slot="${name}"]`);
@@ -114,8 +114,18 @@ export function createThreadDrawer({ thread, msgTemplate, lineTemplate, factTemp
     // a press that failed says why here too: the thread's own message is at the bottom, which may be out of sight
     const mine = acted?.key === key;
     const failed = mine && !busy && last?.kind === 'error' && last.id > acted.after ? last.text : '';
-    state.textContent = outcome === undefined ? failed : DEALT_WITH[outcome];
+    state.textContent = outcome === undefined ? failed : `${DEALT_WITH[outcome]}${failed === '' ? '' : `. ${failed}`}`;
     state.hidden = state.textContent === '';
+    const undo = slot(row, 'undo');
+    undo.hidden = outcome !== 'hidden' || typeof onUndo !== 'function';
+    if (!undo.hidden) {
+      undo.disabled = busy;
+      undo.setAttribute('aria-label', `Undo: ${said}`);
+      undo.addEventListener('click', () => {
+        press(key, undefined);
+        onUndo(message.id, index, factIndex);
+      });
+    }
     const ask = slot(row, 'ask');
     ask.hidden = question === undefined;
     if (question !== undefined) {

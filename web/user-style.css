@@ -111,3 +111,4 @@ label.check { display: flex; gap: 0.5rem; align-items: center; min-height: 2.75r
 .facts { margin: 0.25rem 0 0.75rem; padding-left: 0.75rem; border-left: 2px solid #999; }
 .facts li { margin: 0.5rem 0; }
 .facts button { margin-right: 0.5rem; }
+.facts [data-slot="undo"]::before { content: "\00b7"; display: inline-block; margin-right: 0.35rem; }

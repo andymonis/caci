@@ -435,6 +435,30 @@ export function createChatSession({ notes, ledger, facts, onSignedOut, timeZone 
       if (verb === undefined) return invalid('There is nothing to confirm.');
       return apply(verb, asking.messageId, asking.lineIndex, asking.factIndex, { sure: true });
     },
+    /** Takes back a fact this person hid, here (R-025 A9). A deleted fact cannot come back. */
+    async undo(messageId, lineIndex, factIndex = 0) {
+      if (busy) return BUSY;
+      const fact = messages.find((m) => m.id === messageId)?.lineFacts[lineIndex]?.[factIndex];
+      if (fact === undefined || facts === undefined || resolved.get(`${messageId}:${lineIndex}:${factIndex}`) !== 'hidden') return invalid('There is nothing to undo.');
+      return exclusive(async (mine) => {
+        const r = await facts.unresolve(fact);
+        if (mine !== epoch) return DROPPED;
+        if (!r.ok) {
+          signedOut(r.error);
+          say('cacci', 'error', `Not undone: ${words(r.error)}`);
+          return Object.freeze({ ok: false, kind: r.error.kind, message: r.error.message });
+        }
+        // the same fact may be hidden in another point or an earlier answer: it is back there too
+        const same = (key) => {
+          const [m, line, index] = key.split(':').map(Number);
+          const other = messages.find((x) => x.id === m)?.lineFacts[line]?.[index];
+          return other !== undefined && other.id === fact.id && other.scope.kind === fact.scope.kind && other.scope.circleId === fact.scope.circleId;
+        };
+        for (const key of [...resolved.keys()]) if (same(key)) resolved.delete(key);
+        say('cacci', 'resolved', 'Undone: it will be in your checks again.');
+        return Object.freeze({ ok: true });
+      });
+    },
     /** Drops the delete that was asked about. Nothing is sent. */
     cancelDelete() {
       asking = null;

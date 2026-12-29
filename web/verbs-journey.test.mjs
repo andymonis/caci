@@ -103,6 +103,14 @@ describe('verbs and resolving a fact, through the pages, against the real servic
     // the next Pulse leaves it out for fay
     await pulse(fay);
     expect(cthread(fay).at(-1).text + cthread(fay).at(-1).lines.join()).not.toContain('YOGA-ONE');
+    // Undo, on the first answer, brings it back to the next Pulse; then she hides it again by its button
+    const firstFact = () => el(fay, 'circle-thread').children.flatMap((row) => row.querySelector('[data-slot="lines"]').children).find((l) => l.querySelector('[data-slot="facts"]')?.children.length > 0).querySelector('[data-slot="facts"]').children[0];
+    firstFact().querySelector('[data-slot="undo"]').fire('click');
+    await waitFor(() => idleCircle(fay) && cthread(fay).at(-1)?.text === 'Undone: it will be in your checks again.', 'the undo');
+    await pulse(fay);
+    expect(cthread(fay).at(-1).lines.join()).toContain('YOGA-ONE');
+    firstFact().querySelector('[data-slot="main"]').fire('click');
+    await waitFor(() => idleCircle(fay) && (cthread(fay).at(-1)?.text ?? '').startsWith('Clear this for me: done'), 'hiding it again');
 
     // gus (an observer) still sees it, and may deal with it for himself
     await open(gus, club);
