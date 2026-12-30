@@ -1,5 +1,5 @@
 import { err, ok, parseMutation, query, write, type GraphError, type GraphOptions, type JsonValue, type Mutation, type Result, type StorageAdapter, type WriteOutput } from '../graph_store/index.js';
-import { FACT_TYPES, factEditionProblems, isDay, isFactType, isIndexCategoryId, isTimeZone, localDay, type CategoriseOptions, type Llm, type LlmError } from '../llm/index.js';
+import { FACT_TYPES, factEditionProblems, factTypeOf, isDay, isFactType, type FactType, isIndexCategoryId, isTimeZone, localDay, type CategoriseOptions, type Llm, type LlmError } from '../llm/index.js';
 import { readCandidatesAndHistory, wordsOf, type Candidate, type CandidateOptions, type EarlierFact } from './candidates.js';
 import { audienceKey, chooseAudiences, describeAudiences, takeFor, withAudiences, type FactAudienceChoice, type FilingPeople } from './audience.js';
 import { describeConflicts, findConflicts, keepCurrent, proposedFacts } from './conflicts.js';
@@ -10,7 +10,8 @@ import { createPendingStore, type NewProposal, type PendingProposal } from './pe
 import { readCategories, readExisting } from './read-graph.js';
 import { describeSummary, summarise } from './summary.js';
 import { withMonthLinks } from './month-links.js';
-import { typesOf, withTypeLinks, withTypes, type FactTypeChoice } from './type-links.js';
+import { isCurrentFact } from './fact-state.js';
+import { retypeOps, typesOf, withTypeLinks, withTypes, type FactTypeChoice } from './type-links.js';
 import { describeEditions, editionOptions, editionsToStart, levelKey, sameLevel, takeEditions, withEditions, type EditionFiling, type FactEditionChoice } from './editions.js';
 
 /** Errors keep the type of the component that produced them; `source` says which. */
@@ -142,6 +143,19 @@ export interface Controller {
    * categories it leaves empty are tidied as for a replacement. `null` when there is no such item. A failed write changes nothing.
    */
   remove(graphId: string, itemId: string): Promise<Result<Removed | null, ControllerError>>;
+  /**
+   * Gives one filed fact another type on a person's say-so (R-031 D16): its data and its index links in one write. `null` when there is no
+   * such current fact (an earlier version is history). `changed` is false, and nothing is written, when it is that already.
+   */
+  retype(graphId: string, itemId: string, to: { readonly type: FactType; readonly open?: true }): Promise<Result<Retyped | null, ControllerError>>;
+}
+
+/** A fact whose type was asked to change: what it was, and what it is now. */
+export interface Retyped {
+  readonly item: RemovedFact;
+  readonly changed: boolean;
+  readonly from: { readonly type: FactType; readonly open?: true };
+  readonly to: { readonly type: FactType; readonly open?: true };
 }
 
 /** A person's choice for one conflict of a proposal (R-027 D15): `new` writes the note's value, `current` keeps the brain's. */
@@ -670,6 +684,29 @@ export function createController(init: ControllerInit): Controller {
     }
   }
 
+  async function retype(graphId: string, itemId: string, to: { readonly type: FactType; readonly open?: true }): Promise<Result<Retyped | null, ControllerError>> {
+    try {
+      if (!isFactType(to.type) || (to.open !== undefined && (to.open !== true || to.type !== 'payment'))) return app(appError('INVALID_INPUT', 'the type must be one of the list, and only a payment can be open'));
+      const found = await query(adapter, { version: 1, graphId, from: { partition: 'item', ids: [itemId] }, traverse: { depth: 0 }, return: { shape: 'nodes', includeData: true } }, graphOptions);
+      if (!found.ok) return graph(found.error);
+      if (!('nodes' in found.value)) return app(appError('UNEXPECTED', 'a fact listing did not return nodes'));
+      const node = found.value.nodes.find((n) => n.partition === 'item' && n.id === itemId);
+      if (node === undefined || !isCurrentFact(node.data)) return ok(null);
+      const data = (node.data ?? {}) as Record<string, unknown>;
+      const was = factTypeOf(data);
+      const from = { type: was, ...(was === 'payment' && data['open'] === true ? { open: true as const } : {}) };
+      const next = { type: to.type, ...(to.open === true ? { open: true as const } : {}) };
+      const changed = from.type !== next.type || from.open !== next.open;
+      if (changed) {
+        const written = await write(adapter, { version: 1, kind: 'mutation', graphId, createIfMissing: false, ops: retypeOps(itemId, data, next) }, graphOptions);
+        if (!written.ok) return graph(written.error);
+      }
+      return ok(Object.freeze({ item: Object.freeze({ id: itemId, ...(typeof data['title'] === 'string' ? { title: data['title'] } : {}), ...(typeof data['summary'] === 'string' ? { summary: data['summary'] } : {}) }), changed, from: Object.freeze(from), to: Object.freeze(next) }));
+    } catch {
+      return app(appError('UNEXPECTED', 'the type could not be changed'));
+    }
+  }
+
   /**
    * The earlier versions of a fact (R-027 D12): the facts marked superseded by it, and by those, followed through the categories
    * they share (a replaced fact keeps its links, and a replacement is filed under the same subject). Reads only.
@@ -705,5 +742,5 @@ export function createController(init: ControllerInit): Controller {
     return proposal === undefined ? undefined : checkChoices(proposal, choices);
   };
 
-  return Object.freeze({ propose, approve, checkChoices: refusal, revise, reviseEditions, reviseTypes, reject, get: (proposalId: string) => store.get(proposalId), remove });
+  return Object.freeze({ propose, approve, checkChoices: refusal, revise, reviseEditions, reviseTypes, reject, get: (proposalId: string) => store.get(proposalId), remove, retype });
 }

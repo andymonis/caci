@@ -99,6 +99,7 @@ export interface CaciController {
     resolutions(token: unknown, input?: unknown): Promise<Result<ResolutionsView, CaciError>>;
     resolveFact(token: unknown, input: unknown): Promise<Result<ResolvedView, CaciError>>;
     searchFacts(token: unknown, input: unknown): Promise<Result<SearchView, CaciError>>;
+    setFactType(token: unknown, input: unknown): Promise<Result<TypedView, CaciError>>;
     source(token: unknown, ref: unknown): Promise<Result<SourceView, CaciError>>;
     status(token: unknown, input: {
         readonly text?: unknown;
@@ -664,6 +665,20 @@ export interface StatusView {
 }
 
 // @public
+export interface TypedView {
+    // (undocumented)
+    readonly changed: boolean;
+    // (undocumented)
+    readonly fact: FactRef;
+    // (undocumented)
+    readonly open?: true;
+    // Warning: (ae-forgotten-export) The symbol "FactType" needs to be exported by the entry point index.d.ts
+    //
+    // (undocumented)
+    readonly type: FactType;
+}
+
+// @public
 export interface TypeView {
     // (undocumented)
     readonly fact: number;
@@ -672,8 +687,6 @@ export interface TypeView {
     readonly summary: string;
     // (undocumented)
     readonly title: string;
-    // Warning: (ae-forgotten-export) The symbol "FactType" needs to be exported by the entry point index.d.ts
-    //
     // (undocumented)
     readonly type: FactType;
 }

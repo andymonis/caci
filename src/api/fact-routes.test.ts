@@ -210,3 +210,21 @@ describe('GET /api/facts/verbs', () => {
     expect((await send(a, 'POST', '/api/facts/verbs', t.bob, {})).status).toBe(405);
   });
 });
+
+describe('POST /api/facts/type (R-031 D16)', () => {
+  it('the owner corrects it; a member gets 403, a stranger the 404 of a made-up circle, and unknown fields are refused', async () => {
+    const { a, t, circle } = await started();
+    const path = '/api/facts/type';
+    const r = await send(a, 'POST', path, t.ann, { ...ref(circle), type: 'payment', open: true });
+    expect(r.status, r.text).toBe(200);
+    expect(r.json).toEqual({ typed: { fact: { scope: { kind: 'circle', circleId: circle }, id: 'yoga-1' }, type: 'payment', open: true, changed: true } });
+    expect((await send(a, 'POST', path, t.bob, { ...ref(circle), type: 'note' })).status).toBe(403);
+    expect((await send(a, 'POST', path, t.cat, { ...ref(circle), type: 'note' })).status).toBe(403);
+    const stranger = await send(a, 'POST', path, t.eve, { ...ref(circle), type: 'note' });
+    const madeUp = await send(a, 'POST', path, t.eve, { ...ref('c9999999999999999'), type: 'note' });
+    expect([stranger.status, stranger.text]).toEqual([404, madeUp.text]);
+    expect((await send(a, 'POST', path, t.ann, { ...ref(circle), type: 'reminder' })).json.error).toMatchObject({ field: 'type' });
+    expect((await send(a, 'POST', path, t.ann, { ...ref(circle), type: 'note', force: true })).status).toBe(422);
+    expect((await send(a, 'POST', path, undefined, { ...ref(circle), type: 'note' })).status).toBe(401);
+  });
+});

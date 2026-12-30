@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { query, type Mutation, type Op } from '../graph_store/index.js';
 import { category, link, reply, setup } from './controller-fixture.test-util.js';
-import { isTypeOp, withTypeLinks } from './type-links.js';
+import { isTypeOp, typesOf, withTypeLinks } from './type-links.js';
 
 // R-031 D21, TY-09: trusted code links each fact to the index of its type, and each open one to the open index, in the same write.
 const mutation = (ops: unknown[]): Mutation => ({ version: 1, kind: 'mutation', graphId: 'notes', ops }) as unknown as Mutation;
@@ -147,5 +147,38 @@ describe('correcting a type before approval (R-031 D16)', () => {
     expect(s.controller.get(p.id)).toBe(p);
     const gone = await s.controller.reviseTypes('nope', []);
     expect(!gone.ok && gone.error.source === 'app' && gone.error.error.code).toBe('PROPOSAL_NOT_FOUND');
+  });
+});
+
+describe('correcting the type of a filed fact (R-031 D16)', () => {
+  const dataOf = async (s: Awaited<ReturnType<typeof setup>>, id: string) => {
+    const r = await query(s.inner, { version: 1, graphId: 'notes', from: { partition: 'item', ids: [id] }, traverse: { depth: 0 }, return: { shape: 'nodes', includeData: true } });
+    return r.ok && 'nodes' in r.value ? r.value.nodes[0]?.data : undefined;
+  };
+  it('moves the index links with the type in one write, and leaves the rest of the fact alone', async () => {
+    const s = await setup({ existing: EXISTING });
+    const r = await s.controller.retype('notes', 'old', { type: 'payment', open: true });
+    expect(r).toEqual({ ok: true, value: { item: { id: 'old', title: 'Toilets', summary: 'Toilets need to be resolved.' }, changed: true, from: { type: 'task' }, to: { type: 'payment', open: true } } });
+    expect(await edgesOf(s)).toEqual(['old>fact-type-open', 'old>fact-type-payment', 'old>toilets']);
+    expect(await dataOf(s, 'old')).toEqual({ ...TOILETS.data, type: 'payment', open: true });
+    expect((await s.controller.retype('notes', 'old', { type: 'payment' })).ok).toBe(true); // paid after all: no longer open
+    expect(await edgesOf(s)).toEqual(['old>fact-type-payment', 'old>toilets']);
+    expect((await s.controller.retype('notes', 'old', { type: 'note' })).ok).toBe(true);
+    expect(await edgesOf(s)).toEqual(['old>toilets']);
+    expect(typesOf(mutation([fact('old', (await dataOf(s, 'old')) as never)]))).toEqual([{ item: 'old', type: 'note' }]);
+  });
+  it('an old fact with no type can be given one, and joins its lists', async () => {
+    const s = await setup({ existing: [category('toilets'), fact('plain'), link('plain', 'toilets')] });
+    expect(await s.controller.retype('notes', 'plain', { type: 'task' })).toMatchObject({ ok: true, value: { changed: true, from: { type: 'note' }, to: { type: 'task' } } });
+    expect(await edgesOf(s)).toEqual(['plain>fact-type-open', 'plain>fact-type-task', 'plain>toilets']);
+  });
+  it('the type it has already changes nothing; a made-up fact and an earlier version are not there; a bad type is refused', async () => {
+    const s = await setup({ existing: [...EXISTING, fact('history', { type: 'task', state: 'superseded', supersededBy: 'old' }), link('history', 'toilets')] });
+    const before = await edgesOf(s);
+    expect(await s.controller.retype('notes', 'old', { type: 'task' })).toMatchObject({ ok: true, value: { changed: false } });
+    for (const id of ['nope', 'history']) expect(await s.controller.retype('notes', id, { type: 'event' })).toEqual({ ok: true, value: null });
+    for (const bad of [{ type: 'reminder' }, { type: 'task', open: true }]) expect((await s.controller.retype('notes', 'old', bad as never)).ok).toBe(false);
+    expect(await edgesOf(s)).toEqual(before);
+    expect(await dataOf(s, 'nope')).toBeUndefined();
   });
 });

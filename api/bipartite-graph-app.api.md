@@ -114,6 +114,10 @@ export interface Controller {
     propose(graphId: string, input: unknown, options?: ProposeOptions): Promise<Result<PendingProposal, ControllerError>>;
     reject(proposalId: string): Result<PendingProposal, ControllerError>;
     remove(graphId: string, itemId: string): Promise<Result<Removed | null, ControllerError>>;
+    retype(graphId: string, itemId: string, to: {
+        readonly type: FactType;
+        readonly open?: true;
+    }): Promise<Result<Retyped | null, ControllerError>>;
     revise(proposalId: string, audiences: readonly FactAudienceChoice[]): Promise<Result<PendingProposal, ControllerError>>;
     reviseEditions(proposalId: string, editions: readonly FactEditionChoice[]): Promise<Result<PendingProposal, ControllerError>>;
     reviseTypes(proposalId: string, types: readonly FactTypeChoice[]): Promise<Result<PendingProposal, ControllerError>>;
@@ -505,6 +509,32 @@ export interface RemovedItem {
     // (undocumented)
     readonly title: string;
 }
+
+// @public
+export interface Retyped {
+    // (undocumented)
+    readonly changed: boolean;
+    // (undocumented)
+    readonly from: {
+        readonly type: FactType;
+        readonly open?: true;
+    };
+    // (undocumented)
+    readonly item: RemovedFact;
+    // (undocumented)
+    readonly to: {
+        readonly type: FactType;
+        readonly open?: true;
+    };
+}
+
+// Warning: (ae-forgotten-export) The symbol "Op" needs to be exported by the entry point index.d.ts
+//
+// @public
+export function retypeOps(id: string, data: Readonly<Record<string, unknown>>, to: {
+    readonly type: FactType;
+    readonly open?: true;
+}): Op[];
 
 // @public
 export const sameLevel: (existing: string | undefined, proposed: string | undefined) => boolean;

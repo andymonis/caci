@@ -34,6 +34,23 @@ export function withTypes(mutation: Mutation, choices: readonly FactTypeChoice[]
   return { ...mutation, ops };
 }
 
+/**
+ * The operations that give a filed fact another type (R-031 D16), in one write: the type merged into its data, so nothing else in it is
+ * touched and a change made at the same moment is not undone, its links to the indexes it leaves removed, and those it joins made.
+ */
+export function retypeOps(id: string, data: Readonly<Record<string, unknown>>, to: { readonly type: FactType; readonly open?: true }): Op[] {
+  // a merge cannot take a field away, so what no longer holds is written as such; it reads the same as a fact without it
+  const change: Record<string, JsonValue> = { type: to.type, ...(to.open === true ? { open: true } : 'open' in data ? { open: false } : {}) };
+  const [before, after] = [typeCategoriesOf(data), typeCategoriesOf({ ...data, ...change })];
+  const has = (list: typeof before, category: string): boolean => list.some(([c]) => c === category);
+  return [
+    { op: 'upsertNode', partition: 'item', id, mode: 'merge', data: change } as Op,
+    ...before.filter(([c]) => !has(after, c)).map(([category]) => ({ op: 'unlink', item: id, category }) as Op),
+    ...after.map(([category, name]) => ({ op: 'upsertNode', partition: 'category', id: category, mode: 'merge', data: { name } }) as Op),
+    ...after.map(([category]) => ({ op: 'link', item: id, category, ensureNodes: false }) as Op),
+  ];
+}
+
 /** Whether an operation is a type index category's upsert, or a link to or from one (hidden from what a person is shown, like the months). */
 export function isTypeOp(op: unknown): boolean {
   if (!isObject(op)) return false;

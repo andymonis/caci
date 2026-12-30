@@ -1026,6 +1026,7 @@ After a Pulse or a check you can say you have **dealt with a fact** without gues
 |-------|--------------|
 | `POST /api/facts/resolve` | `{ scope?, id, verb }`: apply a verb to one fact. The scope is `{ kind: 'personal' }` (the default) or `{ kind: 'circle', circleId }`. Answers `{ resolved: { fact, verb, effect, result } }` with `result` `hidden` or `deleted`. Needs the session cookie. |
 | `POST /api/facts/unresolve` | `{ scope?, id }`: take back your own resolution (the same answer when there was none). |
+| `POST /api/facts/type` | `{ scope?, id, type, open? }`: correct what kind of thing a filed fact is (R-031), for everyone: `note`, `task`, `question`, `event` or `payment`, with `open: true` for a payment still to be paid. For an owner or a manager of the circle, or you in your own brain; other members get a 403, and a stranger the usual 404. Answers `{ typed: { fact, type, open?, changed } }`. The change log records it as `updated`. |
 | `GET /api/facts/verbs` | The vocabulary a screen offers: each verb's `name`, `effect` (`clear` or `remove`), `help` line and, if it has a button, its `label`, from `controls/verbs.json`. |
 | `GET /api/facts/resolutions` | Your own resolutions, paged: `limit` (1 to 100) and `after_scope` with `after_id` to continue from the `next` of the last page. Ids, verbs and times only. |
 
