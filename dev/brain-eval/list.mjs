@@ -17,7 +17,10 @@ export function formatListing(scenarios) {
   ];
   for (const s of scenarios) {
     out.push('', `## ${s.id}: ${s.title}`, '', s.description ?? '', '', '### Notes', '');
-    for (const n of s.notes) out.push(`- ${n.id} · ${n.at} · ${n.text}`);
+    for (const n of s.notes) {
+      out.push(`- ${n.id} · ${n.at} · ${n.text}`);
+      if (n.expect !== undefined) out.push(`  - types: ${n.expect.map((e) => `${JSON.stringify(e.says)} ${[e.type].flat().join(' or ')}${e.open === undefined ? '' : e.open ? ' (open)' : ' (not open)'}`).join('; ')}`);
+    }
     out.push('', '### Questions', '');
     for (const q of s.questions) {
       out.push(`- **${q.id}** (${q.kind}${q.check === undefined ? '' : ` ${q.check}`}, asked after ${q.after}${q.at === undefined ? '' : ` at ${q.at}`}): ${q.ask}`);

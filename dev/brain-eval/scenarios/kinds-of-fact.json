@@ -1,0 +1,480 @@
+{
+  "id": "kinds-of-fact",
+  "title": "What kind of thing each fact is",
+  "description": "A ride team files a definition, a place, a rough date, a list of open issues, a thought and an event; club members ask for money in twenty differently worded requests. Each note states the type its facts should get. A plain price, a time and a thought are notes, and a payment already made is not open.",
+  "brains": [
+    {
+      "id": "ride",
+      "name": "Kestrel Ride",
+      "visibility": "shared",
+      "members": [
+        "priya",
+        "owen",
+        "lena"
+      ],
+      "organisers": [
+        "priya",
+        "owen"
+      ]
+    },
+    {
+      "id": "club",
+      "name": "Village Tennis Club",
+      "visibility": "shared",
+      "members": [
+        "dana",
+        "omar",
+        "tess",
+        "ravi"
+      ],
+      "organisers": [
+        "dana",
+        "omar"
+      ]
+    }
+  ],
+  "notes": [
+    {
+      "id": "r1",
+      "at": "2027-01-04",
+      "brain": "ride",
+      "by": "priya",
+      "text": "Initial meeting of the Kestrel Ride team. Team introductions: Priya, Owen and Lena.",
+      "expect": [
+        {
+          "says": "Priya",
+          "type": "note"
+        }
+      ]
+    },
+    {
+      "id": "r2",
+      "at": "2027-01-04T10:00",
+      "brain": "ride",
+      "by": "priya",
+      "text": "Definition. The Kestrel Ride is a charity event where cyclists tackle one of three routes, the Kestrel5 (55 km), the Kestrel7 (77 km) or the Kestrel9 (99 km), all starting and ending at the same place.",
+      "expect": [
+        {
+          "says": "charity",
+          "type": "note"
+        }
+      ]
+    },
+    {
+      "id": "r3",
+      "at": "2027-01-04T11:00",
+      "brain": "ride",
+      "by": "priya",
+      "text": "The start and end place will be Mill Road, in the old quarter. It is a straight road, with shops that can be closed every other week by the parish, for events.",
+      "expect": [
+        {
+          "says": "Mill Road",
+          "type": "note"
+        }
+      ]
+    },
+    {
+      "id": "r4",
+      "at": "2027-01-04T12:00",
+      "brain": "ride",
+      "by": "owen",
+      "text": "We plan to host the one day event in June 2027 approximately. The actual date will be settled with the parish later.",
+      "expect": [
+        {
+          "says": "June 2027",
+          "type": "event"
+        }
+      ]
+    },
+    {
+      "id": "r5",
+      "at": "2027-01-05",
+      "brain": "ride",
+      "by": "priya",
+      "text": "The following is a list of some high-level issues that will need to be resolved:\n* Road closure (speak to parish)\n* Licence (speak to council)\n* Insurance\n* Advertising\n* Price of entry (what are our sunk costs?)\n* Toilets\n* Food / Drink at the finish\n* Registration process",
+      "expect": [
+        {
+          "says": "road closure",
+          "type": [
+            "task",
+            "question"
+          ],
+          "open": true
+        },
+        {
+          "says": "licence",
+          "type": [
+            "task",
+            "question"
+          ],
+          "open": true
+        },
+        {
+          "says": "insurance",
+          "type": [
+            "task",
+            "question"
+          ],
+          "open": true
+        },
+        {
+          "says": "advertising",
+          "type": [
+            "task",
+            "question"
+          ],
+          "open": true
+        },
+        {
+          "says": "entry",
+          "type": [
+            "task",
+            "question"
+          ],
+          "open": true
+        },
+        {
+          "says": "toilets",
+          "type": [
+            "task",
+            "question"
+          ],
+          "open": true
+        },
+        {
+          "says": "food",
+          "type": [
+            "task",
+            "question"
+          ],
+          "open": true
+        },
+        {
+          "says": "registration",
+          "type": [
+            "task",
+            "question"
+          ],
+          "open": true
+        }
+      ]
+    },
+    {
+      "id": "r6",
+      "at": "2027-01-06",
+      "brain": "ride",
+      "by": "lena",
+      "text": "Maybe a night ride one year?",
+      "expect": [
+        {
+          "says": "night ride",
+          "type": "note"
+        }
+      ]
+    },
+    {
+      "id": "r7",
+      "at": "2027-01-07",
+      "brain": "ride",
+      "by": "owen",
+      "text": "The sponsors' evening is on Friday 12 February 2027 in the village hall. It starts at 7pm.",
+      "expect": [
+        {
+          "says": "12 February",
+          "type": "event"
+        },
+        {
+          "says": "village hall",
+          "type": "note"
+        },
+        {
+          "says": "7pm",
+          "type": "note"
+        }
+      ]
+    },
+    {
+      "id": "p01",
+      "at": "2027-01-11",
+      "brain": "club",
+      "by": "dana",
+      "text": "Tennis subs are £45, please pay by 31 January. New balls: everyone owes Dana £3.",
+      "expect": [
+        {
+          "says": "£45",
+          "type": "payment",
+          "open": true
+        },
+        {
+          "says": "£3",
+          "type": "payment",
+          "open": true
+        }
+      ]
+    },
+    {
+      "id": "p02",
+      "at": "2027-01-12",
+      "brain": "club",
+      "by": "omar",
+      "text": "Kit order: £28 each, send it to Omar before Friday. Could you all chip in £5 for Gina's leaving present?",
+      "expect": [
+        {
+          "says": "£28",
+          "type": "payment",
+          "open": true
+        },
+        {
+          "says": "£5",
+          "type": "payment",
+          "open": true
+        }
+      ]
+    },
+    {
+      "id": "p03",
+      "at": "2027-01-13",
+      "brain": "club",
+      "by": "tess",
+      "text": "The hall hire invoice for £120 is due on 1 March. We still owe the groundsman £60.",
+      "expect": [
+        {
+          "says": "£120",
+          "type": "payment",
+          "open": true
+        },
+        {
+          "says": "£60",
+          "type": "payment",
+          "open": true
+        }
+      ]
+    },
+    {
+      "id": "p04",
+      "at": "2027-01-14",
+      "brain": "club",
+      "by": "ravi",
+      "text": "A deposit of £15 for the coach trip is needed by 10 February. The balance of £35 is to be paid by 2 April.",
+      "expect": [
+        {
+          "says": "£15",
+          "type": "payment",
+          "open": true
+        },
+        {
+          "says": "£35",
+          "type": "payment",
+          "open": true
+        }
+      ]
+    },
+    {
+      "id": "p05",
+      "at": "2027-01-15",
+      "brain": "club",
+      "by": "dana",
+      "text": "The match fee is £4 on Sunday, cash please. Anyone who had a lift to Thornby, petrol money is £6.",
+      "expect": [
+        {
+          "says": "£4",
+          "type": "payment",
+          "open": true
+        },
+        {
+          "says": "£6",
+          "type": "payment",
+          "open": true
+        }
+      ]
+    },
+    {
+      "id": "p06",
+      "at": "2027-01-18",
+      "brain": "club",
+      "by": "omar",
+      "text": "Raffle: return the £10 for each book sold. Clubhouse insurance renewal, £85 to pay by the end of March.",
+      "expect": [
+        {
+          "says": "£10",
+          "type": "payment",
+          "open": true
+        },
+        {
+          "says": "£85",
+          "type": "payment",
+          "open": true
+        }
+      ]
+    },
+    {
+      "id": "p07",
+      "at": "2027-01-19",
+      "brain": "club",
+      "by": "tess",
+      "text": "January's junior coaching, £32, has not been paid yet. Please transfer £12 for the quiz supper.",
+      "expect": [
+        {
+          "says": "£32",
+          "type": "payment",
+          "open": true
+        },
+        {
+          "says": "£12",
+          "type": "payment",
+          "open": true
+        }
+      ]
+    },
+    {
+      "id": "p08",
+      "at": "2027-01-20",
+      "brain": "club",
+      "by": "ravi",
+      "text": "The physio bill came in at £40, can someone settle it? Locker keys need a £2 deposit from everyone.",
+      "expect": [
+        {
+          "says": "£40",
+          "type": "payment",
+          "open": true
+        },
+        {
+          "says": "£2",
+          "type": "payment",
+          "open": true
+        }
+      ]
+    },
+    {
+      "id": "p09",
+      "at": "2027-01-21",
+      "brain": "club",
+      "by": "ravi",
+      "text": "Tournament entry, £18 per pair, pay Ravi by 20 February. The club owes Tess £22 for paint.",
+      "expect": [
+        {
+          "says": "£18",
+          "type": "payment",
+          "open": true
+        },
+        {
+          "says": "£22",
+          "type": "payment",
+          "open": true
+        }
+      ]
+    },
+    {
+      "id": "p10",
+      "at": "2027-01-22",
+      "brain": "club",
+      "by": "dana",
+      "text": "Donations of £20 towards the new nets are wanted by Easter. Parking permits are £7, money to Omar please.",
+      "expect": [
+        {
+          "says": "£20",
+          "type": "payment",
+          "open": true
+        },
+        {
+          "says": "£7",
+          "type": "payment",
+          "open": true
+        }
+      ]
+    },
+    {
+      "id": "p11",
+      "at": "2027-01-25",
+      "brain": "club",
+      "by": "dana",
+      "text": "Tea at the clubhouse costs £2 a cup. Omar has paid his tennis subs.",
+      "expect": [
+        {
+          "says": "tea",
+          "type": "note"
+        },
+        {
+          "says": "Omar has paid",
+          "type": "payment",
+          "open": false
+        }
+      ]
+    }
+  ],
+  "questions": [
+    {
+      "id": "ride-open-issues",
+      "kind": "multi",
+      "after": "r5",
+      "as": "owen",
+      "ask": "What still needs to be resolved for the ride?",
+      "must": [
+        [
+          "road closure",
+          "close the road"
+        ],
+        [
+          "licence"
+        ],
+        [
+          "insurance"
+        ],
+        [
+          "toilets"
+        ],
+        [
+          "registration"
+        ]
+      ],
+      "why": "The list of issues has to be found as things still to do, not only as facts."
+    },
+    {
+      "id": "ride-night",
+      "kind": "recall",
+      "after": "r7",
+      "as": "priya",
+      "ask": "Did anyone suggest riding at night?",
+      "must": [
+        [
+          "night ride"
+        ]
+      ],
+      "why": "A half-formed thought is kept and found like any other."
+    },
+    {
+      "id": "sponsors-evening",
+      "kind": "multi",
+      "after": "r7",
+      "as": "lena",
+      "ask": "When and where is the sponsors' evening?",
+      "must": [
+        [
+          "12 February"
+        ],
+        [
+          "7pm",
+          "7 pm",
+          "19:00"
+        ],
+        [
+          "village hall"
+        ]
+      ],
+      "why": "The day, the time and the place are separate facts, and an answer needs all three."
+    },
+    {
+      "id": "club-groundsman",
+      "kind": "recall",
+      "after": "p11",
+      "as": "tess",
+      "ask": "How much do we owe the groundsman?",
+      "must": [
+        [
+          "£60"
+        ]
+      ],
+      "why": "One request among twenty, in its own words."
+    }
+  ]
+}

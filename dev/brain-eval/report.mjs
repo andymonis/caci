@@ -1,5 +1,6 @@
 // The report: pure, from the records of a run. Numbers are plain counts and rates, no prices.
 import { aggregate } from './score.mjs';
+import { typeCounts } from './types.mjs';
 
 const pct = (x) => `${Math.round(x * 100)}%`;
 const pp = (x) => `${x > 0 ? '+' : ''}${Math.round(x * 100)} pp`;
@@ -241,11 +242,22 @@ function filingLines(filing, results, out) {
     const counts = replacementCounts(filing, results);
     if (counts !== null) out.push(`Replacing: ${counts.notes} notes replaced ${counts.removed} older notes and left ${counts.tidied} empty categories to be tidied; ${counts.wrong} failed answers lost their fact to a deletion (see "replace" above).`);
   }
+  typeLines(filing, out);
   const marked = filing.filter((f) => f.audiences?.length > 0);
   if (marked.length > 0) {
     out.push('', `Who each fact was marked for, in the brains whose members see only their own entries (${marked.reduce((n, f) => n + f.audiences.length, 0)} facts; check them against the notes)`);
     for (const f of marked) for (const a of f.audiences) out.push(`  ${f.note}  ${a.for}: ${a.text}`);
   }
+}
+
+/** The types of the facts filed against those the notes state (R-031), each wrong one listed. */
+function typeLines(filing, out) {
+  const c = typeCounts(filing);
+  if (c === null) return;
+  const said = ({ type, open }) => `${type}${type === 'payment' ? (open ? ' (open)' : ' (not open)') : ''}`;
+  const wanted = (t) => `${t.type.join(' or ')}${t.open === undefined ? '' : t.open ? ' (open)' : ' (not open)'}`;
+  out.push('', `Types: ${c.right} of ${c.expected} facts filed as the type their note states. Categories named after a kind, not a subject: ${c.kindCategories.length === 0 ? 'none' : `${c.kindCategories.length} (${unique(c.kindCategories).join(', ')})`}.`);
+  for (const t of c.wrong) out.push(`  ${t.note}  ${JSON.stringify(t.says)}: expected ${wanted(t)}, got ${t.got.length === 0 ? 'no fact that says it' : t.got.map(said).join(', ')}`);
 }
 
 function failureLines(results, out) {
