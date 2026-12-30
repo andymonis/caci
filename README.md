@@ -358,7 +358,7 @@ It is a plain web page, not an installable app: there is no manifest, no service
 
 ### What it is made of
 
-Plain HTML, CSS and JavaScript with **no build step and no dependency**: the files in `web/` are exactly the files the browser gets. The service sends only these sixty-one, from a fixed list in `src/service/web-app.ts`, and nothing else in the folder:
+Plain HTML, CSS and JavaScript with **no build step and no dependency**: the files in `web/` are exactly the files the browser gets. The service sends only these sixty-two, from a fixed list in `src/service/web-app.ts`, and nothing else in the folder:
 
 | File | Does |
 |---|---|
@@ -379,6 +379,7 @@ Plain HTML, CSS and JavaScript with **no build step and no dependency**: the fil
 | `forms.js` | early checks of the forms (the service has the last word) |
 | `audience-view.js` | the choice of who will see each fact of a note, in the previews of both apps (R-030) |
 | `edition-view.js` | the choice of which time each fact of a note is about, and an edition it would start, in the previews of both apps (R-029) |
+| `type-view.js` | the choice of what kind of thing each fact of a note is, in the previews of both apps, and the counts in the chat's receipt (R-031) |
 | `entries-page.js` | "My entry" for a member and the list of entries for an organiser, on a circle's screen in the everyday app |
 | `entries-client.js` | the code that talks to the entry routes: the people taking part in a circle, what is filed about one, and their comments |
 | `api-client.js` | the code that talks to the account routes, and the one way every request is sent |
@@ -511,7 +512,7 @@ The page at `/` is a very small everyday app (specified in `specs/R-016-user-app
 
 - **Login.** Sign in, or create an account (the first account made is the administrator). A reload keeps you signed in; Sign out ends the session on the service too.
 - **Home is a chat.** Two boxes: **Update** with *Send*, and **Question** with *Ask*. A line above them says which model handles your updates and questions (the free demo model, or Anthropic's, in which case what you type and the notes you can read are sent to Anthropic and are not anonymised); nothing can be sent until it is known.
-  - *Send* **always records against your own brain**, whatever circles you are in, and files it straight away: there is **no preview and no Undo**, with one exception: when the note would replace a fact that held a time, an amount of money or a phone number and says nothing of that kind itself, nothing is recorded yet and a preview says what would go ("This drops: 7pm"), to approve or discard (R-015; found in code, with no model call; a circle's screen and the back office's preview say it too). The thread says "Recorded against your brain", lists the facts recorded and any fact **replaced**. A refusal or a failure records nothing and says why.
+  - *Send* **always records against your own brain**, whatever circles you are in, and files it straight away: there is **no preview and no Undo**, with one exception: when the note would replace a fact that held a time, an amount of money or a phone number and says nothing of that kind itself, nothing is recorded yet and a preview says what would go ("This drops: 7pm"), to approve or discard (R-015; found in code, with no model call; a circle's screen and the back office's preview say it too). The thread says "Recorded against your brain", with what kinds of thing were filed when they are not all notes ("Recorded against your brain: 8 tasks", R-031), and lists the facts recorded, each with its type unless it is a note, and any fact **replaced**. Every preview, here and in the back office, shows each fact's type and lets you change it before approving; a note filed straight away is not stopped for it. A refusal or a failure records nothing and says why.
   - *Ask* is a status request as it is elsewhere: it reads your own notes and every circle you can read, and each point says where it came from.
     Three buttons beside the boxes, **Pulse**, **Coming up** and **Long range**, ask for a week, a month or a year of what needs attention across everything you can read (see *The three checks*); a circle screen has the same three for that circle only.
     Each point that came from facts has one control, **Details**, closed at first: it lists those facts in words, each with one button (**Not for me** in a circle, **Delete** in your own brain) and **More** (see [Verbs and resolving a fact](#verbs-and-resolving-a-fact)). Under More, the **Show the source** button adds who entered the fact, when, and their exact words to the thread (see *Tracing a fact to its words*); the same on a circle's Pulse.

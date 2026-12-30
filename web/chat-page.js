@@ -3,6 +3,7 @@
 // It returns the hooks `user-mount.js` calls: `route(name)` when the screen changes and `reset()` on sign-out.
 
 import { chatPreviewLines } from './capture-view.js';
+import { changedTypes, TYPE_HINT, typeRows } from './type-view.js';
 import { createChatSession } from './chat-session.js';
 import { chatModeNotice } from './chat-view.js';
 import { createThreadDrawer } from './thread-view.js';
@@ -29,6 +30,10 @@ export function mountChatPage(document, notes, onSignedOut, ledger, facts, ownsC
   // T-453: a note that would drop a detail waits here
   const preview = { section: $('chat-preview'), heading: $('chat-preview-heading'), lines: $('chat-preview-lines'), error: $('chat-preview-error'), approve: $('chat-preview-approve'), discard: $('chat-preview-discard') };
   const previewLineTemplate = $('preview-line-template');
+  // R-031 D16: what kind of thing each fact is
+  const typesUi = { hint: $('chat-preview-types-hint'), list: $('chat-preview-types'), row: $('type-row-template'), option: $('option-template') };
+  let shown = null; // the proposal the choices below are about
+  let types = new Map();
   const checks = { pulse: $('check-pulse'), 'coming-up': $('check-coming-up'), 'long-range': $('check-long-range') };
   const msgTemplate = $('msg-template');
   const lineTemplate = $('msg-line-template');
@@ -62,6 +67,15 @@ export function mountChatPage(document, notes, onSignedOut, ledger, facts, ownsC
     retry.disabled = state.busy;
     drawer.draw(state.messages, state.busy, verbsFor(state));
     preview.section.hidden = state.pending === null;
+    if (shown !== state.pending) {
+      shown = state.pending;
+      types = new Map();
+    }
+    const typed = shown?.types ?? [];
+    typesUi.hint.textContent = typed.length === 0 ? '' : TYPE_HINT;
+    typesUi.hint.hidden = typed.length === 0;
+    typesUi.list.hidden = typed.length === 0;
+    typesUi.list.replaceChildren(...typeRows({ rowTemplate: typesUi.row, optionTemplate: typesUi.option, types: typed, chosen: types, busy: state.busy, onChange: (fact, value) => void types.set(fact, value) }));
     preview.lines.replaceChildren(
       ...(state.pending === null ? [] : chatPreviewLines(state.pending)).map((line) => {
         const row = previewLineTemplate.content.firstElementChild.cloneNode(true);
@@ -99,7 +113,7 @@ export function mountChatPage(document, notes, onSignedOut, ledger, facts, ownsC
   });
   preview.approve.addEventListener('click', async () => {
     setError(preview.error, '');
-    const result = await chat.approvePending();
+    const result = await chat.approvePending(undefined, undefined, undefined, changedTypes(shown?.types ?? [], types));
     if (result.ok || chat.getState().pending === null) updateText.focus();
     else if (result.kind !== 'busy' && result.kind !== 'dropped') {
       setError(preview.error, result.message);

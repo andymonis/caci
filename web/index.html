@@ -496,6 +496,8 @@
           <p id="capture-editions-hint" class="notice" hidden></p>
           <ul id="capture-editions" class="plain" hidden></ul>
           <ul id="capture-new-editions" class="plain" hidden></ul>
+          <p id="capture-types-hint" class="notice" hidden></p>
+          <ul id="capture-types" class="plain" hidden></ul>
           <p id="capture-conflicts-hint" class="notice" hidden></p>
           <ul id="capture-conflicts" class="plain" hidden></ul>
           <p id="capture-expires" class="hint"></p>
@@ -620,6 +622,9 @@
       <li><span data-slot="text"></span> <select data-slot="who"></select> <span data-slot="why" class="hint"></span></li>
     </template>
 
+    <template id="type-row-template">
+      <li><p data-slot="text"></p><select data-slot="type"></select></li>
+    </template>
     <template id="level-row-template">
       <li><span data-slot="text"></span> <select data-slot="level"></select> <span data-slot="why" class="hint"></span></li>
     </template>

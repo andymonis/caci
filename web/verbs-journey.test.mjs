@@ -172,7 +172,7 @@ describe('verbs and resolving a fact, through the pages, against the real servic
       const button = el(mia, 'circle-preview-approve');
       await waitFor(() => idleCircle(mia) && el(mia, 'circle-update-text').value === '' && !button.disabled, 'the preview');
       button.fire('click');
-      await waitFor(() => idleCircle(mia) && cthread(mia).at(-1)?.text === 'Recorded against the circle "HydraRide"' && !el(mia, 'circle-update-text').disabled, 'the note to be filed');
+      await waitFor(() => idleCircle(mia) && cthread(mia).at(-1)?.text.startsWith('Recorded against the circle "HydraRide"') && !el(mia, 'circle-update-text').disabled, 'the note to be filed');
     }
 
     const slotOf = (node, name) => node.querySelector(`[data-slot="${name}"]`);

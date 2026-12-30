@@ -437,6 +437,21 @@ describe('Send in a circle that repeats (R-029 D5, D7, ED-AC-09)', () => {
     expect(page.el('circle-preview').hidden).toBe(true);
   });
 
+  it('and what kind of thing each fact is (R-031 D16), by a select of its own; a changed one is sent with the rest', async () => {
+    const typed = { ...repeating, types: [{ fact: 1, title: 'Bins', summary: 'Sue paid', type: 'note' }] };
+    const { page, svc } = await start({ 'POST /api/capture/propose': { status: 201, body: { proposal: typed } } });
+    await send(page, 'Sue paid tonight');
+    const kind = page.el('circle-preview-types').children[0].querySelector('[data-slot="type"]');
+    expect(page.el('circle-preview-types-hint').hidden).toBe(false);
+    expect([kind.value, kind.disabled, kind.getAttribute('aria-label')]).toEqual(['note', false, 'What kind of thing: Sue paid']);
+    expect(kind.children.map((o) => o.value)).toEqual(['note', 'task', 'question', 'event', 'payment-open', 'payment']);
+    kind.value = 'payment';
+    kind.fire('change');
+    page.el('circle-preview-approve').fire('click');
+    await settle();
+    expect(approvals(svc)).toEqual([{ types: [{ fact: 1, type: 'payment' }] }]);
+  });
+
   it('a new edition is shown to be started, with its date sent when one is given', async () => {
     const yearly = { ...repeating, editions: [{ fact: 1, title: 'x', summary: 'Rider1 has entered', edition: '2028', assumed: true }], newEditions: ['2028'], editionOptions: ['2027', '2028'] };
     const { page, svc } = await start({ 'POST /api/capture/propose': { status: 201, body: { proposal: yearly } } });

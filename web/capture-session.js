@@ -121,15 +121,16 @@ export function createCaptureSession({ client, onSignedOut, onWritten, timeZone 
     /**
      * Write the current proposal. A refused write keeps it; a gone or expired one ends it in words. `choices` picks the note's
      * value for conflicts (R-027 D15); without it the brain's values are kept. `audiences` says who a fact is for (R-030 D13): when
-     * that changes what the note does, nothing is written and the proposal here becomes the new preview (`changed`).
+     * that changes what the note does, nothing is written and the proposal here becomes the new preview (`changed`). `types` corrects what kind
+     * of thing a fact is (R-031 D16).
      */
-    approve(choices, audiences, editions, newEditions) {
+    approve(choices, audiences, editions, newEditions, types) {
       if (proposal === null) return Promise.resolve({ ok: false, kind: 'nothing-pending', message: 'There is nothing to approve.' });
       const held = proposal;
       return exclusive(async (mine) => {
         const some = (list) => Array.isArray(list) && list.length > 0;
         // R-029: a fact's level and the dates of editions it starts travel with the rest; with nothing to send, a plain approval
-        const r = some(editions) || some(newEditions) ? await client.approve(held.id, choices, audiences, editions, newEditions) : some(audiences) ? await client.approve(held.id, choices, audiences) : some(choices) ? await client.approve(held.id, choices) : await client.approve(held.id);
+        const r = some(types) ? await client.approve(held.id, choices, audiences, editions, newEditions, types) : some(editions) || some(newEditions) ? await client.approve(held.id, choices, audiences, editions, newEditions) : some(audiences) ? await client.approve(held.id, choices, audiences) : some(choices) ? await client.approve(held.id, choices) : await client.approve(held.id);
         if (mine !== epoch) return DROPPED;
         if (!r.ok && r.error.kind === 'changed') {
           const again = await client.getProposal(held.id);

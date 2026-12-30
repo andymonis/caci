@@ -19,6 +19,7 @@
 //   The page keeps the answer's fact references in memory only (they go with the answer) and the server never parses a number.
 // - Nothing is written to the browser; nothing the person or CaCi wrote is treated as anything but text.
 
+import { countedTypes, typeWords } from './type-view.js';
 import { dropsSomething, formatTime, withWait } from './capture-view.js';
 import { CHECK_LABELS } from './notes-client.js';
 import { pointText, sharedSource, STATUS_NOTHING } from './status-view.js';
@@ -173,7 +174,7 @@ export function createChatSession({ notes, ledger, facts, onSignedOut, timeZone 
   /** Says in the thread what a written proposal recorded, replaced and kept. */
   function recorded(proposal, label) {
     // R-028 D12: a dated fact says the date the model read, after a middle dot
-    const facts = proposal.summary.facts.map((f) => `${f.summary === '' ? f.title : f.title === '' ? f.summary : `${f.title}: ${f.summary}`}${typeof f.date === 'string' && f.date !== '' ? ` · ${f.date}` : ''}`);
+    const facts = proposal.summary.facts.map((f) => `${f.summary === '' ? f.title : f.title === '' ? f.summary : `${f.title}: ${f.summary}`}${typeof f.date === 'string' && f.date !== '' ? ` · ${f.date}` : ''}${typeWords(f) === '' ? '' : ` · ${typeWords(f)}`}`);
     const replaced = proposal.summary.removed.map((r) => `Replaced: ${r.summary === '' ? r.title : r.title === '' ? r.summary : `${r.title}: ${r.summary}`}`);
     // R-027 D15: the chat has no preview, so a conflict keeps the brain's value; the thread says so and how to use the note's
     const said = (f) => (f.summary !== '' ? f.summary : f.title).replace(/[.]+$/u, '');
@@ -181,7 +182,9 @@ export function createChatSession({ notes, ledger, facts, onSignedOut, timeZone 
       `Kept: ${said(c.current)}${c.kind === 'confirmed' ? ' (confirmed)' : ''}`,
       `Not used: ${said(c.proposed)}${c.kind === 'restates' ? ' (an earlier value)' : ''}. To use it, send the update again starting with !`,
     ]);
-    say('cacci', 'recorded', label, { lines: [...facts, ...replaced, ...kept] });
+    // R-031 D16: what kinds of thing were filed, so a wrong one is seen at once
+    const counted = countedTypes(proposal.summary.facts);
+    say('cacci', 'recorded', counted === '' ? label : `${label}: ${counted}`, { lines: [...facts, ...replaced, ...kept] });
   }
 
   /** Puts a status answer (or its failure) in the thread. */
@@ -356,16 +359,16 @@ export function createChatSession({ notes, ledger, facts, onSignedOut, timeZone 
       return exclusive((mine) => (place === undefined ? file(note, PERSONAL, mine, RECORDED_PERSONAL) : file(note, { kind: 'circle', circleId: place.circleId }, mine, recordedCircle(place.circleName), place.individual)));
     },
     /**
-     * Records the note that is waiting, with who is to see each fact where that was changed (R-030 D13). When that changes what the note
+     * Records the note that is waiting, with who is to see each fact where that was changed (R-030 D13), and what kind of thing it is (R-031 D16). When that changes what the note
      * does, nothing is recorded, the preview here is the new one, and the answer's kind is `changed`. Any other failure keeps it waiting,
      * unless the service no longer has it.
      */
-    async approvePending(audiences, editions, newEditions) {
+    async approvePending(audiences, editions, newEditions, types) {
       if (busy) return BUSY;
       if (pending === null) return Object.freeze({ ok: false, kind: 'invalid', message: 'There is nothing to approve.' });
       const held = pending;
       return exclusive(async (mine) => {
-        let done = await notes.approve(held.id, [], audiences, editions, newEditions);
+        let done = await notes.approve(held.id, [], audiences, editions, newEditions, types);
         if (mine !== epoch) return DROPPED;
         if (done.ok) {
           pending = null;

@@ -5,6 +5,7 @@
 
 import { AUDIENCE_HINT, audienceRows, changedAudiences, PREVIEW_CHANGED } from './audience-view.js';
 import { changedEditions, EDITION_HINT, latestKnown, levelRows, newEditionRows } from './edition-view.js';
+import { changedTypes, TYPE_HINT, typeRows } from './type-view.js';
 import { createCaptureSession } from './capture-session.js';
 import { conflictChoiceText, conflictText, CONFLICTS_HINT, countText, expiresText, modeNotice, noteLines, opText, outcomeText, previewNotice, problemLines, readOnlyLine, replaceLines, factLines, dateLines, scopeLine, scopeNotice, withWait } from './capture-view.js';
 import { createScopeSession, PERSONAL_LABEL } from './scope-session.js';
@@ -55,7 +56,11 @@ export function mountCapturePage(document, { client, entries, onWritten, onSigne
   const conflictsHint = $('capture-conflicts-hint');
   const conflictsList = $('capture-conflicts');
   // R-027 D15: which conflicts of the shown proposal the person chose the note's value for; the default keeps the brain's
-  const choice = { proposal: null, useNew: new Set(), audiences: new Map(), levels: new Map(), declined: new Set(), dates: new Map() };
+  const choice = { proposal: null, useNew: new Set(), audiences: new Map(), levels: new Map(), declined: new Set(), dates: new Map(), types: new Map() };
+  // R-031 D16: what kind of thing each fact is
+  const typesHint = $('capture-types-hint');
+  const typesList = $('capture-types');
+  const typeTemplate = $('type-row-template');
   // R-029 D5, D7: each fact's level, and an edition the note would start
   const editionsHint = $('capture-editions-hint');
   const editionsList = $('capture-editions');
@@ -148,6 +153,7 @@ export function mountCapturePage(document, { client, entries, onWritten, onSigne
         choice.levels = new Map();
         choice.declined = new Set();
         choice.dates = new Map();
+        choice.types = new Map();
       }
       const audiences = Array.isArray(proposal.audiences) ? proposal.audiences : [];
       if (audiences.length > 0 && people.circleId !== proposal.scope?.circleId) void loadPeople(proposal.scope?.circleId);
@@ -179,6 +185,11 @@ export function mountCapturePage(document, { client, entries, onWritten, onSigne
           onDate: (label, value) => void choice.dates.set(label, value),
         }),
       );
+      const types = Array.isArray(proposal.types) ? proposal.types : [];
+      typesHint.hidden = types.length === 0;
+      typesHint.textContent = types.length === 0 ? '' : TYPE_HINT;
+      typesList.hidden = types.length === 0;
+      typesList.replaceChildren(...typeRows({ rowTemplate: typeTemplate, optionTemplate: scopeOptionTemplate, types, chosen: choice.types, busy: state.busy, onChange: (fact, value) => void choice.types.set(fact, value) }));
       const conflicts = Array.isArray(proposal.conflicts) ? proposal.conflicts : [];
       conflictsHint.hidden = conflicts.length === 0;
       conflictsHint.textContent = conflicts.length === 0 ? '' : CONFLICTS_HINT;
@@ -212,6 +223,9 @@ export function mountCapturePage(document, { client, entries, onWritten, onSigne
       editionsHint.hidden = true;
       newEditionsList.replaceChildren();
       newEditionsList.hidden = true;
+      typesList.replaceChildren();
+      typesList.hidden = true;
+      typesHint.hidden = true;
       people = { circleId: null, items: [] };
     }
 
@@ -252,7 +266,7 @@ export function mountCapturePage(document, { client, entries, onWritten, onSigne
     setError(actionError, '');
     const p = choice.proposal;
     const levels = changedEditions(p?.editions ?? [], choice.levels, choice.declined, choice.dates, p?.newEditions ?? [], latestKnown(p?.editionOptions ?? [], p?.newEditions ?? []));
-    const r = await session.approve([...choice.useNew].sort((a, b) => a - b).map((n) => ({ conflict: n, use: 'new' })), changedAudiences(p?.audiences ?? [], choice.audiences), levels.editions, levels.newEditions);
+    const r = await session.approve([...choice.useNew].sort((a, b) => a - b).map((n) => ({ conflict: n, use: 'new' })), changedAudiences(p?.audiences ?? [], choice.audiences), levels.editions, levels.newEditions, changedTypes(p?.types ?? [], choice.types));
     if (r.ok) {
       note.value = '';
       outcomeHeading.focus();
