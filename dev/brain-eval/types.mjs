@@ -41,10 +41,13 @@ export function judgeTypes(expected, facts) {
   });
 }
 
+/** The system's own hidden index (R-028 months, R-029 editions, R-031 types): not categories anyone named. */
+const SYSTEM_CATEGORY = /^(?:when|edition|fact-type)-/;
+
 /** What a filing's change to the graph says about types: the verdicts, and the new categories named after a kind. */
 export function judgeFiling(note, delta, knownCategories) {
   const facts = delta.upsert.filter((n) => n.partition === 'item' && n.data?.state !== 'superseded').map((n) => n.data);
-  const made = delta.upsert.filter((n) => n.partition === 'category' && !knownCategories.has(n.id)).map((n) => (typeof n.data?.name === 'string' ? n.data.name : n.id));
+  const made = delta.upsert.filter((n) => n.partition === 'category' && !knownCategories.has(n.id) && !SYSTEM_CATEGORY.test(n.id)).map((n) => (typeof n.data?.name === 'string' ? n.data.name : n.id));
   return { types: judgeTypes(note.expect, facts), kindCategories: made.filter(namesAKind) };
 }
 

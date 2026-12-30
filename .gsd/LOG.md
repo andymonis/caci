@@ -681,3 +681,6 @@ Opus 5.5, one repeat, $0.85 by the token counts; the owner raised the limit from
 
 ## 2026-12-29 R-031 planned as Y1 and Y2
 Owner: types and lists first, then Done; `/summary` later (D30). A plain price is a note (D31). "I've paid" is not offered on a standing request in a circle that repeats, as it would hide it every week (D32). An event brings its time and place, by the subject of the key (D33).
+
+## 2026-12-30 Types at filing and their hidden index (T-456 to T-459)
+Choices the spec left open. A type that cannot be used is dropped by the guard with no repair, the one thing it drops silently (D8), and a note is stored with no type at all. The index ids start `fact-type-`, so a subject such as `type-2-diabetes` cannot clash. A fact's type is left out of the word matching that finds facts to replace, or a note saying "payment" would match every payment. The rules for individual circles named "payments" as an example category, against D10: it now says "entries", which has **not been tried on the real model**; T-469 should look at it. T-469's $1 is tight: this scenario and C1's together were about $1.05 at C1's real prices, $1.60 at the planning ones.

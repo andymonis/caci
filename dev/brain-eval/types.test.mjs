@@ -44,7 +44,7 @@ describe('judging a filing', () => {
     const delta = { upsert: [
       { partition: 'item', id: 'a', data: fact('Toilets are sorted', { type: 'task', state: 'superseded' }) },
       { partition: 'item', id: 'b', data: fact('Toilets need sorting') },
-      { partition: 'category', id: 'payments', data: { name: 'Payments' } }, { partition: 'category', id: 'to-do' }, { partition: 'category', id: 'tennis', data: { name: 'Tennis payments' } },
+      { partition: 'category', id: 'payments', data: { name: 'Payments' } }, { partition: 'category', id: 'to-do' }, { partition: 'category', id: 'fact-type-task', data: { name: 'Tasks' } }, { partition: 'category', id: 'tennis', data: { name: 'Tennis payments' } },
     ] };
     const r = judgeFiling({ expect: [{ says: 'toilets', type: 'task' }] }, delta, new Set(['payments']));
     expect(r).toEqual({ types: [{ says: 'toilets', type: ['task'], got: [{ type: 'note', open: false }], ok: false }], kindCategories: ['to-do'] });

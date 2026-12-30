@@ -527,7 +527,7 @@ Once signed in (see above), a person can file a note and browse their own graph 
 
 ### Which model files the notes
 
-- **`demo` (the default).** A small built-in stand-in that files by matching words. It is free, it is not a classifier, and **nothing leaves this machine**.
+- **`demo` (the default).** A small built-in stand-in that files by matching words, and gives a fact a type (R-031) when the note says it plainly ("Toilets need to be resolved", "please pay £8"). It is free, it is not a classifier, and **nothing leaves this machine**.
 - **`anthropic`.** Set `CACI_LLM=anthropic` and put your key in the environment as `ANTHROPIC_API_KEY`. It applies to **every account at once**. Then **every account's notes, and the names of that account's existing categories, are sent to Anthropic, and nothing is anonymised or pseudonymised.** There is no per-account consent. Use it only when everyone with an account accepts that. Without a valid key the service refuses to start, naming `ANTHROPIC_API_KEY`; the key is read once, kept in memory, and never printed, logged, written to a file or put in a response. The provider's SDK is an optional dependency, loaded only in this mode.
 
 Every proposal reports its `mode`. When the service starts it says which model is in use.
