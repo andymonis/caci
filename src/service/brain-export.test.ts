@@ -65,7 +65,20 @@ const doc = async (dir: string, target: Parameters<typeof exportBrain>[0]['targe
   return r.value;
 };
 const hashes = (dir: string): Record<string, string> => Object.fromEntries(readdirSync(dir).sort().map((f) => [f, `${statSync(join(dir, f)).size}:${createHash('sha256').update(readFileSync(join(dir, f))).digest('hex')}`]));
-const tempFolders = (): number => readdirSync(tmpdir()).filter((n) => n.startsWith('caci-export-') && !n.startsWith('caci-export-test-')).length;
+/** Runs `body` with a temporary folder of its own, so that what it leaves there is not mixed with other tests running at the same time. */
+async function inOwnTemp(body: (left: () => string[]) => Promise<void>): Promise<void> {
+  const own = mkdtempSync(join(tmpdir(), 'caci-export-test-'));
+  const before = process.env.TMPDIR;
+  process.env.TMPDIR = own;
+  try {
+    expect(tmpdir()).toBe(own);
+    await body(() => readdirSync(own));
+  } finally {
+    if (before === undefined) delete process.env.TMPDIR;
+    else process.env.TMPDIR = before;
+    rmSync(own, { recursive: true, force: true });
+  }
+}
 
 describe('exporting a person\'s own brain', () => {
   it('holds the facts, categories, links and the change log with the words typed and who entered them', async () => {
@@ -237,12 +250,13 @@ describe('what it refuses and what it leaves alone', () => {
     await w.service.close();
     running.splice(0);
     const files = hashes(w.dir);
-    const folders = tempFolders();
-    await doc(w.dir, { kind: 'user', username: 'ann' });
-    await exportBrain({ dataDir: w.dir, target: { kind: 'user', username: 'nobody' } });
-    await exportBrain({ dataDir: w.dir, target: { kind: 'circle', circleId: w.circle } });
+    await inOwnTemp(async (left) => {
+      await doc(w.dir, { kind: 'user', username: 'ann' });
+      await exportBrain({ dataDir: w.dir, target: { kind: 'user', username: 'nobody' } });
+      await exportBrain({ dataDir: w.dir, target: { kind: 'circle', circleId: w.circle } });
+      expect(left()).toEqual([]);
+    });
     expect(hashes(w.dir)).toEqual(files);
-    expect(tempFolders()).toBe(folders);
   });
 
   it('works while the service is running and holds only what had happened by then', async () => {
