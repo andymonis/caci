@@ -96,7 +96,7 @@ describe('verbs and resolving a fact, through the pages, against the real servic
     expect(views[0].text).toContain('YOGA-ONE');
     expect(views[0].buttons.map((x) => x.textContent)).toEqual(['Not for me']);
     // ... and pays it by typing, as pay has no button (A1)
-    el(fay, 'circle-update-text').value = '/pay 1';
+    el(fay, 'circle-update-text').value = '/paid 1';
     el(fay, 'circle-update-form').fire('submit');
     await waitFor(() => idleCircle(fay) && (cthread(fay).at(-1)?.text ?? '').startsWith('Mark this as paid: done for point 1'), 'the thread to say it was done');
     expect(lineViews(fay)[0].state).toBe('Hidden for you');
@@ -227,8 +227,8 @@ describe('verbs and resolving a fact, through the pages, against the real servic
     expect((await eveNotes.approve(made.value.id)).ok).toBe(true);
     const factId = made.value.summary.newItems[0];
     const { createFactsClient } = await import('./facts-client.js');
-    const stray = await createFactsClient({ fetchFn: dan.fetchFn }).resolve({ scope: { kind: 'circle', circleId: club }, id: factId }, 'pay');
-    const madeUp = await createFactsClient({ fetchFn: dan.fetchFn }).resolve({ scope: { kind: 'circle', circleId: 'c0000000000000000' }, id: factId }, 'pay');
+    const stray = await createFactsClient({ fetchFn: dan.fetchFn }).resolve({ scope: { kind: 'circle', circleId: club }, id: factId }, 'paid');
+    const madeUp = await createFactsClient({ fetchFn: dan.fetchFn }).resolve({ scope: { kind: 'circle', circleId: 'c0000000000000000' }, id: factId }, 'paid');
     expect(stray).toEqual(madeUp);
     expect(stray.error).toMatchObject({ kind: 'not-found', what: 'circle' });
 
@@ -236,6 +236,6 @@ describe('verbs and resolving a fact, through the pages, against the real servic
     el(eve, 'circle-update-text').value = '/dance 1';
     el(eve, 'circle-update-form').fire('submit');
     await waitFor(() => idleCircle(eve) && (cthread(eve).at(-1)?.text ?? '').startsWith('There is no verb "dance"'), 'the answer to a mistyped verb');
-    expect(cthread(eve).map((m) => m.text)).toEqual(['/dance 1', 'There is no verb "dance". The verbs are: /clear, /pay, /remove.']);
+    expect(cthread(eve).map((m) => m.text)).toEqual(['/dance 1', 'There is no verb "dance". The verbs are: /clear, /paid, /remove.']);
   });
 });

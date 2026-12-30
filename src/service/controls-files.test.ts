@@ -228,7 +228,7 @@ describe('loading the verbs file (R-025 D9)', () => {
   };
   it('reads the shipped file', () => {
     const r = loadVerbs(defaultControlsDir());
-    expect(r.ok && r.value.list.map((v) => v.name)).toEqual(['clear', 'pay', 'remove']);
+    expect(r.ok && r.value.list.map((v) => v.name)).toEqual(['clear', 'paid', 'remove']);
   });
   it('names the file when it is missing, not ordinary, too big, not UTF-8 or not valid', () => {
     const none = folder();
@@ -240,6 +240,9 @@ describe('loading the verbs file (R-025 D9)', () => {
     expect(!big.ok && big.error[0]).toContain('over the limit');
     const bad = loadVerbs(withVerbs(Buffer.from([0xff, 0xfe, 0x41])));
     expect(bad).toEqual({ ok: false, error: ['verbs.json: is not valid UTF-8 text'] });
+    // a verb named after a quick command stops the start, naming the file (R-031 D20)
+    const taken = loadVerbs(withVerbs('{"verbs":[{"name":"payments","effect":"clear","help":"Paid."}]}'));
+    expect(!taken.ok && taken.error[0]).toContain('verbs.json: verb 1: the name "payments" is one of the quick commands');
     expect(loadVerbs(withVerbs('{"verbs":[]}'))).toEqual({ ok: false, error: ['verbs.json: "verbs" must not be empty'] });
   });
   it('does not follow a link', () => {

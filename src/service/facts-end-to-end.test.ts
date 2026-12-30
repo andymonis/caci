@@ -8,7 +8,7 @@ import type { ServiceConfig } from './config.js';
 import { startService, type RunningService } from './service.js';
 
 // R-025 over the real service on real SQLite files over real HTTP (VR-AC-12): the owner posts the weekly yoga fact, a member pays it with
-// `pay`, their Pulse no longer shows it and another member's still does, the owner posts next week's fact and it appears fresh.
+// `paid`, their Pulse no longer shows it and another member's still does, the owner posts next week's fact and it appears fresh.
 
 const PW = 'correct horse 7 staple';
 const dirs: string[] = [];
@@ -81,9 +81,9 @@ describe('a recurring request, paid and cleared from one person\'s Pulse (VR-AC-
     for (const who of [w.p.bob, w.p.cat, w.p.ann]) expect((await w.pulse(who)).text).toContain('MARK-WEEK1');
 
     // bob pays it: the fact leaves bob's Pulse only
-    const paid = await w.p.bob.call('POST', '/api/facts/resolve', { scope: w.scope, id: week1, verb: 'pay' });
+    const paid = await w.p.bob.call('POST', '/api/facts/resolve', { scope: w.scope, id: week1, verb: 'paid' });
     expect(paid.status, paid.text).toBe(200);
-    expect(paid.json.resolved).toMatchObject({ verb: 'pay', effect: 'clear', result: 'hidden' });
+    expect(paid.json.resolved).toMatchObject({ verb: 'paid', effect: 'clear', result: 'hidden' });
     const bobPulse = await w.pulse(w.p.bob);
     expect(bobPulse.text).not.toContain('MARK-WEEK1');
     expect(bobPulse.json.status).toMatchObject({ entriesUsed: 0, entriesResolved: 1, nothing: true });
@@ -102,7 +102,7 @@ describe('a recurring request, paid and cleared from one person\'s Pulse (VR-AC-
     expect((await w.pulse(w.p.bob)).json.status).toMatchObject({ entriesUsed: 2, entriesResolved: 0 });
 
     // bob's list shows only bob's record, and nobody else's
-    await w.p.bob.call('POST', '/api/facts/resolve', { scope: w.scope, id: week1, verb: 'pay' });
+    await w.p.bob.call('POST', '/api/facts/resolve', { scope: w.scope, id: week1, verb: 'paid' });
     expect((await w.p.bob.call('GET', '/api/facts/resolutions')).json.items).toHaveLength(1);
     for (const who of [w.p.ann, w.p.cat, w.p.eve]) expect((await who.call('GET', '/api/facts/resolutions')).json.items).toEqual([]);
   });
@@ -130,9 +130,9 @@ describe('a recurring request, paid and cleared from one person\'s Pulse (VR-AC-
     const w = await world();
     const week1 = await w.post(w.p.ann, 'Pay for this week yoga class by Friday MARK-WEEK1');
     const replies = [
-      await w.p.eve.call('POST', '/api/facts/resolve', { scope: w.scope, id: week1, verb: 'pay' }),
-      await w.p.root.call('POST', '/api/facts/resolve', { scope: w.scope, id: week1, verb: 'pay' }),
-      await w.p.bob.call('POST', '/api/facts/resolve', { scope: { kind: 'circle', circleId: 'c9999999999999999' }, id: week1, verb: 'pay' }),
+      await w.p.eve.call('POST', '/api/facts/resolve', { scope: w.scope, id: week1, verb: 'paid' }),
+      await w.p.root.call('POST', '/api/facts/resolve', { scope: w.scope, id: week1, verb: 'paid' }),
+      await w.p.bob.call('POST', '/api/facts/resolve', { scope: { kind: 'circle', circleId: 'c9999999999999999' }, id: week1, verb: 'paid' }),
     ];
     for (const r of replies) expect(r.status).toBe(404);
     expect(new Set(replies.map((r) => r.text)).size).toBe(1);
@@ -141,7 +141,7 @@ describe('a recurring request, paid and cleared from one person\'s Pulse (VR-AC-
   it('resolutions live in the users database and go with the circle', async () => {
     const w = await world();
     const week1 = await w.post(w.p.ann, 'Pay for this week yoga class by Friday MARK-WEEK1');
-    await w.p.bob.call('POST', '/api/facts/resolve', { scope: w.scope, id: week1, verb: 'pay' });
+    await w.p.bob.call('POST', '/api/facts/resolve', { scope: w.scope, id: week1, verb: 'paid' });
     expect((await w.p.bob.call('GET', '/api/facts/resolutions')).json.items).toHaveLength(1);
     const { DatabaseSync } = await import('node:sqlite');
     const db = new DatabaseSync(join(w.dir, 'users.db'));
@@ -193,7 +193,7 @@ describe('resolutions of facts that are gone are cleaned (VR-AC-10)', () => {
       const db = new DatabaseSync(join(w.dir, 'users.db'));
       try {
         // a record of a fact that does not exist, put in behind the service's back
-        db.exec(`INSERT INTO fact_resolutions (user_id, scope_kind, scope_id, fact_id, verb, at) VALUES ('u0000000000000001', 'circle', '${w.circle}', 'never-was', 'pay', 1)`);
+        db.exec(`INSERT INTO fact_resolutions (user_id, scope_kind, scope_id, fact_id, verb, at) VALUES ('u0000000000000001', 'circle', '${w.circle}', 'never-was', 'paid', 1)`);
         expect(await countRows(w.dir)).toBe(1);
         await vi.advanceTimersByTimeAsync(86_400_000);
         for (let i = 0; i < 50 && (await countRows(w.dir)) > 0; i++) await new Promise((r) => setTimeout(r, 20));

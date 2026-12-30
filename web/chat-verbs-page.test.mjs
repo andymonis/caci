@@ -12,7 +12,7 @@ const C1 = 'c0000000000000001';
 const C2 = 'c0000000000000002';
 const circle = (id, name, role = 'member') => ({ role, scope: { kind: 'circle', circleId: id, circleName: name }, canCapture: role !== 'observer' });
 const OWN = { scope: { kind: 'personal' }, canCapture: true };
-const VERBS = [{ name: 'clear', effect: 'clear', help: 'Clear this for me.', label: 'Not for me' }, { name: 'pay', effect: 'clear', help: 'Mark this as paid.' }, { name: 'remove', effect: 'remove', help: 'Remove this fact for everyone.', label: 'Remove for everyone' }];
+const VERBS = [{ name: 'clear', effect: 'clear', help: 'Clear this for me.', label: 'Not for me' }, { name: 'paid', effect: 'clear', help: 'Mark this as paid.' }, { name: 'remove', effect: 'remove', help: 'Remove this fact for everyone.', label: 'Remove for everyone' }];
 const FACT_C1 = { scope: { kind: 'circle', circleId: C1, circleName: 'Yoga' }, id: 'yoga-1', title: 'Yoga: fee', summary: 'Yoga costs <b>£5</b>' };
 const FACT_C2 = { scope: { kind: 'circle', circleId: C2, circleName: 'Club' }, id: 'bins-1', title: 'Bins', summary: 'Bins go out on Thursday' };
 const FACT_OWN = { scope: { kind: 'personal' }, id: 'note-9', title: 'Dentist on Friday', summary: '' };
@@ -148,7 +148,7 @@ describe('Home: numbered points and buttons', () => {
 
   it('the buttons are off while a request is out', async () => {
     let release;
-    const { page } = await start({ resolve: () => new Promise((r) => (release = () => r({ status: 200, body: { resolved: { fact: FACT_C1, verb: 'pay', effect: 'clear', result: 'hidden' } } }))) });
+    const { page } = await start({ resolve: () => new Promise((r) => (release = () => r({ status: 200, body: { resolved: { fact: FACT_C1, verb: 'paid', effect: 'clear', result: 'hidden' } } }))) });
     await ask(page);
     main(lines(page, 'chat-thread')[0]).fire('click');
     await new Promise((r) => setTimeout(r, 0));
@@ -158,16 +158,16 @@ describe('Home: numbered points and buttons', () => {
     expect(main(lines(page, 'chat-thread')[2]).disabled).toBe(false);
   });
 
-  it('typing /pay 2 in either box does the same and files nothing', async () => {
+  it('typing /paid 2 in either box does the same and files nothing', async () => {
     const { page, svc } = await start();
     await ask(page);
-    await send(page, '/pay 2');
+    await send(page, '/paid 2');
     await ask(page, '/clear 3'); // your own brain: it asks first
     at(factRows(lines(page, 'chat-thread')[2])[0], 'yes').fire('click');
     await settle();
-    expect(svc.bodies('POST /api/facts/resolve').map((b) => `${b.verb} ${b.id}`)).toEqual(['pay bins-1', 'clear note-9']);
+    expect(svc.bodies('POST /api/facts/resolve').map((b) => `${b.verb} ${b.id}`)).toEqual(['paid bins-1', 'clear note-9']);
     expect(svc.keys().some((k) => k.includes('/api/capture/propose'))).toBe(false);
-    expect(page.el('update-text').value === '' || page.el('update-text').value === '/pay 2').toBe(true);
+    expect(page.el('update-text').value === '' || page.el('update-text').value === '/paid 2').toBe(true);
   });
 
   it('a mistyped verb is answered in the thread and nothing is filed or asked again', async () => {
@@ -176,7 +176,7 @@ describe('Home: numbered points and buttons', () => {
     const asked = svc.keys().filter((k) => k === 'POST /api/status').length;
     await send(page, '/dance 2');
     const rows = page.el('chat-thread').children.map((row) => row.querySelector('[data-slot="text"]').textContent);
-    expect(rows.at(-1)).toBe('There is no verb "dance". The verbs are: /clear, /pay, /remove.');
+    expect(rows.at(-1)).toBe('There is no verb "dance". The verbs are: /clear, /paid, /remove.');
     expect(svc.keys().filter((k) => k === 'POST /api/status')).toHaveLength(asked);
     expect(svc.keys().some((k) => k.includes('propose') || k.includes('resolve'))).toBe(false);
   });
@@ -226,21 +226,21 @@ describe('a circle screen: the same, for that circle', () => {
     }
   });
 
-  it('VR-AC-14: pay has no button, and typing /pay 1 in the update box resolves that fact, filing nothing; so does the button', async () => {
+  it('VR-AC-14: pay has no button, and typing /paid 1 in the update box resolves that fact, filing nothing; so does the button', async () => {
     const { page, svc } = await start(only([FACT_C1]), `#/circle/${C1}`);
     page.el('circle-pulse').fire('click');
     await settle();
-    page.el('circle-update-text').value = '/pay 1';
+    page.el('circle-update-text').value = '/paid 1';
     page.el('circle-update-form').fire('submit');
     await settle();
-    expect(svc.bodies('POST /api/facts/resolve')).toEqual([{ scope: { kind: 'circle', circleId: C1 }, id: 'yoga-1', verb: 'pay' }]);
+    expect(svc.bodies('POST /api/facts/resolve')).toEqual([{ scope: { kind: 'circle', circleId: C1 }, id: 'yoga-1', verb: 'paid' }]);
     expect(lineView(lines(page, 'circle-thread')[0]).facts[0].state).toBe('Hidden for you');
     page.el('circle-pulse').fire('click');
     await settle();
     const second = lines(page, 'circle-thread').filter((l) => at(l, 'text').textContent === 'Pay for yoga')[1];
     main(second).fire('click');
     await settle();
-    expect(svc.bodies('POST /api/facts/resolve').map((b) => b.verb)).toEqual(['pay', 'clear']);
+    expect(svc.bodies('POST /api/facts/resolve').map((b) => b.verb)).toEqual(['paid', 'clear']);
     expect(svc.keys().some((k) => k.includes('propose'))).toBe(false);
   });
 });
@@ -286,10 +286,10 @@ describe('a delete asks first, in the page (R-025 A8, VR-FR-16)', () => {
     expect(svc.bodies(RESOLVE)).toHaveLength(1);
   });
 
-  it('a typed /remove, and /clear or /pay in your own brain, open the fact and ask there; cancel goes back to the box', async () => {
+  it('a typed /remove, and /clear or /paid in your own brain, open the fact and ask there; cancel goes back to the box', async () => {
     const { page, svc } = await start();
     await ask(page);
-    for (const [text, line, words] of [['/remove 1', 0, /^Remove "/], ['/clear 3', 2, /^Delete "/], ['/pay 3', 2, /^Delete "/], ['/remove 4.1', 3, /^Remove "/]]) {
+    for (const [text, line, words] of [['/remove 1', 0, /^Remove "/], ['/clear 3', 2, /^Delete "/], ['/paid 3', 2, /^Delete "/], ['/remove 4.1', 3, /^Remove "/]]) {
       for (const [how, box] of [[send, 'update-text'], [ask, 'question-text']]) {
         await how(page, text);
         expect(question(page, line), text).toMatch(words);
@@ -344,7 +344,7 @@ describe('undo in place (R-025 A9)', () => {
     await ask(page);
     main(lines(page, 'chat-thread')[1]).fire('click');
     await settle();
-    await send(page, '/pay 4.2'); // the same fact, in another point
+    await send(page, '/paid 4.2'); // the same fact, in another point
     for (const r of [row(page, 1), row(page, 3, 1)]) {
       expect(factView(r)).toMatchObject({ main: '', state: 'Hidden for you' });
       expect([at(r, 'undo').hidden, at(r, 'undo').textContent, at(r, 'undo').getAttribute('aria-label')]).toEqual([false, 'Undo', 'Undo: Bins go out on Thursday']);

@@ -28,6 +28,8 @@ export const MAX_VERBS = 20;
 export const MAX_VERB_HELP_CHARS = 80;
 export const MAX_VERB_LABEL_CHARS = 30;
 const NAME = /^[a-z0-9-]{1,20}$/;
+/** The chat's quick commands (R-031 D18): plain lists, not verbs. A verb may not take one of these names (D20), as both are typed after a slash. */
+export const QUICK_COMMANDS = Object.freeze(['tasks', 'questions', 'payments', 'events', 'help'] as const);
 const EFFECTS = ['clear', 'remove'] as const;
 // eslint-disable-next-line no-control-regex
 const CONTROL = /[\u0000-\u001f\u007f-\u009f\u2028\u2029\ufeff]/;
@@ -70,6 +72,9 @@ export function parseVerbs(text: string): Result<Verbs, readonly string[]> {
     if (typeof name !== 'string' || !NAME.test(name)) {
       problems.push(`${at}: "name" must be 1 to 20 characters of a-z, 0-9 and -`);
       good = false;
+    } else if ((QUICK_COMMANDS as readonly string[]).includes(name)) {
+      problems.push(`${at}: the name "${name}" is one of the quick commands (${QUICK_COMMANDS.map((c) => `/${c}`).join(', ')}); choose another`);
+      good = false;
     } else if (seen.has(name)) {
       problems.push(`${at}: the name "${name}" is used twice`);
       good = false;
@@ -95,7 +100,7 @@ export function parseVerbs(text: string): Result<Verbs, readonly string[]> {
 export function defaultVerbs(): Verbs {
   return make([
     { name: 'clear', effect: 'clear', help: 'Clear this for me.', label: 'Not for me' },
-    { name: 'pay', effect: 'clear', help: 'Mark this as paid.' },
+    { name: 'paid', effect: 'clear', help: 'Mark this as paid.' },
     { name: 'remove', effect: 'remove', help: 'Remove this fact for everyone.', label: 'Remove for everyone' },
   ]);
 }

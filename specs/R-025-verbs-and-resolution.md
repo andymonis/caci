@@ -4,6 +4,8 @@ Nov 23, 2026 · @Andy
 
 **Status: confirmed 2026-11-25 (the owner asked for the build to start with D1 to D18 as written; planned as milestone R1, T-336 to T-351).** D1 to D8 are the owner's (2026-11-23, from a discussion of Pulse results that are hard to confirm as done). D9 to D18 were proposed and stand.
 
+**`pay` is called `paid` since 2026-12-30** (R-031 D20), so it cannot be mistaken for the list `/payments`; nothing else about it changed, and records made with `pay` stay valid. This spec keeps the name it was written with.
+
 ## Overview
 
 A Pulse or status answer lists facts such as "pay for this week's yoga class". Afterwards the person wants to say it is dealt with and have it leave their view, without guessing at natural English: "I did X" can match the wrong fact or none. Today a fact is either present or replaced, and the only way to touch it is a new note that the candidate search tries to match.
@@ -114,15 +116,15 @@ CaCi stays the brain. A verb never makes a payment or calls any outside system: 
 | VR-AC-04 | `src/api/fact-routes.test.ts` — "a stranger, a non-member and a made-up circle get byte-identical 404s (VR-AC-04)"; `web/facts-service.test.mjs` — "resolves for you only, lists your own, takes it back, and a stranger and a made-up circle read the same" |
 | VR-AC-05 | `src/caci/controller-resolve-status.test.ts` — "taking the resolution back brings the fact into the checks again (VR-AC-05)" |
 | VR-AC-06 | `src/caci/controller-resolve-status.test.ts` — "the status path still writes nothing, resolutions included"; `src/caci/controller-resolve-status.test.ts` — "works for the other checks and a typed request too, and for the combined view" |
-| VR-AC-07 | `web/chat-verbs.test.mjs` — "/pay 1 applies the verb to the fact of point 1 of the last answer, by its exact reference"; `web/chat-verbs.test.mjs` — "a point citing several facts asks which, and N.M picks one"; `web/chat-verbs.test.mjs` — "an unknown verb lists the known ones; a malformed command says how to write one" |
+| VR-AC-07 | `web/chat-verbs.test.mjs` — "/paid 1 applies the verb to the fact of point 1 of the last answer, by its exact reference"; `web/chat-verbs.test.mjs` — "a point citing several facts asks which, and N.M picks one"; `web/chat-verbs.test.mjs` — "an unknown verb lists the known ones; a malformed command says how to write one" |
 | VR-AC-08 | `src/agent/tools-resolve.test.ts` — "hides a circle fact for the person only and changes nothing in the circle (VR-AC-08)"; `src/service/agent-end-to-end.test.ts` — "a key made with the resolve flag lists, resolves and takes back; one without it is told the tools do not exist" |
 | VR-AC-09 | `src/caci/verbs.test.ts` — "the shipped three verbs match the default vocabulary"; `src/service/controls.test.ts` — "the shipped file lets the service start" |
 | VR-AC-10 | `src/caci/resolution-clean.test.ts` — "removes nothing on a doubt: a graph that cannot be read ends the run with a failure and everything stays"; `src/resolutions/sqlite/sqlite-store.test.ts` — "a circle deleted through the circle store takes its records too" |
 | VR-AC-11 | `src/caci/controller-resolve.test.ts` — "LIMIT_REACHED at 2,000 and a store failure is a storage error, with nothing written"; `src/caci/controller-resolve-status.test.ts` — "a throwing warning hook changes nothing" |
 | VR-AC-12 | `src/service/facts-end-to-end.test.ts` — "the weekly yoga story"; `web/verbs-journey.test.mjs` — "a member pays this week from the Pulse, it leaves their view only, the owner removes it for everyone, next week appears fresh" |
 | VR-AC-13 | `web/chat-verbs-page.test.mjs` — "VR-AC-13: three points citing 12 facts show three controls and no verb button; opening the third shows its facts in words"; `web/verbs-journey.test.mjs` — "the HydraRide notes: a Pulse that reads as plain text, facts in words, hide and undo, and a removal that asks first" |
-| VR-AC-14 | `web/chat-verbs-page.test.mjs` — "VR-AC-14: pay has no button, and typing /pay 1 in the update box resolves that fact, filing nothing; so does the button"; `src/caci/verbs.test.ts` — "the shipped labels: no button for pay" |
-| VR-AC-15 | `web/chat-verbs-page.test.mjs` — "VR-AC-15: Remove for everyone takes two presses, naming the fact; cancelling changes nothing and returns the focus"; `web/chat-verbs-page.test.mjs` — "a typed /remove, and /clear or /pay in your own brain, open the fact and ask there; cancel goes back to the box"; `web/verbs-journey.test.mjs` — "the HydraRide notes: a Pulse that reads as plain text, facts in words, hide and undo, and a removal that asks first" |
+| VR-AC-14 | `web/chat-verbs-page.test.mjs` — "VR-AC-14: pay has no button, and typing /paid 1 in the update box resolves that fact, filing nothing; so does the button"; `src/caci/verbs.test.ts` — "the shipped labels: no button for pay" |
+| VR-AC-15 | `web/chat-verbs-page.test.mjs` — "VR-AC-15: Remove for everyone takes two presses, naming the fact; cancelling changes nothing and returns the focus"; `web/chat-verbs-page.test.mjs` — "a typed /remove, and /clear or /paid in your own brain, open the fact and ask there; cancel goes back to the box"; `web/verbs-journey.test.mjs` — "the HydraRide notes: a Pulse that reads as plain text, facts in words, hide and undo, and a removal that asks first" |
 
 ### Residual risks (not covered, with the reason)
 

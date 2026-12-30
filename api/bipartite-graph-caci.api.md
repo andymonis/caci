@@ -573,6 +573,9 @@ export interface ProposalView {
     readonly types: readonly TypeView[];
 }
 
+// @public
+export const QUICK_COMMANDS: readonly ["tasks", "questions", "payments", "events", "help"];
+
 // Warning: (ae-forgotten-export) The symbol "TraceEvent" needs to be exported by the entry point index.d.ts
 // Warning: (ae-forgotten-export) The symbol "UsageRecord" needs to be exported by the entry point index.d.ts
 //

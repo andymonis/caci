@@ -170,7 +170,7 @@ export function createThreadDrawer({ thread, msgTemplate, lineTemplate, factTemp
         if (message.kind === 'source') row.setAttribute('tabindex', '-1');
         slot(row, 'text').textContent = message.text;
         const lines = slot(row, 'lines');
-        // an answer's points are numbered when any of them has a fact behind it, so `/pay 2` and the page name the same point
+        // an answer's points are numbered when any of them has a fact behind it, so `/paid 2` and the page name the same point
         const numbered = message.kind === 'answer' && (message.lineFacts ?? []).some((facts) => facts.length > 0);
         lines.replaceChildren(
           ...message.lines.map((line, index) => {

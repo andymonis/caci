@@ -94,7 +94,7 @@ describe('what is listed, and in what order', () => {
     const c = await w.circle(1, 'ann', [['bob', 'member']]);
     await file(w.graphs, circleGraphId(c), [{ id: 'subs', type: 'payment', open: true }]);
     const scope = { kind: 'circle', circleId: c };
-    must(await w.caci.resolveFact(w.tokens.bob, { scope, id: 'subs', verb: 'pay' }));
+    must(await w.caci.resolveFact(w.tokens.bob, { scope, id: 'subs', verb: 'paid' }));
     expect((await list(w, 'bob', { type: 'payment', scope })).items[0]?.hidden).toBe(true);
     expect((await list(w, 'ann', { type: 'payment', scope })).items[0]).not.toHaveProperty('hidden');
     const broken = await start({ resolutions: { ...resolutions, listFor: async () => { throw new Error('disk'); } } });

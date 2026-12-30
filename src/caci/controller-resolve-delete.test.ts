@@ -50,7 +50,7 @@ describe('clear in your own brain deletes the fact (VR-FR-03, VR-AC-03)', () => 
     const graphId = w.graphIds.ann as string;
     await fact(w, graphId, 'one', 'bills');
     await fact(w, graphId, 'two', 'bills');
-    must(await w.caci.resolveFact(w.tokens.ann, { scope: { kind: 'personal' }, id: 'one', verb: 'pay' }));
+    must(await w.caci.resolveFact(w.tokens.ann, { scope: { kind: 'personal' }, id: 'one', verb: 'paid' }));
     expect(await nodes(w, graphId)).toEqual(['category:bills', 'item:two']);
   });
 
@@ -103,7 +103,7 @@ describe('remove is the owner\'s alone (VR-FR-04, VR-AC-02)', () => {
 
   it('the owner deletes the fact for everyone; the change log records it and others\' resolutions of it go', async () => {
     const { w, ledger, c } = await yoga();
-    must(await w.caci.resolveFact(w.tokens.bob, { scope: circleScope(c), id: 'yoga-1', verb: 'pay' }));
+    must(await w.caci.resolveFact(w.tokens.bob, { scope: circleScope(c), id: 'yoga-1', verb: 'paid' }));
     const done = must(await w.caci.resolveFact(w.tokens.ann, { scope: circleScope(c), id: 'yoga-1', verb: 'remove' }));
     expect(done).toEqual({ fact: { scope: { kind: 'circle', circleId: c }, id: 'yoga-1' }, verb: 'remove', effect: 'remove', result: 'deleted' });
     expect(await nodes(w, `circle-${c}`)).toEqual([]);

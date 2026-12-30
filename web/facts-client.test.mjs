@@ -13,7 +13,7 @@ function fake(answer) {
   return { calls, client: createFactsClient({ fetchFn }) };
 }
 const FACT = { scope: { kind: 'circle', circleId: C }, id: 'yoga-1' };
-const resolved = (extra = {}) => ({ status: 200, body: { resolved: { fact: FACT, verb: 'pay', effect: 'clear', result: 'hidden', ...extra } } });
+const resolved = (extra = {}) => ({ status: 200, body: { resolved: { fact: FACT, verb: 'paid', effect: 'clear', result: 'hidden', ...extra } } });
 
 describe('the shapes it accepts', () => {
   it('scopeOf keeps exactly a kind and a circle id of the right shape', () => {
@@ -31,19 +31,19 @@ describe('the shapes it accepts', () => {
 describe('resolve', () => {
   it('sends the exact reference and the verb, only that, and returns the cut-down answer', async () => {
     const { client, calls } = fake(resolved());
-    const r = await client.resolve({ ...FACT, scope: { ...FACT.scope, circleName: 'Yoga' }, extra: 'x', title: 'Pay for yoga' }, 'pay');
-    expect(r).toEqual({ ok: true, value: { fact: FACT, verb: 'pay', effect: 'clear', result: 'hidden' } });
+    const r = await client.resolve({ ...FACT, scope: { ...FACT.scope, circleName: 'Yoga' }, extra: 'x', title: 'Pay for yoga' }, 'paid');
+    expect(r).toEqual({ ok: true, value: { fact: FACT, verb: 'paid', effect: 'clear', result: 'hidden' } });
     expect(calls).toHaveLength(1);
     expect(calls[0].path).toBe('/api/facts/resolve');
     expect(calls[0].init.method).toBe('POST');
-    expect(JSON.parse(calls[0].init.body)).toEqual({ scope: { kind: 'circle', circleId: C }, id: 'yoga-1', verb: 'pay' });
+    expect(JSON.parse(calls[0].init.body)).toEqual({ scope: { kind: 'circle', circleId: C }, id: 'yoga-1', verb: 'paid' });
     expect(calls[0].init.credentials).toBe('same-origin');
   });
 
   it('refuses a bad reference or verb before sending anything', async () => {
     const { client, calls } = fake(resolved());
-    for (const fact of [null, {}, { id: '' }, { scope: { kind: 'circle', circleId: 'x' }, id: 'a' }]) expect((await client.resolve(fact, 'pay')).error, JSON.stringify(fact)).toEqual({ kind: 'not-found', what: 'fact', message: NO_FACT });
-    for (const verb of [undefined, '', 'Pay', '/pay', 'a b', 'a'.repeat(21), 5]) expect((await client.resolve(FACT, verb)).error, String(verb)).toMatchObject({ kind: 'invalid', field: 'verb' });
+    for (const fact of [null, {}, { id: '' }, { scope: { kind: 'circle', circleId: 'x' }, id: 'a' }]) expect((await client.resolve(fact, 'paid')).error, JSON.stringify(fact)).toEqual({ kind: 'not-found', what: 'fact', message: NO_FACT });
+    for (const verb of [undefined, '', 'Pay', '/paid', 'a b', 'a'.repeat(21), 5]) expect((await client.resolve(FACT, verb)).error, String(verb)).toMatchObject({ kind: 'invalid', field: 'verb' });
     expect(calls).toEqual([]);
   });
 
@@ -53,14 +53,14 @@ describe('resolve', () => {
       [403, { error: { code: 'FORBIDDEN', message: 'whatever the server said' } }, { kind: 'forbidden', message: FORBIDDEN_REMOVE }],
       [404, { error: { code: 'NOT_FOUND', message: 'no such fact' } }, { kind: 'not-found', what: 'fact', message: NO_FACT }],
       [404, { error: { code: 'NOT_FOUND', message: 'no such circle' } }, { kind: 'not-found', what: 'circle' }],
-      [422, { error: { code: 'INVALID_INPUT', message: 'no such verb: the verbs are clear, pay, remove', field: 'verb' } }, { kind: 'invalid', field: 'verb' }],
+      [422, { error: { code: 'INVALID_INPUT', message: 'no such verb: the verbs are clear, paid, remove', field: 'verb' } }, { kind: 'invalid', field: 'verb' }],
       [429, { error: { code: 'LIMIT_REACHED', message: 'you have resolved the most facts allowed: take one back first' } }, { kind: 'limit' }],
       [500, { error: { message: 'SECRET sql' } }, { kind: 'server' }],
       [502, undefined, { kind: 'server' }],
     ];
     for (const [status, body, want] of cases) {
       const { client } = fake({ status, body });
-      const r = await client.resolve(FACT, 'pay');
+      const r = await client.resolve(FACT, 'paid');
       expect(r.ok).toBe(false);
       expect(r.error, String(status)).toMatchObject(want);
       expect(JSON.stringify(r)).not.toContain('SECRET');
@@ -68,19 +68,19 @@ describe('resolve', () => {
   });
 
   it('a limit with a wait carries the seconds, and a network failure or a bad answer never throws', async () => {
-    expect((await fake({ status: 429, body: { error: { message: 'x' } }, headers: { 'retry-after': '12' } }).client.resolve(FACT, 'pay')).error).toMatchObject({ kind: 'limit', retryAfterSeconds: 12 });
-    expect((await fake(new Error('offline')).client.resolve(FACT, 'pay')).error.kind).toBe('network');
-    for (const body of [{ resolved: { ...resolved().body.resolved, verb: 'Pay' } }, { resolved: { ...resolved().body.resolved, effect: 'zap' } }, { resolved: { ...resolved().body.resolved, result: 'maybe' } }, { resolved: { verb: 'pay' } }, { resolved: 5 }, {}, []]) {
-      expect((await fake({ status: 200, body }).client.resolve(FACT, 'pay')).error.kind, JSON.stringify(body)).toBe('server');
+    expect((await fake({ status: 429, body: { error: { message: 'x' } }, headers: { 'retry-after': '12' } }).client.resolve(FACT, 'paid')).error).toMatchObject({ kind: 'limit', retryAfterSeconds: 12 });
+    expect((await fake(new Error('offline')).client.resolve(FACT, 'paid')).error.kind).toBe('network');
+    for (const body of [{ resolved: { ...resolved().body.resolved, verb: 'Pay' } }, { resolved: { ...resolved().body.resolved, effect: 'zap' } }, { resolved: { ...resolved().body.resolved, result: 'maybe' } }, { resolved: { verb: 'paid' } }, { resolved: 5 }, {}, []]) {
+      expect((await fake({ status: 200, body }).client.resolve(FACT, 'paid')).error.kind, JSON.stringify(body)).toBe('server');
     }
-    expect((await fake({ status: 200, raw: 'not json' }).client.resolve(FACT, 'pay')).error.kind).toBe('server');
+    expect((await fake({ status: 200, raw: 'not json' }).client.resolve(FACT, 'paid')).error.kind).toBe('server');
   });
 });
 
 describe('unresolve', () => {
   it('sends the reference only and returns the fact', async () => {
     const { client, calls } = fake({ status: 200, body: { unresolved: { fact: FACT } } });
-    expect(await client.unresolve({ ...FACT, verb: 'pay' })).toEqual({ ok: true, value: { fact: FACT } });
+    expect(await client.unresolve({ ...FACT, verb: 'paid' })).toEqual({ ok: true, value: { fact: FACT } });
     expect(JSON.parse(calls[0].init.body)).toEqual({ scope: { kind: 'circle', circleId: C }, id: 'yoga-1' });
     expect(calls[0].path).toBe('/api/facts/unresolve');
   });
@@ -94,7 +94,7 @@ describe('unresolve', () => {
 
 describe('list', () => {
   const page = (items, next = null) => ({ status: 200, body: { items, next } });
-  const item = { fact: FACT, verb: 'pay', at: 1700000000000 };
+  const item = { fact: FACT, verb: 'paid', at: 1700000000000 };
   it('asks for a page and continues from the next of the page before, encoded', async () => {
     const { client, calls } = fake(page([item], { scope: { kind: 'circle', circleId: C }, id: 'a b&c' }));
     const first = await client.list({ limit: 20 });
@@ -115,7 +115,7 @@ describe('list', () => {
     for (const after of [{}, { id: 'x' }, { scope: { kind: 'circle' }, id: 'x' }, 'x']) expect((await client.list({ after })).error, JSON.stringify(after)).toMatchObject({ kind: 'invalid', field: 'after' });
     expect((await client.list(null)).error.kind).toBe('invalid');
     expect(calls).toEqual([]);
-    for (const body of [{ items: [{ fact: FACT, verb: 'pay' }], next: null }, { items: [{ fact: FACT, verb: 'Pay', at: 1 }], next: null }, { items: [], next: 'x' }, { items: 'x', next: null }, { items: [] }]) {
+    for (const body of [{ items: [{ fact: FACT, verb: 'paid' }], next: null }, { items: [{ fact: FACT, verb: 'Pay', at: 1 }], next: null }, { items: [], next: 'x' }, { items: 'x', next: null }, { items: [] }]) {
       expect((await fake({ status: 200, body }).client.list()).error.kind, JSON.stringify(body)).toBe('server');
     }
   });

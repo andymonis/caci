@@ -14,8 +14,8 @@
 //   repeats** (R-029 D5, D7): its preview says which time each fact is about, and an edition the note would start is started only then.
 //   **So is any note, on Home too, that would drop a detail** (R-015, T-453): a time, a price or a phone number in a fact it replaces.
 // - One request at a time. The thread is in memory only: `reset()` (sign-out, leaving) clears it and drops late answers.
-// - **Verbs** (R-025): text beginning with `/` is a command and is never filed or asked (D17): `/pay 2` applies the verb `pay` to the
-//   fact behind point 2 of the last answer, `/pay` alone to a one-point answer, `/pay 2.1` to the first of several facts a point cites.
+// - **Verbs** (R-025): text beginning with `/` is a command and is never filed or asked (D17): `/paid 2` applies the verb `paid` to the
+//   fact behind point 2 of the last answer, `/paid` alone to a one-point answer, `/paid 2.1` to the first of several facts a point cites.
 //   The page keeps the answer's fact references in memory only (they go with the answer) and the server never parses a number.
 // - Nothing is written to the browser; nothing the person or CaCi wrote is treated as anything but text.
 
@@ -54,7 +54,7 @@ export const SOURCE_NOT_KEPT = 'The words behind this fact are not kept: it was 
 const SLASH = '\u002f';
 const COMMAND = /^\/([a-z0-9-]{1,20})(?:\s+(\d{1,3})(?:\.(\d{1,2}))?)?$/;
 export const NO_VERBS = 'Verbs are not available here.';
-export const NOT_A_COMMAND = 'That is not a command I know. Use a verb and the number of a point in the last answer, for example /pay 2.';
+export const NOT_A_COMMAND = 'That is not a command I know. Use a verb and the number of a point in the last answer, for example /paid 2.';
 export const NO_ANSWER = 'There is no answer to apply that to. Ask or press a check first.';
 
 export function createChatSession({ notes, ledger, facts, onSignedOut, timeZone = browserTimeZone, circle }) {

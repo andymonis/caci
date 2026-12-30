@@ -12,7 +12,7 @@ const C1 = 'c0000000000000001';
 const C2 = 'c0000000000000002';
 const graphOf = (c: string): string => `circle-${c}`;
 const circle = (circleId: string) => ({ kind: 'circle' as const, circleId });
-const res = (extra: Partial<Resolution>): Resolution => ({ userId: U1, scope: circle(C1), factId: 'f1', verb: 'pay', at: 1, ...extra });
+const res = (extra: Partial<Resolution>): Resolution => ({ userId: U1, scope: circle(C1), factId: 'f1', verb: 'paid', at: 1, ...extra });
 const item = async (adapter: StorageAdapter, graphId: string, id: string): Promise<void> => {
   const r = await write(adapter, { version: 1, kind: 'mutation', graphId, ops: [{ op: 'upsertNode', partition: 'item', id, data: { title: id } }] } as never);
   if (!r.ok) throw new Error('could not write');
