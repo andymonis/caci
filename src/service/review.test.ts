@@ -36,6 +36,17 @@ const SPECS = [
   { name: 'R-022', file: 'specs/R-022-agent-access.md', minReferences: 30, minThreats: 10, criteria: 12, prefix: 'AG-AC-', criteriaHeading: '### Where each criterion is checked', minRisks: 11 },
 ] as const;
 
+// R-031 is half built (Y1), so its review names tests for that half only; the full checks above come with Y2
+describe('the review of Y1 in the R-031 spec', () => {
+  const references = [...readFileSync(new URL('specs/R-031-types.md', root), 'utf8').matchAll(REFERENCE)].map((m) => [m[1] as string, m[2] as string] as const);
+  it('points at a good number of tests', () => {
+    expect(references.length).toBeGreaterThanOrEqual(20);
+  });
+  it.each(references)('%s still has a test called "%s"', (file, fragment) => {
+    expect(readFileSync(new URL(file, root), 'utf8'), `${file} no longer has "${fragment}"`).toContain(fragment);
+  });
+});
+
 for (const info of SPECS) {
   const spec = readFileSync(new URL(info.file, root), 'utf8');
   const references = [...spec.matchAll(REFERENCE)].map((m) => ({ file: m[1] as string, fragment: m[2] as string }));
