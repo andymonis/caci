@@ -65,6 +65,24 @@
                       true
                     ],
                     "description": "Only true, and only for something to do or pay by its date (a bill, a form, a renewal). Leave it out for an event."
+                  },
+                  "type": {
+                    "type": "string",
+                    "enum": [
+                      "note",
+                      "task",
+                      "question",
+                      "event",
+                      "payment"
+                    ],
+                    "description": "What kind of thing the fact is: \"task\", \"question\", \"event\", \"payment\", or \"note\" for anything else and whenever you are not sure."
+                  },
+                  "open": {
+                    "type": "boolean",
+                    "enum": [
+                      true
+                    ],
+                    "description": "Only true, and only on a payment: the money is asked for or owed and not yet paid. Leave it out otherwise."
                   }
                 },
                 "required": [

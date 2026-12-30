@@ -7,6 +7,7 @@ import type { ModelMessage } from '../../model-client.js';
 import { escapeForBlock } from '../../text-blocks.js';
 import { isDay, weekdayOf } from '../../fact-dates.js';
 import { editionContextProblem, editionLine, occurrencePattern, type EditionContext } from '../../fact-editions.js';
+import { FACT_TYPES } from '../../fact-types.js';
 import type { PromptParts } from '../../trace.js';
 import { CATEGORISE_OPS, type AllowedOp } from './context.js';
 import { FOR_MAX_CHARS } from './guard.js';
@@ -91,6 +92,9 @@ function dataShapes(settings: CategoriseSettings, audiences = false, edition?: E
         when: { type: 'string', pattern: '^\\d{4}-\\d{2}(-\\d{2})?$', description: settings.descriptions.when },
         until: { type: 'string', pattern: '^\\d{4}-\\d{2}(-\\d{2})?$', description: settings.descriptions.until },
         due: { type: 'boolean', enum: [true], description: settings.descriptions.due },
+        // R-031 D8, D11: what kind of thing the fact is, and whether a payment is still to be paid; optional, as a missing one is a note
+        type: { type: 'string', enum: [...FACT_TYPES], description: settings.descriptions.type },
+        open: { type: 'boolean', enum: [true], description: settings.descriptions.open },
         // R-030 D11: who the fact is for, in words; trusted code turns it into an audience and removes it
         ...(audiences ? { for: { type: 'string', minLength: 1, maxLength: FOR_MAX_CHARS, description: settings.descriptions.for } } : {}),
         // R-029 D5, D6, D10: standing or which edition, only in a brain that repeats; trusted code fills in an edition left out

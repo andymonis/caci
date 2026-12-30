@@ -102,11 +102,11 @@ interface Scored extends Omit<Candidate, 'confirmed' | 'audience' | 'level'> {
   readonly at: number;
 }
 
-/** The text of an item that is matched: its title and summary, and any other text it holds (but not who made it or who it is for). */
+/** The text of an item that is matched: its title and summary, and any other text it holds (but not who made it, who it is for, or its type, R-031: a word such as "payment" there says nothing about its subject). */
 function matchText(data: JsonObject | undefined): string {
   if (data === undefined) return '';
   return Object.entries(data)
-    .filter(([key, value]) => key !== 'contributedBy' && key !== 'audience' && key !== 'entry' && typeof value === 'string')
+    .filter(([key, value]) => key !== 'contributedBy' && key !== 'audience' && key !== 'entry' && key !== 'type' && typeof value === 'string')
     .map(([, value]) => value as string)
     .join(' ');
 }

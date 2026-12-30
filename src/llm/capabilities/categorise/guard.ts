@@ -4,6 +4,7 @@ import type { ModelOutput } from '../../model-client.js';
 import { rejectionError } from '../../text-blocks.js';
 import { factDateProblems, MONTH_CATEGORY_PREFIX } from '../../fact-dates.js';
 import { EDITION_CATEGORY_PREFIX, factEditionProblems, type EditionContext } from '../../fact-editions.js';
+import { TYPE_CATEGORY_PREFIX, withTidyType } from '../../fact-types.js';
 import { CATEGORISE_OPS, type AllowedOp } from './context.js';
 import type { CategoriseSettings } from '../../controls/settings.js';
 
@@ -66,10 +67,10 @@ const CONTROLLER_FIELDS: readonly string[] = Object.freeze(['mode', 'ensureNodes
 const isObject = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value);
 export { rejectionError };
 /**
- * Fields in a node's `data` that only trusted code writes (R-027 D8: history; R-030 D8: who is shown a fact; R-029: a fact's edition), refused by name so a repair
+ * Fields in a node's `data` that only trusted code writes (R-027 D8: history; R-030 D8: who is shown a fact; R-029: a fact's edition; R-031 D12: closing), refused by name so a repair
  * can say why. The audience is refused in every brain, because a shared one may be closed later and would then be read by it.
  */
-const SYSTEM_DATA_FIELDS: readonly string[] = Object.freeze(['state', 'supersededBy', 'supersededAt', 'audience', 'entry', 'edition']);
+const SYSTEM_DATA_FIELDS: readonly string[] = Object.freeze(['state', 'supersededBy', 'supersededAt', 'closedAt', 'settledBy', 'audience', 'entry', 'edition']);
 
 /** Problems with the history fields of one upsert's `data`: the system's fields are refused, and `confirmed` may only be true and only on a fact. */
 function historyProblems(where: string, partition: unknown, data: unknown, audiences: boolean, edition: EditionContext | undefined): string[] {
@@ -88,7 +89,8 @@ function historyProblems(where: string, partition: unknown, data: unknown, audie
   problems.push(...factEditionProblems(where, partition, data, edition));
   // R-028 D6: a fact's date, checked as dates; on a category it means nothing
   if (partition === 'item') problems.push(...factDateProblems(where, data));
-  else for (const f of ['when', 'until', 'due']) if (f in data) problems.push(`${where}: data.${f} is only for facts (items), not categories`);
+  else for (const f of ['when', 'until', 'due', 'type', 'open']) if (f in data) problems.push(`${where}: data.${f} is only for facts (items), not categories`);
+  // a fact's `type` and `open` (R-031 D8) are never a problem: what cannot be used is left out by `withTidyType`, and the note is filed
   return problems;
 }
 
@@ -177,11 +179,13 @@ function checkShape(value: unknown, context: GuardContext, options: Required<Gua
       else if (typeof op.id === 'string' && op.id.startsWith(MONTH_CATEGORY_PREFIX)) problems.push(`${where}: category ids starting "${MONTH_CATEGORY_PREFIX}" are the system's (dates are filed by the system from data.when); use another id`);
       // R-029 D12, ED-02: the hidden index categories, refused in every brain so a brain that starts repeating later has none of the model's
       else if (typeof op.id === 'string' && op.id.startsWith(EDITION_CATEGORY_PREFIX)) problems.push(`${where}: category ids starting "${EDITION_CATEGORY_PREFIX}" are the system's; use another id`);
+      else if (typeof op.id === 'string' && op.id.startsWith(TYPE_CATEGORY_PREFIX)) problems.push(`${where}: category ids starting "${TYPE_CATEGORY_PREFIX}" are the system's (types are filed by the system from data.type); use another id`);
     } else {
       links++;
       if (typeof op.item === 'string') linked.add(op.item);
       if (typeof op.category === 'string' && op.category.startsWith(MONTH_CATEGORY_PREFIX)) problems.push(`${where}: categories starting "${MONTH_CATEGORY_PREFIX}" are linked by the system from data.when; link the fact to its subject instead`);
       if (typeof op.category === 'string' && op.category.startsWith(EDITION_CATEGORY_PREFIX)) problems.push(`${where}: categories starting "${EDITION_CATEGORY_PREFIX}" are linked by the system; link the fact to its subject instead`);
+      if (typeof op.category === 'string' && op.category.startsWith(TYPE_CATEGORY_PREFIX)) problems.push(`${where}: categories starting "${TYPE_CATEGORY_PREFIX}" are linked by the system from data.type; link the fact to its subject instead`);
       if (!facts.includes(op.item as string)) {
         problems.push(options.maxFacts === 1 || facts.length <= 1 ? `${where}: a link's item must be exactly ${JSON.stringify(context.itemId)}` : `${where}: a link's item must be the id of one of this reply's facts`);
       }
@@ -206,7 +210,7 @@ function checkShape(value: unknown, context: GuardContext, options: Required<Gua
  * always the controller's. Only `upsertNode` and `link` pass, the note's item id is the one the
  * controller minted, and counts and sizes are capped tighter than the library's defaults. Anything
  * unexpected (prose, extra fields, other operations) rejects the whole reply; nothing is repaired
- * or dropped silently.
+ * or dropped silently, but for a fact's type: one that cannot be used makes it a note (R-031 D8).
  */
 export function inspectReply(output: ModelOutput, context: GuardContext, options: GuardSettings): Result<GuardedReply, readonly string[]> {
   try {
@@ -223,7 +227,7 @@ export function inspectReply(output: ModelOutput, context: GuardContext, options
         graphId: context.graphId,
         ...(context.requestId === undefined ? {} : { requestId: context.requestId }),
         createIfMissing: false,
-        ops: ops.map((op) => (op.op === 'upsertNode' ? { ...op, mode: 'merge' } : { ...op, ensureNodes: false })),
+        ops: ops.map((op) => (op.op === 'upsertNode' ? { ...op, ...(op.partition === 'item' && isObject(op.data) ? { data: withTidyType(op.data) } : {}), mode: 'merge' } : { ...op, ensureNodes: false })),
       },
       { limits: { maxOps: settings.maxOps, maxDataBytes: settings.maxDataBytes, maxIdLength: settings.maxIdLength } },
     );

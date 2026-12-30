@@ -467,11 +467,11 @@ describe('facts in the prompt and the schema (R-015)', () => {
   };
   it('with more than one fact allowed, an item may carry a key (asked for, optional); with one, it does not', () => {
     const many = itemData(buildOutputSchema({ ...SETTINGS, maxFacts: 8 }, CATEGORISE_OPS, 40));
-    expect(Object.keys(many.properties)).toEqual(['title', 'summary', 'key', 'confirmed', 'when', 'until', 'due']);
+    expect(Object.keys(many.properties)).toEqual(['title', 'summary', 'key', 'confirmed', 'when', 'until', 'due', 'type', 'open']);
     expect(many.required).toEqual(['title', 'summary']);
     expect(many.properties.key).toMatchObject({ type: 'string', minLength: 1, maxLength: SETTINGS.keyMaxChars, description: SETTINGS.descriptions.key });
     const one = itemData(buildOutputSchema({ ...SETTINGS, maxFacts: 1 }, CATEGORISE_OPS, 40));
-    expect(Object.keys(one.properties)).toEqual(['title', 'summary', 'confirmed', 'when', 'until', 'due']);
+    expect(Object.keys(one.properties)).toEqual(['title', 'summary', 'confirmed', 'when', 'until', 'due', 'type', 'open']);
   });
   it('an item may carry its date: when and until as day or month text, due true only, all optional, described by the controls (R-028 D2, D3)', () => {
     const data = itemData(buildOutputSchema(SETTINGS, CATEGORISE_OPS, 40));

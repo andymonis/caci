@@ -455,3 +455,29 @@ describe('dates on facts (R-028 D6)', () => {
     expect(message(json(linked))).toContain('categories starting "when-" are linked by the system from data.when');
   });
 });
+
+describe('the type of a fact (R-031 D8, D11, TY-01, TY-02)', () => {
+  const withData = (data: Record<string, unknown>, op: { op: string; partition: string; id: string; data: Record<string, unknown> } = ITEM) => ({ ...GOOD, ops: [{ ...op, data: { ...op.data, ...data } }, ...GOOD.ops.filter((o) => o !== op)] });
+  const filed = (data: Record<string, unknown>) => {
+    const r = guard(json(withData(data)));
+    if (!r.ok) throw new Error(r.error.message);
+    return r.value.mutation.ops[0];
+  };
+  it('passes through to the mutation, with open on a payment', () => {
+    expect(filed({ type: 'task' })).toEqual({ ...ITEM, data: { ...ITEM.data, type: 'task' }, mode: 'merge' });
+    expect(filed({ type: 'payment', open: true })).toEqual({ ...ITEM, data: { ...ITEM.data, type: 'payment', open: true }, mode: 'merge' });
+  });
+  it('never stops a note being filed: one that is missing or unusable makes the fact a note, and open goes from anything but a payment', () => {
+    for (const odd of [{}, { type: 'note' }, { type: 'reminder' }, { type: '' }, { type: 7 }, { type: null }, { type: { a: 1 } }, { open: true }, { type: 'nonsense', open: 'yes' }]) expect(filed(odd), JSON.stringify(odd)).toEqual({ ...ITEM, mode: 'merge' });
+    expect(filed({ type: 'task', open: true })).toEqual({ ...ITEM, data: { ...ITEM.data, type: 'task' }, mode: 'merge' });
+    expect(filed({ type: 'payment', open: false })).toEqual({ ...ITEM, data: { ...ITEM.data, type: 'payment' }, mode: 'merge' });
+  });
+  it('is only for facts, and the fields of a closed fact are the system\'s', () => {
+    for (const f of ['type', 'open']) expect(message(json(withData({ [f]: 'task' }, CATEGORY)))).toContain(`data.${f} is only for facts (items), not categories`);
+    for (const f of ['state', 'closedAt', 'settledBy']) expect(message(json(withData({ type: 'task', [f]: 'closed' })))).toContain(`ops[0]: data.${f} is set by the system, not by you; leave it out`);
+  });
+  it('the model may not create an index category nor link to one', () => {
+    expect(message(json({ ...GOOD, ops: [...GOOD.ops, { op: 'upsertNode', partition: 'category', id: 'fact-type-task', data: { name: 'Tasks' } }] }))).toContain('category ids starting "fact-type-" are the system\'s');
+    expect(message(json({ ...GOOD, ops: [...GOOD.ops, { op: 'link', item: ITEM.id, category: 'fact-type-open' }] }))).toContain('categories starting "fact-type-" are linked by the system from data.type');
+  });
+});
