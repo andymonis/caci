@@ -2,6 +2,7 @@ import { err, ok, query, type GraphError, type GraphOptions, type JsonObject, ty
 import { audienceKey } from './audience.js';
 import { levelKey } from './editions.js';
 import { isCurrentFact } from './fact-state.js';
+import { isOpenFact } from '../llm/index.js';
 
 // Candidate items (R-014 D7): the existing items of ONE scope that a new note may be replacing. Found by the controller, not the
 // model, with a deterministic word-overlap search, so the model can only ever be shown (and so only ever name) what is here.
@@ -20,6 +21,8 @@ export interface Candidate {
   readonly audience?: string;
   /** Its level in a brain that repeats (R-029 D8), as `levelKey` says it; absent for a fact with none. Not shown to the model. */
   readonly level?: string;
+  /** True for an open task, question or payment (R-031 D11): replacing it takes it out of the open index. Not shown to the model. */
+  readonly open?: true;
 }
 
 /** A superseded fact that has a key (R-027 D14 b): an earlier value of that key, which a new note must not quietly bring back. */
@@ -92,9 +95,10 @@ export function madeAt(id: string, data: JsonObject | undefined): number {
   return 0;
 }
 
-interface Scored extends Omit<Candidate, 'confirmed' | 'audience' | 'level'> {
+interface Scored extends Omit<Candidate, 'confirmed' | 'audience' | 'level' | 'open'> {
   readonly audience: string | undefined;
   readonly level: string | undefined;
+  readonly open: boolean;
   readonly confirmed: boolean;
   readonly shared: number;
   /** 1 when every word of the item's stored key is in the note (R-015 D5), else 0. */
@@ -146,6 +150,7 @@ export function rankCandidates(note: string, items: Iterable<ItemRow>, options: 
       confirmed: item.data?.['confirmed'] === true,
       audience: audienceKey(item.data),
       level: levelKey(item.data),
+      open: isOpenFact(item.data),
     });
   }
   scored.sort((a, b) => b.keyHit - a.keyHit || b.shared - a.shared || b.at - a.at || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
@@ -155,7 +160,7 @@ export function rankCandidates(note: string, items: Iterable<ItemRow>, options: 
     const size = [...s.title].length + [...s.summary].length + [...(s.key ?? '')].length;
     if (used + size > maxChars) break;
     used += size;
-    out.push({ id: s.id, title: s.title, summary: s.summary, ...(s.key === undefined ? {} : { key: s.key }), ...(s.confirmed ? { confirmed: true as const } : {}), ...(s.audience === undefined ? {} : { audience: s.audience }), ...(s.level === undefined ? {} : { level: s.level }) });
+    out.push({ id: s.id, title: s.title, summary: s.summary, ...(s.key === undefined ? {} : { key: s.key }), ...(s.confirmed ? { confirmed: true as const } : {}), ...(s.audience === undefined ? {} : { audience: s.audience }), ...(s.level === undefined ? {} : { level: s.level }), ...(s.open ? { open: true as const } : {}) });
   }
   return out;
 }

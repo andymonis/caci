@@ -138,6 +138,9 @@ export function summarise(mutation: Mutation, existing: ExistingNodes, offered?:
           newLinks.push({ item, category });
         }
         if (items.has(item)) notes.push(`ops[${index}]: ${quote(item)} already exists, so this link may replace one it already has`);
+      } else if (op.op === 'unlink' && typeof op.category === 'string' && isIndexCategoryId(op.category)) {
+        // a replaced fact leaves the open index (R-031 D21): the system's own, never listed, and only for a fact that was offered
+        if (offered?.some((o) => o.id === op.item) !== true) problems.push(`ops[${index}]: taking ${quote(op.item)} out of an index is not allowed because it is not one of the notes offered for replacement`);
       } else if (op.op === 'deleteNode' && offered !== undefined) {
         if (typeof op.id !== 'string' || (op.partition !== 'item' && op.partition !== 'category')) return invalid(`ops[${index}] is not a valid deleteNode`);
         const match = op.partition === 'item' ? offered.find((o) => o.id === op.id) : undefined;

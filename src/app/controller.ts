@@ -10,6 +10,7 @@ import { createPendingStore, type NewProposal, type PendingProposal } from './pe
 import { readCategories, readExisting } from './read-graph.js';
 import { describeSummary, summarise } from './summary.js';
 import { withMonthLinks } from './month-links.js';
+import { withTypeLinks } from './type-links.js';
 import { describeEditions, editionOptions, editionsToStart, levelKey, sameLevel, takeEditions, withEditions, type EditionFiling, type FactEditionChoice } from './editions.js';
 
 /** Errors keep the type of the component that produced them; `source` says which. */
@@ -274,10 +275,10 @@ export function createController(init: ControllerInit): Controller {
       if (!checked.ok) return graph(checked.error);
       mutation = checked.value;
     }
-    // R-028 D7: each dated fact is linked to its months by this code, in the same write; the conflict versions below keep or
+    // R-028 D7: each dated fact is linked to its months, and each fact to the index of its type (R-031 D21), by this code, in the same write; the conflict versions below keep or
     // drop those links with their fact
     if (mutation.ops.some((op) => op.op === 'upsertNode' && op.partition === 'item')) {
-      const dated = withMonthLinks(mutation);
+      const dated = withTypeLinks(withMonthLinks(mutation), replaced.filter((c) => c.open === true).map((c) => c.id));
       if (dated !== mutation) {
         const checked = parseMutation(dated, graphOptions);
         if (!checked.ok) return graph(checked.error);

@@ -64,6 +64,7 @@ export interface Candidate {
     readonly id: string;
     readonly key?: string;
     readonly level?: string;
+    readonly open?: true;
     // (undocumented)
     readonly summary: string;
     // (undocumented)
@@ -293,6 +294,9 @@ export function isEditionOp(op: unknown): boolean;
 
 // @public
 export function isMonthOp(op: unknown): boolean;
+
+// @public
+export function isTypeOp(op: unknown): boolean;
 
 // @public
 export type ItemIdGenerator = () => string;
@@ -534,6 +538,9 @@ export function withEditions(mutation: Mutation, choices: readonly FactEditionCh
 
 // @public
 export function withMonthLinks(mutation: Mutation): Mutation;
+
+// @public
+export function withTypeLinks(mutation: Mutation, leaving?: readonly string[]): Mutation;
 
 // @public
 export function wordsOf(text: string): Set<string>;

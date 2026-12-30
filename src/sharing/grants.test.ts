@@ -371,3 +371,14 @@ describe('construction', () => {
     for (const limit of [0, -1, 1.5, Number.NaN]) expect(() => createSharing({ ...ok, limits: { maxCategoriesPerGrant: limit } })).toThrow(TypeError);
   });
 });
+
+describe('the system\'s index categories are never offered or shared (R-028, R-029, R-031)', () => {
+  it('a grant naming one names nothing', async () => {
+    const w = await make('memory');
+    const circle = await w.circle(1, 'ann', [['bob', 'member']]);
+    const index = ['when-2027-02', 'edition-standing', 'fact-type-task', 'fact-type-open'];
+    await w.seed('ann', { categories: { health: 'Health', ...Object.fromEntries(index.map((id) => [id, id])) }, items: [{ id: 'i1', under: ['health', ...index] }] });
+    for (const id of index) expect((await w.sharing.setGrant(w.token('ann'), circle, w.id('bob'), { categories: [id] })).ok, id).toBe(false);
+    expect((await w.sharing.setGrant(w.token('ann'), circle, w.id('bob'), { categories: ['health'] })).ok).toBe(true);
+  });
+});

@@ -1,4 +1,4 @@
-import { isCurrentFact, isEditionOp, isMonthOp, type ControllerError, type Controller, type EditionFiling, type PendingProposal, type ProposalSummary, type FactAudienceChoice, type FactEditionChoice, type FilingPeople } from '../app/index.js';
+import { isCurrentFact, isEditionOp, isMonthOp, isTypeOp, type ControllerError, type Controller, type EditionFiling, type PendingProposal, type ProposalSummary, type FactAudienceChoice, type FactEditionChoice, type FilingPeople } from '../app/index.js';
 import { err, ok, type JsonValue, type Result, type StorageAdapter } from '../graph_store/index.js';
 import { createRegistrationThrottle as createWindowLimiter, type Authenticated, type UserController } from '../users/index.js';
 import { entryNameKey, isEntryHandle, newEntryHandle, parseEntryName, type EntryStore } from '../circles/index.js';
@@ -415,7 +415,7 @@ export function viewOf(proposal: PendingProposal, mode: 'demo' | 'anthropic', sc
     text: proposal.text,
     summary: proposal.summary,
     // the month links (R-028 D12) and the edition links (R-029 D12) are the system's index: the person sees the date and the level instead
-    operations: proposal.mutation.ops.filter((op) => !isMonthOp(op) && !isEditionOp(op)) as unknown as readonly JsonValue[],
+    operations: proposal.mutation.ops.filter((op) => !isMonthOp(op) && !isEditionOp(op) && !isTypeOp(op)) as unknown as readonly JsonValue[],
     ...(proposal.rationale === undefined ? {} : { rationale: proposal.rationale }),
     ...(scope === undefined || scope.kind === 'personal' ? {} : { scope }),
     ...(proposal.conflicts === undefined || proposal.conflicts.length === 0

@@ -289,7 +289,13 @@ export const isIndexCategoryId: (id: string) => boolean;
 export const isMonthCategoryId: (id: string) => boolean;
 
 // @public
+export function isOpenFact(data: unknown): boolean;
+
+// @public
 export function isTimeZone(name: unknown): name is string;
+
+// @public (undocumented)
+export const isTypeCategoryId: (id: string) => boolean;
 
 // @public
 export function isValidUsage(usage: TokenUsage): boolean;
@@ -699,6 +705,14 @@ export type TraceEvent =
 
 // @public
 export const TYPE_CATEGORY_PREFIX = "fact-type-";
+
+// @public
+export function typeCategoriesOf(data: unknown): ReadonlyArray<readonly [id: string, name: string]>;
+
+// Warning: (ae-forgotten-export) The symbol "INDEX_NAMES" needs to be exported by the entry point index.d.ts
+//
+// @public
+export const typeCategoryId: (of: keyof typeof INDEX_NAMES) => string;
 
 // @public
 export const weekdayOf: (day: string) => string;
