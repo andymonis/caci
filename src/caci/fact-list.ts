@@ -29,6 +29,8 @@ export interface ListedFact {
   readonly details?: ReadonlyArray<{ readonly id: string; readonly summary: string }>;
   /** The person asking has hidden it from their own checks (R-025). Nobody else's is ever said. */
   readonly hidden?: true;
+  /** For a payment in a circle that repeats: it is about every edition, not one (D32). */
+  readonly standing?: true;
 }
 
 export interface FactListView {
@@ -105,11 +107,17 @@ const clip = (value: unknown, max: number): string => (typeof value === 'string'
 /** Which of these facts of one brain the person asking has hidden; it may fail, and then none is said to be. */
 export type HiddenLookup = (scope: ResolvedScope, ids: readonly string[]) => Promise<ReadonlySet<string>>;
 
+/** Whether this brain is a circle that repeats (R-029). */
+export type RepeatsLookup = (scope: ResolvedScope) => Promise<boolean>;
+
+/** A payment that holds for every edition of a circle that repeats (R-031 D32): hiding it once would hide it every time. */
+export const isStandingPayment = (fact: { readonly type: string; readonly edition?: unknown }, repeats: boolean): boolean => repeats && fact.type === 'payment' && typeof fact.edition !== 'string';
+
 /**
  * One page of the list over these brains. By default what is open: tasks and questions not closed, payments still to be paid, and events
  * that are not over (an event has no state; its date says, D11). `all` lists every one.
  */
-export async function listFacts(adapter: StorageAdapter, userId: string, scopes: readonly ResolvedScope[], input: FactListInput, now: number, hidden?: HiddenLookup): Promise<Result<FactListView, CaciError>> {
+export async function listFacts(adapter: StorageAdapter, userId: string, scopes: readonly ResolvedScope[], input: FactListInput, now: number, hidden?: HiddenLookup, repeats?: RepeatsLookup): Promise<Result<FactListView, CaciError>> {
   const { type, all } = input;
   const fp = createHash('sha256').update(JSON.stringify([userId, type, all, scopes.length === 1 ? keyOf(scopes[0] as ResolvedScope) : 'mine'])).digest('hex').slice(0, 32);
   let after: Place | undefined;
@@ -146,10 +154,12 @@ export async function listFacts(adapter: StorageAdapter, userId: string, scopes:
   const rest = after === undefined ? found : found.filter((f) => byPlace(f, after) > 0);
   const page = rest.slice(0, input.limit);
   const mine = new Set<string>();
+  const repeating = new Set<ResolvedScope>();
   const details = new Map<string, ReadonlyArray<{ readonly id: string; readonly summary: string }>>();
   for (const scope of new Set(page.map((f) => f.scope))) {
     const here = page.filter((f) => f.scope === scope);
     if (hidden !== undefined) for (const id of await hidden(scope, here.map((f) => f.id))) mine.add(`${keyOf(scope)} ${id}`);
+    if (type === 'payment' && (await repeats?.(scope)) === true) repeating.add(scope);
     if (type !== 'event') continue;
     const got = await readCompanions(adapter, scope, here, today);
     if (!got.ok) return got;
@@ -174,6 +184,7 @@ export async function listFacts(adapter: StorageAdapter, userId: string, scopes:
       ...(typeof edition === 'string' ? { edition } : {}),
       ...(details.has(`${f.where} ${f.id}`) ? { details: details.get(`${f.where} ${f.id}`) as NonNullable<ListedFact['details']> } : {}),
       ...(mine.has(`${f.where} ${f.id}`) ? { hidden: true as const } : {}),
+      ...(isStandingPayment({ type, edition }, repeating.has(f.scope)) ? { standing: true as const } : {}),
     });
   });
   return ok(Object.freeze({ type, items: Object.freeze(items), total: found.length, nextCursor: rest.length > page.length ? encode(fp, page.at(-1) as Place) : null, ...(cut ? { cut: true as const } : {}) }));

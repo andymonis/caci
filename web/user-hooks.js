@@ -17,8 +17,8 @@ export function userHooks(document, fetchFn, { recheck, go, replace }) {
   const notes = createNotesClient({ fetchFn });
   const ledger = createLedgerClient({ fetchFn });
   const facts = createFactsClient({ fetchFn });
-  let circles; // made below: the Home chat asks it which circles you own, so it can offer 'remove' only where you may
-  const chat = mountChatPage(document, notes, recheck, ledger, facts, (circleId) => (circles?.list() ?? []).some((c) => c.circleId === circleId && c.role === 'owner'));
+  let circles; // made below: the Home chat asks it your role in a circle, so it can offer 'remove' and changing a type only where you may
+  const chat = mountChatPage(document, notes, recheck, ledger, facts, (circleId) => circles?.list().find((c) => c.circleId === circleId)?.role);
   circles = mountUserCircles(document, notes, { go, recheck }, ledger, facts, createEntriesClient({ fetchFn }), createCirclesClient({ fetchFn }));
   const join = mountUserJoin(document, createJoinClient({ fetchFn }), { go, recheck, replace: replace ?? go });
   const agentAccess = mountAgentAccess(document, { client: createAgentTokensClient({ fetchFn }), circles: () => circles.list(), onSignedOut: recheck });

@@ -14,6 +14,9 @@ const OPTIONS = Object.freeze([
   { value: 'payment', label: 'Payment: already paid' },
 ].map(Object.freeze));
 
+/** What to send for a choice: a type, and for a payment whether it is still to be paid. */
+export const typeOfValue = (value) => (value === 'payment-open' ? { type: 'payment', open: true } : { type: value });
+
 /** The value of the choice a fact has now. */
 export const typeValue = (t) => (t.type === 'payment' && t.open === true ? 'payment-open' : t.type);
 
@@ -22,8 +25,21 @@ export function changedTypes(types, chosen) {
   return types.flatMap((t) => {
     const value = chosen.get(t.fact);
     if (value === undefined || value === typeValue(t)) return [];
-    return [value === 'payment-open' ? { fact: t.fact, type: 'payment', open: true } : { fact: t.fact, type: value }];
+    return [{ fact: t.fact, ...typeOfValue(value) }];
   });
+}
+
+/** Fills a choice with the types, `value` chosen. */
+export function fillTypeSelect(select, optionTemplate, value) {
+  select.replaceChildren(
+    ...OPTIONS.map((o) => {
+      const option = optionTemplate.content.firstElementChild.cloneNode(true);
+      option.value = o.value;
+      option.textContent = o.label;
+      return option;
+    }),
+  );
+  select.value = value;
 }
 
 const factText = (t) => t.summary || t.title || `Fact ${t.fact}`;
@@ -40,15 +56,7 @@ export function typeRows({ rowTemplate, optionTemplate, types, chosen, busy, onC
     slot(row, 'text').textContent = factText(t);
     const select = slot(row, 'type');
     select.setAttribute('aria-label', `What kind of thing: ${[...factText(t)].slice(0, 80).join('')}`);
-    select.replaceChildren(
-      ...OPTIONS.map((o) => {
-        const option = optionTemplate.content.firstElementChild.cloneNode(true);
-        option.value = o.value;
-        option.textContent = o.label;
-        return option;
-      }),
-    );
-    select.value = chosen.get(t.fact) ?? typeValue(t);
+    fillTypeSelect(select, optionTemplate, chosen.get(t.fact) ?? typeValue(t));
     select.disabled = busy;
     select.addEventListener('change', () => onChange(t.fact, select.value));
     return row;
@@ -57,6 +65,9 @@ export function typeRows({ rowTemplate, optionTemplate, types, chosen, busy, onC
 
 /** A recorded fact's type in one or two words, or nothing for a note. */
 export const typeWords = (f) => (f.type === undefined || f.type === 'note' ? '' : f.type === 'payment' && f.open === true ? 'to be paid' : f.type);
+
+/** What a fact is once its type was changed, as the end of a sentence: "now a task". */
+export const typeSaid = (f) => ({ note: 'a note', task: 'a task', question: 'a question', event: 'an event', payment: f.open === true ? 'a payment to be paid' : 'a payment already paid' })[f.type];
 
 const COUNTED = Object.freeze([['task', 'task', 'tasks'], ['question', 'question', 'questions'], ['event', 'event', 'events'], ['payment-open', 'payment to be paid', 'payments to be paid'], ['payment', 'payment', 'payments'], ['note', 'note', 'notes']]);
 /** What was filed, counted by type: "2 tasks, 1 event and 1 note". Nothing when every fact is a note, so a plain note reads as before. */

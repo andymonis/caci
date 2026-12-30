@@ -215,7 +215,7 @@ describe('the vocabulary (R-025 D9)', () => {
     const r = must(await w.caci.verbs(w.tokens.bob));
     expect(r.items).toEqual([
       { name: 'clear', effect: 'clear', help: 'Clear this for me.', label: 'Not for me' },
-      { name: 'paid', effect: 'clear', help: 'Mark this as paid.' },
+      { name: 'paid', effect: 'clear', help: 'Mark this as paid.', label: "I've paid", for: 'payment' },
       { name: 'remove', effect: 'remove', help: 'Remove this fact for everyone.', label: 'Remove for everyone' },
     ]);
     expect(Object.isFrozen(r.items[0])).toBe(true);

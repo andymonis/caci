@@ -19,7 +19,7 @@ const FACT_OWN = { scope: { kind: 'personal' }, id: 'note-9', title: 'Dentist on
 const point = (text, facts) => ({ text, sources: [{ kind: 'personal' }], facts });
 const answer = (points) => ({ status: 200, body: { status: { headline: 'This week.', points, nothing: points.length === 0, generatedAt: 1, mode: 'demo', entriesUsed: 1, entriesLeftOut: 0, entriesResolved: 0 } } });
 
-function service({ scopes = [OWN, circle(C1, 'Yoga', 'owner'), circle(C2, 'Club', 'member')], points = [point('Pay for yoga <b>now</b>', [FACT_C1]), point('Bins on Thursday', [FACT_C2]), point('Dentist on Friday', [FACT_OWN]), point('Two facts', [FACT_C1, FACT_C2]), point('No fact', [])], verbs, resolve, unresolve } = {}) {
+function service({ scopes = [OWN, circle(C1, 'Yoga', 'owner'), circle(C2, 'Club', 'member')], points = [point('Pay for yoga <b>now</b>', [FACT_C1]), point('Bins on Thursday', [FACT_C2]), point('Dentist on Friday', [FACT_OWN]), point('Two facts', [FACT_C1, FACT_C2]), point('No fact', [])], verbs, resolve, unresolve, retype } = {}) {
   const calls = [];
   const fetchFn = async (path, init) => {
     const key = `${init.method} ${path}`;
@@ -32,6 +32,7 @@ function service({ scopes = [OWN, circle(C1, 'Yoga', 'owner'), circle(C2, 'Club'
       'POST /api/status': answer(points),
       'POST /api/facts/resolve': resolve ?? ((c) => { const b = c.at(-1).body; return { status: 200, body: { resolved: { fact: { scope: b.scope, id: b.id }, verb: b.verb, effect: b.verb === 'remove' ? 'remove' : 'clear', result: b.verb === 'remove' || b.scope.kind === 'personal' ? 'deleted' : 'hidden' } } }; }),
       'POST /api/facts/unresolve': unresolve ?? ((c) => { const b = c.at(-1).body; return { status: 200, body: { unresolved: { fact: { scope: b.scope, id: b.id } } } }; }),
+      ...(retype === undefined ? {} : { 'POST /api/facts/type': retype }),
       'POST /api/logout': { status: 204 },
     };
     const entry = table[key] ?? { status: 401, body: { error: { code: 'UNAUTHENTICATED', message: 'not signed in' } } };
@@ -226,7 +227,7 @@ describe('a circle screen: the same, for that circle', () => {
     }
   });
 
-  it('VR-AC-14: pay has no button, and typing /paid 1 in the update box resolves that fact, filing nothing; so does the button', async () => {
+  it('VR-AC-14: on a fact that is no payment paid has no button, and typing /paid 1 in the update box resolves that fact, filing nothing; so does the button', async () => {
     const { page, svc } = await start(only([FACT_C1]), `#/circle/${C1}`);
     page.el('circle-pulse').fire('click');
     await settle();
@@ -384,6 +385,74 @@ describe('undo in place (R-025 A9)', () => {
   });
 });
 
+describe('changing what kind of thing a fact is, under More (R-031 D16)', () => {
+  const TYPE = 'POST /api/facts/type';
+  const row = (page, line, id = 'chat-thread', fact = 0) => factRows(lines(page, id)[line])[fact];
+  const typed = (c) => { const b = c.at(-1).body; return { status: 200, body: { typed: { fact: { scope: b.scope, id: b.id }, type: b.type, ...(b.open ? { open: true } : {}), changed: true } } }; };
+  const VERBS_NOW = { status: 200, body: { items: [VERBS[0], { ...VERBS[1], label: "I've paid", for: 'payment' }, VERBS[2]] } };
+
+  it('Home offers it in your own brain and in the circles you run, not where you are a member or an observer', async () => {
+    for (const [role, offered] of [['owner', true], ['manager', true], ['member', false], ['observer', false]]) {
+      const { page } = await start({ scopes: [OWN, circle(C1, 'Yoga', role)], points: [point('Pay', [FACT_C1]), point('Dentist', [FACT_OWN])] });
+      await ask(page);
+      expect(at(row(page, 0), 'retype').hidden, role).toBe(!offered);
+      expect(at(row(page, 1), 'retype').hidden, role).toBe(false);
+    }
+  });
+
+  it('a circle screen offers it to an owner and a manager only', async () => {
+    for (const [role, offered] of [['owner', true], ['manager', true], ['member', false], ['observer', false]]) {
+      const { page } = await start({ scopes: [OWN, circle(C1, 'Yoga', role)], points: [point('Pay', [FACT_C1])] }, `#/circle/${C1}`);
+      page.el('circle-pulse').fire('click');
+      await settle();
+      expect(at(row(page, 0, 'circle-thread'), 'retype').hidden, role).toBe(!offered);
+    }
+  });
+
+  it('choosing sends nothing until the button is pressed; then the buttons follow the new type wherever the fact is cited, and the focus stays', async () => {
+    const { page, svc } = await start({ verbs: VERBS_NOW, retype: typed });
+    await ask(page);
+    const select = () => at(row(page, 0), 'type');
+    expect(select().value).toBe('note'); // a fact from before types
+    expect(select().getAttribute('aria-label')).toBe('What kind of thing: Yoga costs <b>£5</b>');
+    expect(select().children.map((o) => o.value)).toEqual(['note', 'task', 'question', 'event', 'payment-open', 'payment']);
+    select().value = 'payment-open';
+    select().fire('change');
+    await settle();
+    expect(svc.bodies(TYPE)).toEqual([]);
+    at(row(page, 0), 'setType').fire('click');
+    await settle();
+    expect(svc.bodies(TYPE)).toEqual([{ scope: { kind: 'circle', circleId: C1 }, id: 'yoga-1', type: 'payment', open: true }]);
+    expect(said(page).at(-1)).toBe('"Yoga costs <b>£5</b>" is now a payment to be paid, for everyone who can see it.');
+    for (const line of [0, 3]) expect(factView(row(page, line)), String(line)).toMatchObject({ main: "I've paid", more: ['Not for me', 'Remove for everyone'] });
+    expect(select().value).toBe('payment-open');
+    expect(page.focused()).toBe(main(lines(page, 'chat-thread')[0]));
+    // and back to one that is not open: the main button goes, and the focus goes to More
+    select().value = 'task';
+    at(row(page, 0), 'setType').fire('click');
+    await settle();
+    expect(factView(row(page, 0))).toMatchObject({ main: '', more: ['Not for me', 'Remove for everyone'] });
+    expect(page.focused()).toBe(at(row(page, 0), 'more'));
+  });
+
+  it('a refusal says so beside the fact and changes nothing', async () => {
+    const { page } = await start({ retype: { status: 403, body: { error: { code: 'FORBIDDEN', message: 'x' } } } });
+    await ask(page);
+    at(row(page, 0), 'type').value = 'task';
+    at(row(page, 0), 'setType').fire('click');
+    await settle();
+    expect(factView(row(page, 0))).toMatchObject({ main: 'Not for me', state: 'Only an owner or a manager can change what kind of thing a fact is.' });
+  });
+
+  it('a fact that has been dealt with has no such choice', async () => {
+    const { page } = await start();
+    await ask(page);
+    main(lines(page, 'chat-thread')[0]).fire('click');
+    await settle();
+    expect(at(row(page, 0), 'retype').hidden).toBe(true);
+  });
+});
+
 describe('which buttons a fact has (R-025 A5, A7)', () => {
   const own = { scope: { kind: 'personal' } };
   const theirs = { scope: { kind: 'circle' } };
@@ -395,6 +464,20 @@ describe('which buttons a fact has (R-025 A5, A7)', () => {
     expect([factButtons(theirs, plain, true), factButtons(own, plain, true)]).toEqual([{ main: undefined, more: [] }, { main: undefined, more: [] }]);
     const paid = { ...VERBS[1], label: 'I paid' };
     expect(factButtons(theirs, [VERBS[0], paid, VERBS[2]], true).more).toEqual([paid, VERBS[2]]);
+  });
+  it('follow the type: I\'ve paid is the main one on an open payment only, and Not for me on notes and events, else under More (R-031 D17, D32)', () => {
+    const [clear, paid, remove] = [VERBS[0], { ...VERBS[1], label: "I've paid", for: 'payment' }, VERBS[2]];
+    const buttons = (fact, mayRemove = false) => {
+      const b = factButtons({ ...theirs, ...fact }, [clear, paid, remove], mayRemove);
+      return [b.main?.label, ...b.more.map((v) => v.label)];
+    };
+    expect(buttons({ type: 'payment', open: true })).toEqual(["I've paid", 'Not for me']);
+    expect(buttons({ type: 'payment', open: true }, true)).toEqual(["I've paid", 'Not for me', 'Remove for everyone']);
+    expect(buttons({ type: 'payment' })).toEqual([undefined, 'Not for me']); // paid already
+    expect(buttons({ type: 'payment', open: true, standing: true })).toEqual([undefined, 'Not for me']); // one press would hide it every week
+    for (const type of ['task', 'question']) expect(buttons({ type, open: true }), type).toEqual([undefined, 'Not for me']);
+    for (const type of ['note', 'event', undefined]) expect(buttons({ type }), String(type)).toEqual(['Not for me']);
+    expect(factButtons({ ...own, type: 'payment', open: true }, [clear, paid, remove], true)).toEqual({ main: { ...clear, label: 'Delete' }, more: [] });
   });
   it('a fact is said by its summary, else its title, else plainly', () => {
     expect([factText({ title: 't', summary: 's' }), factText({ title: 't', summary: '' }), factText({ title: '', summary: '' })]).toEqual(['s', 't', 'A fact with no words']);

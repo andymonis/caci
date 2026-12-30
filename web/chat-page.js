@@ -8,7 +8,10 @@ import { createChatSession } from './chat-session.js';
 import { chatModeNotice } from './chat-view.js';
 import { createThreadDrawer } from './thread-view.js';
 
-export function mountChatPage(document, notes, onSignedOut, ledger, facts, ownsCircle = () => false) {
+/** The roles that may change a fact's type (R-031 D5); the service decides in the end. */
+const RUNS = Object.freeze(['owner', 'manager']);
+
+export function mountChatPage(document, notes, onSignedOut, ledger, facts, roleIn = () => undefined) {
   const $ = (id) => {
     const element = document.getElementById(id);
     if (!element) throw new Error(`the page has no element "${id}"`);
@@ -56,9 +59,9 @@ export function mountChatPage(document, notes, onSignedOut, ledger, facts, ownsC
     chat.cancelDelete();
     if (typed) typedIn.focus();
   };
-  const drawer = createThreadDrawer({ thread, msgTemplate, lineTemplate, factTemplate: $('fact-template'), onShowSource: ledger === undefined ? undefined : showSource, verbTemplate, onVerb: facts === undefined ? undefined : applyVerb, onConfirm: () => void chat.confirmDelete(), onCancel: cancelDelete, onUndo: (id, line, factIndex) => void chat.undo(id, line, factIndex) });
+  const drawer = createThreadDrawer({ thread, msgTemplate, lineTemplate, factTemplate: $('fact-template'), onShowSource: ledger === undefined ? undefined : showSource, verbTemplate, onVerb: facts === undefined ? undefined : applyVerb, onConfirm: () => void chat.confirmDelete(), onCancel: cancelDelete, onUndo: (id, line, factIndex) => void chat.undo(id, line, factIndex), optionTemplate: $('option-template'), onRetype: facts === undefined ? undefined : (id, line, factIndex, value) => void chat.setType(id, line, factIndex, value) });
   // what the verb buttons need: the service's vocabulary, who may remove (your own brain, or a circle you own), and what is done
-  const verbsFor = (state) => ({ items: state.verbs.items, doneCount: state.resolved.length, asking: state.asking, canRemove: (fact) => fact.scope.kind === 'personal' || ownsCircle(fact.scope.circleId), outcomeOf: (id, line, factIndex) => chat.outcomeOf(id, line, factIndex) });
+  const verbsFor = (state) => ({ items: state.verbs.items, doneCount: state.resolved.length, retyped: state.retyped, asking: state.asking, canRemove: (fact) => fact.scope.kind === 'personal' || roleIn(fact.scope.circleId) === 'owner', canRetype: (fact) => fact.scope.kind === 'personal' || RUNS.includes(roleIn(fact.scope.circleId)), outcomeOf: (id, line, factIndex) => chat.outcomeOf(id, line, factIndex) });
 
   function render(state) {
     notice.textContent = chatModeNotice(state.mode);

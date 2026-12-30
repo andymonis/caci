@@ -143,9 +143,9 @@ export function mountCircleChat(document, notes, onSignedOut, ledger, facts, ent
     active?.cancelDelete();
     if (typed) text.focus();
   };
-  const drawer = createThreadDrawer({ thread: $('circle-thread'), msgTemplate: $('msg-template'), lineTemplate: $('msg-line-template'), factTemplate: $('fact-template'), onShowSource: ledger === undefined ? undefined : showSource, verbTemplate: facts === undefined ? undefined : $('verb-button-template'), onVerb: facts === undefined ? undefined : applyVerb, onConfirm: () => void active?.confirmDelete(), onCancel: cancelDelete, onUndo: (id, line, factIndex) => void active?.undo(id, line, factIndex) });
-  // only the circle's owner may remove a fact for everyone (the service decides in the end)
-  const verbsFor = (state) => ({ items: state.verbs.items, doneCount: state.resolved.length, asking: state.asking, canRemove: () => activeRole === 'owner', outcomeOf: (id, line, factIndex) => active?.outcomeOf(id, line, factIndex) });
+  const drawer = createThreadDrawer({ thread: $('circle-thread'), msgTemplate: $('msg-template'), lineTemplate: $('msg-line-template'), factTemplate: $('fact-template'), onShowSource: ledger === undefined ? undefined : showSource, verbTemplate: facts === undefined ? undefined : $('verb-button-template'), onVerb: facts === undefined ? undefined : applyVerb, onConfirm: () => void active?.confirmDelete(), onCancel: cancelDelete, onUndo: (id, line, factIndex) => void active?.undo(id, line, factIndex), optionTemplate: $('option-template'), onRetype: facts === undefined ? undefined : (id, line, factIndex, value) => void active?.setType(id, line, factIndex, value) });
+  // only the circle's owner may remove a fact for everyone, and an owner or a manager change its type (the service decides in the end)
+  const verbsFor = (state) => ({ items: state.verbs.items, doneCount: state.resolved.length, retyped: state.retyped, asking: state.asking, canRemove: () => activeRole === 'owner', canRetype: () => activeRole === 'owner' || activeRole === 'manager', outcomeOf: (id, line, factIndex) => active?.outcomeOf(id, line, factIndex) });
 
   const sessions = new Map(); // circle id -> { session, name, canCapture, role }
   let active;

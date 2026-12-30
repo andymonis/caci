@@ -2,8 +2,8 @@ import { readCompanions } from './companions.js';
 import type { JsonObject, StorageAdapter } from '../graph_store/index.js';
 import { err, ok, query, type Result } from '../graph_store/index.js';
 import { isCurrentFact, levelKey, sameLevel, wordsOf } from '../app/index.js';
-import type { StatusEntry } from '../llm/index.js';
-import { editionCategoryId, factDateText, factRange, isDue, isIndexCategoryId, monthCategoryId, monthsOf, overlaps, type DateRange, type RepeatKind } from '../llm/index.js';
+import type { FactType, StatusEntry } from '../llm/index.js';
+import { editionCategoryId, factDateText, factRange, factTypeOf, isDue, isIndexCategoryId, isOpenFact, monthCategoryId, monthsOf, overlaps, type DateRange, type RepeatKind } from '../llm/index.js';
 import type { Provenance, ResolvedScope } from '../scopes/index.js';
 import type { CaciError } from './errors.js';
 
@@ -41,6 +41,19 @@ export interface FactWords {
   readonly summary: string;
 }
 
+/** What kind of thing a cited fact is (R-031 D17), so a screen offers only the buttons that mean something. */
+export interface FactKind {
+  readonly type: FactType;
+  /** Still to be done, answered or paid. */
+  readonly open?: true;
+  /** The edition it is about, in a circle that repeats. */
+  readonly edition?: string;
+}
+
+/** A fact's kind, from its data. */
+export const factKindOf = (data: JsonObject | undefined): FactKind =>
+  Object.freeze({ type: factTypeOf(data), ...(isOpenFact(data) ? { open: true as const } : {}), ...(typeof data?.['edition'] === 'string' ? { edition: data['edition'] } : {}) });
+
 /** The longest title and summary an answer carries for a cited fact (R-025 A6): the same as the change log keeps. */
 export const FACT_TITLE_MAX = 200;
 export const FACT_SUMMARY_MAX = 400;
@@ -54,6 +67,8 @@ export interface StatusContext {
   readonly ids: readonly string[];
   /** Each entry's title and summary as a person reads them, in the same order (R-025 A6): for the page, beside the fact's reference. */
   readonly words: readonly FactWords[];
+  /** What kind of thing each entry is, in the same order (R-031 D17). */
+  readonly kinds: readonly FactKind[];
   /** Items read and not used (too old for the budget or beyond the per-scope cap). Facts the asker has resolved are not counted here. */
   readonly entriesLeftOut: number;
   /** Facts left out because the asker has resolved them (R-025 D11), counted apart from `entriesLeftOut`. */
@@ -636,6 +651,7 @@ export function createStatusContext(adapter: StorageAdapter, limits: StatusConte
       const provenance: Provenance[] = [];
       const ids: string[] = [];
       const words: FactWords[] = [];
+      const kinds: FactKind[] = [];
       const names = new Map<number, Map<string, string[]>>();
       for (const index of new Set(chosen.map((c) => c.scopeIndex))) {
         const got = await categoriesOf(readable[index] as ResolvedScope, chosen.filter((c) => c.scopeIndex === index).map((c) => c.id));
@@ -660,8 +676,9 @@ export function createStatusContext(adapter: StorageAdapter, limits: StatusConte
         provenance.push(scope.provenance);
         ids.push(c.id);
         words.push(wordsFor(c.data));
+        kinds.push(factKindOf(c.data));
       }
-      return ok(Object.freeze({ entries: Object.freeze(entries), provenance: Object.freeze(provenance), ids: Object.freeze(ids), words: Object.freeze(words), entriesLeftOut: Math.max(0, totalRead + datedRead - chosen.length), entriesResolved: perScope.reduce((n, s) => n + (s?.resolved ?? 0), 0), resolutionsUnavailable: perScope.some((s) => s?.unavailable === true), entriesOutsideWindow: outsideWindow, monthsCapped }));
+      return ok(Object.freeze({ entries: Object.freeze(entries), provenance: Object.freeze(provenance), ids: Object.freeze(ids), words: Object.freeze(words), kinds: Object.freeze(kinds), entriesLeftOut: Math.max(0, totalRead + datedRead - chosen.length), entriesResolved: perScope.reduce((n, s) => n + (s?.resolved ?? 0), 0), resolutionsUnavailable: perScope.some((s) => s?.unavailable === true), entriesOutsideWindow: outsideWindow, monthsCapped }));
     },
   };
 }

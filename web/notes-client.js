@@ -299,7 +299,9 @@ function statusOf(json) {
         if (scope === undefined || typeof f.id !== 'string' || f.id === '' || [...f.id].length > 256) return undefined;
         // the fact's own words (R-025 A6), so a button can say which fact it means; an answer without them still stands
         if ((f.title !== undefined && typeof f.title !== 'string') || (f.summary !== undefined && typeof f.summary !== 'string')) return undefined;
-        facts.push(Object.freeze({ scope, id: f.id, title: f.title ?? '', summary: f.summary ?? '' }));
+        // what kind of thing it is, which the buttons follow (R-031 D17)
+        if (f.type !== undefined && !TYPES.includes(f.type)) return undefined;
+        facts.push(Object.freeze({ scope, id: f.id, title: f.title ?? '', summary: f.summary ?? '', ...(f.type === undefined ? {} : { type: f.type }), ...(f.open === true ? { open: true } : {}), ...(f.standing === true ? { standing: true } : {}) }));
       }
     }
     points.push(Object.freeze({ text: raw.text, sources: Object.freeze(sources), facts: Object.freeze(facts) }));

@@ -10,9 +10,9 @@ import { caciError, type CaciError } from './errors.js';
 import type { ResolutionScope, ResolutionStore } from '../resolutions/index.js';
 import { readResolutionsPage, readResolveInput, readTypeInput } from './resolve.js';
 import type { Verbs } from './verbs.js';
-import { listFacts, readFactListInput, type FactListView, type HiddenLookup } from './fact-list.js';
+import { isStandingPayment, listFacts, readFactListInput, type FactListView, type HiddenLookup, type RepeatsLookup } from './fact-list.js';
 import { DEFAULT_SEARCH_RESULTS, MAX_SEARCH_RESULTS, searchFacts, type FactHit } from './search.js';
-import { askedEditions, createStatusContext, whereOf, type CheckWindow, type ResolvedLookup, type ScopeEdition, type StatusContextLimits } from './status-context.js';
+import { askedEditions, createStatusContext, whereOf, type CheckWindow, type FactKind, type ResolvedLookup, type ScopeEdition, type StatusContextLimits } from './status-context.js';
 import type { UsageRecorder } from './usage-recorder.js';
 import type { UsageScope } from '../usage/index.js';
 import { capText, newLedgerId, SUMMARY_MAX, TITLE_MAX, type LedgerEntry, type LedgerScope, type LedgerStore } from '../ledger/index.js';
@@ -258,6 +258,11 @@ export interface StatusFact {
   readonly id: string;
   readonly title: string;
   readonly summary: string;
+  /** What kind of thing it is, and whether it is still to be done, answered or paid (R-031 D17). */
+  readonly type: FactType;
+  readonly open?: true;
+  /** For a payment in a circle that repeats: it is about every edition, not one, so hiding it would hide every later one too (R-031 D32). */
+  readonly standing?: true;
 }
 
 /** A status as a person is allowed to see it: the short answer, where each point came from, and nothing about the plumbing. */
@@ -1038,10 +1043,11 @@ export function createCaciController(init: CaciControllerInit): CaciController {
           window = { fromDay: w.value.fromDay, toDay: w.value.toDay };
         }
         // R-029 D12: which scopes repeat, and the edition a request is about when it names none; one that cannot be read is answered as before
+        const unsure = new Set<ResolvedScope>(); // whether it repeats could not be read
         const editions = await Promise.all(
           all.value.map(async (r) => {
             if (r.scope.kind !== 'circle' || init.editions === undefined) return undefined;
-            const filing = await init.editions.filing(r.scope.circleId, clock(), timeZone).catch(() => undefined);
+            const filing = await init.editions.filing(r.scope.circleId, clock(), timeZone).catch(() => (unsure.add(r), undefined));
             return filing === undefined ? undefined : ({ current: filing.current, repeats: filing.repeats, today: localDay(clock(), timeZone) } satisfies ScopeEdition);
           }),
         );
@@ -1064,6 +1070,7 @@ export function createCaciController(init: CaciControllerInit): CaciController {
         }
         if (!answered.ok) return err({ source: 'llm' as const, error: answered.error });
         const provenance = context.value.provenance;
+        const repeats = new Set(all.value.flatMap((r, i) => (r.scope.kind === 'circle' && (editions[i] !== undefined || unsure.has(r)) ? [r.scope.circleId] : [])));
         const points = answered.value.points.map((p) => {
           const seen = new Set<string>();
           const sources: Provenance[] = [];
@@ -1076,7 +1083,8 @@ export function createCaciController(init: CaciControllerInit): CaciController {
             const factKey = JSON.stringify([where.kind === 'personal' ? '' : where.circleId, factId]);
             if (!factSeen.has(factKey) && facts.length < 5) {
               factSeen.add(factKey);
-              facts.push(Object.freeze({ scope: Object.freeze(where.kind === 'personal' ? { kind: 'personal' as const } : { kind: 'circle' as const, circleId: where.circleId, circleName: where.circleName }), id: factId, title: context.value.words[ref - 1]?.title ?? '', summary: context.value.words[ref - 1]?.summary ?? '' }));
+              const kind = context.value.kinds[ref - 1] as FactKind;
+              facts.push(Object.freeze({ scope: Object.freeze(where.kind === 'personal' ? { kind: 'personal' as const } : { kind: 'circle' as const, circleId: where.circleId, circleName: where.circleName }), id: factId, title: context.value.words[ref - 1]?.title ?? '', summary: context.value.words[ref - 1]?.summary ?? '', type: kind.type, ...(kind.open === true ? { open: true as const } : {}), ...(where.kind === 'circle' && isStandingPayment(kind, repeats.has(where.circleId)) ? { standing: true as const } : {}) }));
             }
             const key = where.kind === 'personal' ? 'personal' : `circle:${where.circleId}`;
             if (seen.has(key)) continue;
@@ -1248,7 +1256,12 @@ export function createCaciController(init: CaciControllerInit): CaciController {
           return new Set(); // the list is still complete: it only cannot say which the person has hidden
         }
       };
-      return listFacts(graphAdapter, userId, over, read.value, clock(), hidden);
+      // R-031 D32: which circles repeat; one that cannot be read counts as one that does, so nothing is offered that would hide too much
+      const repeats: RepeatsLookup | undefined = init.editions === undefined ? undefined : async (r) => {
+        if (r.scope.kind !== 'circle') return false;
+        return (init.editions as NonNullable<typeof init.editions>).filing(r.scope.circleId, clock(), read.value.timeZone).then((f) => f !== undefined, () => true);
+      };
+      return listFacts(graphAdapter, userId, over, read.value, clock(), hidden, repeats);
     },
 
     async setFactType(token, input) {
@@ -1274,7 +1287,7 @@ export function createCaciController(init: CaciControllerInit): CaciController {
       const me = await whoIs(token);
       if (!me.ok) return me;
       if (init.verbs === undefined || init.resolutions === undefined) return err(caciError('NOT_FOUND', 'verbs are not available'));
-      return ok(Object.freeze({ items: Object.freeze(init.verbs.list.map((v) => Object.freeze({ name: v.name, effect: v.effect, help: v.help, ...(v.label === undefined ? {} : { label: v.label }) }))) }));
+      return ok(Object.freeze({ items: Object.freeze(init.verbs.list.map((v) => Object.freeze({ name: v.name, effect: v.effect, help: v.help, ...(v.label === undefined ? {} : { label: v.label }), ...(v.for === undefined ? {} : { for: v.for }) }))) }));
     },
 
     async unresolveFact(token, input) {

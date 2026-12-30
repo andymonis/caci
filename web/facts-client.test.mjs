@@ -77,6 +77,23 @@ describe('resolve', () => {
   });
 });
 
+describe('setType (R-031 D16)', () => {
+  const answer = (over = {}) => ({ status: 200, body: { typed: { fact: { scope: { kind: 'circle', circleId: C }, id: 'yoga-1' }, type: 'payment', open: true, changed: true, ...over } } });
+  it('sends the reference and the type only, and cuts the answer down', async () => {
+    const { client, calls } = fake(answer({ secret: 'x' }));
+    expect(await client.setType(FACT, { type: 'payment', open: true })).toEqual({ ok: true, value: answer().body.typed });
+    expect(calls[0].path).toBe('/api/facts/type');
+    expect(JSON.parse(calls[0].init.body)).toEqual({ scope: { kind: 'circle', circleId: C }, id: 'yoga-1', type: 'payment', open: true });
+  });
+  it('sends nothing for a bad reference or type; a refusal has its own words, and a misshapen answer is a server problem', async () => {
+    const { client, calls } = fake(answer());
+    expect([(await client.setType({ id: '' }, { type: 'task' })).error.kind, (await client.setType(FACT, { type: 'reminder' })).error.kind, (await client.setType(FACT)).error.kind]).toEqual(['not-found', 'invalid', 'invalid']);
+    expect(calls).toEqual([]);
+    expect((await fake({ status: 403, body: { error: { message: 'x' } } }).client.setType(FACT, { type: 'task' })).error).toEqual({ kind: 'forbidden', message: 'Only an owner or a manager can change what kind of thing a fact is.' });
+    for (const over of [{ type: 'reminder' }, { changed: 1 }, { fact: {} }]) expect((await fake(answer(over)).client.setType(FACT, { type: 'task' })).error.kind).toBe('server');
+  });
+});
+
 describe('unresolve', () => {
   it('sends the reference only and returns the fact', async () => {
     const { client, calls } = fake({ status: 200, body: { unresolved: { fact: FACT } } });

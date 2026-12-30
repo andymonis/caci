@@ -457,6 +457,7 @@ export interface ListedFact {
     readonly open?: true;
     // (undocumented)
     readonly scope: Provenance;
+    readonly standing?: true;
     // (undocumented)
     readonly summary: string;
     // (undocumented)
@@ -678,11 +679,15 @@ export interface StatusFact {
     // (undocumented)
     readonly id: string;
     // (undocumented)
+    readonly open?: true;
+    // (undocumented)
     readonly scope: Provenance;
+    readonly standing?: true;
     // (undocumented)
     readonly summary: string;
     // (undocumented)
     readonly title: string;
+    readonly type: FactType;
 }
 
 // @public
@@ -778,6 +783,7 @@ export interface UsageRecorderInit {
 export interface Verb {
     // (undocumented)
     readonly effect: VerbEffect;
+    readonly for?: 'payment';
     readonly help: string;
     readonly label?: string;
     // (undocumented)

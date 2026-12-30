@@ -75,8 +75,14 @@ describe('parsing the verbs file (R-025 D9)', () => {
     for (const label of ['', '  ', 'x'.repeat(31), 'two\nlines', 5, null]) expect(problems(file([{ ...good, label }]))[0]).toContain('verbs.json: verb 1: "label" must be one line');
   });
 
-  it('the shipped labels: no button for pay (R-025 A1)', () => {
-    expect(defaultVerbs().list.map((v) => [v.name, v.label])).toEqual([['clear', 'Not for me'], ['paid', undefined], ['remove', 'Remove for everyone']]);
+  it('the shipped labels: a paid button for payments only (R-031 D17)', () => {
+    expect(defaultVerbs().list.map((v) => [v.name, v.label, v.for])).toEqual([['clear', 'Not for me', undefined], ['paid', "I've paid", 'payment'], ['remove', 'Remove for everyone', undefined]]);
+  });
+
+  it('takes "for" only as payment, and only on a verb that clears', () => {
+    const r = parseVerbs(file([{ ...good, for: 'payment' }, { ...good, name: 'plain' }]));
+    expect(r.ok && r.value.list.map((v) => v.for)).toEqual(['payment', undefined]);
+    for (const entry of [{ ...good, for: 'task' }, { ...good, for: '' }, { ...good, for: null }, { ...good, effect: 'remove', for: 'payment' }]) expect(problems(file([entry]))).toEqual(['verbs.json: verb 1: "for" may only be "payment", on a verb whose effect is "clear", or left out']);
   });
 
   it('accepts exactly 20 characters in a name and 80 in a help line', () => {

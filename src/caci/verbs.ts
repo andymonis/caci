@@ -14,6 +14,11 @@ export interface Verb {
   readonly help: string;
   /** What its button says (R-025 A7). A verb without one has no button and can still be typed. */
   readonly label?: string;
+  /**
+   * `payment`: its button is only on a payment that is still to be paid, and is the main one there (R-031 D17); in a circle that repeats,
+   * only on a payment of one edition (D32). It can be typed on any fact. Absent: a button on every fact.
+   */
+  readonly for?: 'payment';
 }
 
 /** The checked vocabulary. */
@@ -66,8 +71,8 @@ export function parseVerbs(text: string): Result<Verbs, readonly string[]> {
       problems.push(`${at} must be an object`);
       return;
     }
-    for (const key of Object.keys(entry)) if (!['name', 'effect', 'help', 'label'].includes(key)) problems.push(`${at}: unknown field "${key}"`);
-    const { name, effect, help, label } = entry;
+    for (const key of Object.keys(entry)) if (!['name', 'effect', 'help', 'label', 'for'].includes(key)) problems.push(`${at}: unknown field "${key}"`);
+    const { name, effect, help, label, for: only } = entry;
     let good = true;
     if (typeof name !== 'string' || !NAME.test(name)) {
       problems.push(`${at}: "name" must be 1 to 20 characters of a-z, 0-9 and -`);
@@ -91,7 +96,11 @@ export function parseVerbs(text: string): Result<Verbs, readonly string[]> {
       problems.push(`${at}: "label" must be one line of 1 to ${MAX_VERB_LABEL_CHARS} characters, or left out for no button`);
       good = false;
     }
-    if (good) list.push({ name: name as string, effect: effect as VerbEffect, help: (help as string).trim(), ...(label === undefined ? {} : { label: (label as string).trim() }) });
+    if (only !== undefined && (only !== 'payment' || effect !== 'clear')) {
+      problems.push(`${at}: "for" may only be "payment", on a verb whose effect is "clear", or left out`);
+      good = false;
+    }
+    if (good) list.push({ name: name as string, effect: effect as VerbEffect, help: (help as string).trim(), ...(label === undefined ? {} : { label: (label as string).trim() }), ...(only === undefined ? {} : { for: 'payment' as const }) });
   });
   return problems.length > 0 ? err(problems) : ok(make(list));
 }
@@ -100,7 +109,7 @@ export function parseVerbs(text: string): Result<Verbs, readonly string[]> {
 export function defaultVerbs(): Verbs {
   return make([
     { name: 'clear', effect: 'clear', help: 'Clear this for me.', label: 'Not for me' },
-    { name: 'paid', effect: 'clear', help: 'Mark this as paid.' },
+    { name: 'paid', effect: 'clear', help: 'Mark this as paid.', label: "I've paid", for: 'payment' },
     { name: 'remove', effect: 'remove', help: 'Remove this fact for everyone.', label: 'Remove for everyone' },
   ]);
 }

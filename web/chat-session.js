@@ -21,7 +21,7 @@
 //   The page keeps the answer's fact references in memory only (they go with the answer) and the server never parses a number.
 // - Nothing is written to the browser; nothing the person or CaCi wrote is treated as anything but text.
 
-import { countedTypes, typeWords } from './type-view.js';
+import { countedTypes, typeOfValue, typeSaid, typeWords } from './type-view.js';
 import { HELP, helpLines, listHeadline, listLines, LISTS } from './fact-lists.js';
 import { dropsSomething, formatTime, withWait } from './capture-view.js';
 import { CHECK_LABELS } from './notes-client.js';
@@ -61,6 +61,8 @@ export const NO_VERBS = 'Verbs are not available here.';
 export const NOT_A_COMMAND = 'That is not a command I know. Use a verb and the number of a point in the last answer, for example /paid 2, or type /help.';
 export const NO_ANSWER = 'There is no answer to apply that to. Ask or press a check first.';
 
+const sameFact = (a, b) => a.id === b.id && a.scope.kind === b.scope.kind && a.scope.circleId === b.scope.circleId;
+
 export function createChatSession({ notes, ledger, facts, onSignedOut, timeZone = browserTimeZone, circle }) {
   for (const m of ['mode', 'propose', 'approve', 'reject', 'status', ...(circle === undefined ? [] : ['pulse'])]) if (!notes || typeof notes[m] !== 'function') throw new TypeError(`createChatSession needs a notes client with ${m}()`);
   let epoch = 0;
@@ -71,6 +73,8 @@ export function createChatSession({ notes, ledger, facts, onSignedOut, timeZone 
   let verbs = { status: 'unknown', items: Object.freeze([]) };
   /** Facts already dealt with, as `messageId:lineIndex:factIndex` -> 'hidden' or 'deleted', what the service did: in memory with the answer, gone with it. */
   const resolved = new Map();
+  /** How many times a fact's type was changed here, so the page draws the thread again. */
+  let retyped = 0;
   /** A delete that waits for a second press (R-025 A8): which fact, by which verb, and whether it was typed. Anything else done here drops it. */
   let asking = null;
   /** The note waiting for its person: to say who will see each fact (R-030 D13), or to see what it would drop (T-453). The service's proposal, or nothing. */
@@ -86,6 +90,7 @@ export function createChatSession({ notes, ledger, facts, onSignedOut, timeZone 
       messages: Object.freeze([...messages]),
       verbs: Object.freeze({ status: verbs.status, items: verbs.items }),
       resolved: Object.freeze([...resolved.keys()]),
+      retyped,
       asking,
       busy,
       circle: place,
@@ -483,6 +488,35 @@ export function createChatSession({ notes, ledger, facts, onSignedOut, timeZone 
       if (verb === undefined || facts === undefined) return invalid(NO_VERBS);
       return apply(verb, messageId, lineIndex, factIndex);
     },
+    /**
+     * Corrects what kind of thing one fact of one line is, for everyone (R-031 D16): `value` is a choice as `type-view.js` offers them.
+     * The same fact in any other answer here is that kind too, so its buttons follow.
+     */
+    async setType(messageId, lineIndex, factIndex, value) {
+      if (busy) return BUSY;
+      const fact = messages.find((m) => m.id === messageId)?.lineFacts[lineIndex]?.[factIndex];
+      if (fact === undefined || facts === undefined || typeof facts.setType !== 'function') return invalid('There is nothing to change.');
+      return exclusive(async (mine) => {
+        const r = await facts.setType(fact, typeOfValue(value));
+        if (mine !== epoch) return DROPPED;
+        if (!r.ok) {
+          signedOut(r.error);
+          say('cacci', 'error', words(r.error));
+          return Object.freeze({ ok: false, kind: r.error.kind, message: r.error.message });
+        }
+        const { type, open } = r.value;
+        const now = (f) => {
+          if (!sameFact(f, fact)) return f;
+          const rest = { ...f };
+          delete rest.open;
+          return Object.freeze({ ...rest, type, ...(open === true ? { open } : {}) });
+        };
+        messages = messages.map((m) => Object.freeze({ ...m, lineFacts: Object.freeze(m.lineFacts.map((line) => Object.freeze(line.map(now)))) }));
+        retyped += 1;
+        say('cacci', 'typed', `"${fact.summary || fact.title || 'That fact'}" is now ${typeSaid(r.value)}${fact.scope.kind === 'personal' ? '' : ', for everyone who can see it'}.`);
+        return Object.freeze({ ok: true });
+      });
+    },
     /** The second press: does the delete that was asked about. */
     async confirmDelete() {
       if (busy) return BUSY;
@@ -507,7 +541,7 @@ export function createChatSession({ notes, ledger, facts, onSignedOut, timeZone 
         const same = (key) => {
           const [m, line, index] = key.split(':').map(Number);
           const other = messages.find((x) => x.id === m)?.lineFacts[line]?.[index];
-          return other !== undefined && other.id === fact.id && other.scope.kind === fact.scope.kind && other.scope.circleId === fact.scope.circleId;
+          return other !== undefined && sameFact(other, fact);
         };
         for (const key of [...resolved.keys()]) if (same(key)) resolved.delete(key);
         say('cacci', 'resolved', 'Undone: it will be in your checks again.');

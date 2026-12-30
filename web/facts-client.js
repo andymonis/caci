@@ -1,6 +1,6 @@
 // The web app's way of dealing with a fact (R-025): apply a verb to one exact fact, take it back, list your own. Plain browser JavaScript.
 //
-// - `GET /api/facts` lists the facts of one type (R-031 D18). Four more routes: `POST /api/facts/resolve`, `POST /api/facts/unresolve`, `GET /api/facts/resolutions` and `GET /api/facts/verbs` (the vocabulary). A fact is named by
+// - `GET /api/facts` lists the facts of one type (R-031 D18). `POST /api/facts/type` corrects a type (D16). Four more routes: `POST /api/facts/resolve`, `POST /api/facts/unresolve`, `GET /api/facts/resolutions` and `GET /api/facts/verbs` (the vocabulary). A fact is named by
 //   `{ scope, id }` exactly as a status point carries it; the page never sends words, a graph or a person.
 // - Same rules as the other clients: same address by path only, the cookie left to the browser, never throws:
 //   `{ ok: true, value }` or `{ ok: false, error: { kind, message, ... } }`.
@@ -14,6 +14,7 @@ import { TYPES } from './type-view.js';
 const SIGNED_OUT = 'Your session has ended. Sign in again.';
 export const NO_FACT = 'That fact is no longer there. Ask again for a fresh answer.';
 export const FORBIDDEN_REMOVE = 'Only the owner can remove a fact for everyone.';
+export const FORBIDDEN_TYPE = 'Only an owner or a manager can change what kind of thing a fact is.';
 const CIRCLE_ID = /^c[a-z0-9]{16}$/;
 const VERB = /^[a-z0-9-]{1,20}$/;
 const ID_MAX = 256;
@@ -59,6 +60,13 @@ function unresolvedOf(json) {
   return fact === undefined ? undefined : Object.freeze({ fact });
 }
 
+function typedOf(json) {
+  const v = isObject(json) ? json.typed : undefined;
+  const fact = isObject(v) ? refOf(v.fact) : undefined;
+  if (fact === undefined || !TYPES.includes(v.type) || typeof v.changed !== 'boolean') return undefined;
+  return Object.freeze({ fact, type: v.type, ...(v.open === true ? { open: true } : {}), changed: v.changed });
+}
+
 function resolutionsOf(json) {
   if (!isObject(json) || !Array.isArray(json.items)) return undefined;
   const items = [];
@@ -91,7 +99,7 @@ function listOf(json) {
     if (f.details !== undefined && !(Array.isArray(f.details) && f.details.every((d) => isObject(d) && typeof d.summary === 'string'))) return undefined;
     items.push(Object.freeze({
       scope, id: f.id, title: f.title, summary: f.summary, type: f.type, ...(f.open === true ? { open: true } : {}), ...(f.date === undefined ? {} : { date: f.date }), ...(f.edition === undefined ? {} : { edition: f.edition }),
-      ...(f.details === undefined ? {} : { details: Object.freeze(f.details.map((d) => Object.freeze({ summary: d.summary }))) }), ...(f.hidden === true ? { hidden: true } : {}),
+      ...(f.details === undefined ? {} : { details: Object.freeze(f.details.map((d) => Object.freeze({ summary: d.summary }))) }), ...(f.hidden === true ? { hidden: true } : {}), ...(f.standing === true ? { standing: true } : {}),
     }));
   }
   return Object.freeze({ type: json.type, items: Object.freeze(items), total: json.total, nextCursor: json.nextCursor, cut: json.cut === true });
@@ -105,7 +113,8 @@ function verbsOf(json) {
   for (const raw of json.items) {
     if (!isObject(raw) || typeof raw.name !== 'string' || !VERB.test(raw.name) || !EFFECTS.includes(raw.effect) || typeof raw.help !== 'string' || raw.help === '' || [...raw.help].length > HELP_MAX) return undefined;
     if (raw.label !== undefined && (typeof raw.label !== 'string' || raw.label === '' || [...raw.label].length > LABEL_MAX)) return undefined;
-    items.push(Object.freeze({ name: raw.name, effect: raw.effect, help: raw.help, ...(raw.label === undefined ? {} : { label: raw.label }) }));
+    if (raw.for !== undefined && !TYPES.includes(raw.for)) return undefined;
+    items.push(Object.freeze({ name: raw.name, effect: raw.effect, help: raw.help, ...(raw.label === undefined ? {} : { label: raw.label }), ...(raw.for === undefined ? {} : { for: raw.for }) }));
   }
   return Object.freeze({ items: Object.freeze(items) });
 }
@@ -136,13 +145,21 @@ export function createFactsClient({ fetchFn }) {
       if (typeof verb !== 'string' || !VERB.test(verb)) return Promise.resolve(fail({ kind: 'invalid', field: 'verb', message: 'Choose one of the verbs.' }));
       return send('POST', '/api/facts/resolve', { scope: ref.scope, id: ref.id, verb }, resolvedOf, errorFor);
     },
+    /** Corrects what kind of thing a fact is, for everyone (R-031 D16): `{ type, open? }`, `open` for a payment still to be paid. The service lets only organisers. */
+    setType(fact, { type, open } = {}) {
+      const ref = factOf(fact);
+      if (ref === undefined) return notFound();
+      if (!TYPES.includes(type)) return Promise.resolve(fail({ kind: 'invalid', field: 'type', message: 'Choose what kind of thing it is.' }));
+      const refused = (status, json, retryAfter) => (status === 403 ? { kind: 'forbidden', message: FORBIDDEN_TYPE } : errorFor(status, json, retryAfter));
+      return send('POST', '/api/facts/type', { scope: ref.scope, id: ref.id, type, ...(open === true ? { open: true } : {}) }, typedOf, refused);
+    },
     /** Takes back your own resolution of a fact (the answer is the same when there was none). */
     unresolve(fact) {
       const ref = factOf(fact);
       if (ref === undefined) return notFound();
       return send('POST', '/api/facts/unresolve', { scope: ref.scope, id: ref.id }, unresolvedOf, errorFor);
     },
-    /** The vocabulary of verbs the service offers: name, effect (`clear` or `remove`), a help line, and the button's label for those that have a button. */
+    /** The vocabulary of verbs the service offers: name, effect (`clear` or `remove`), a help line, the button's label for those that have a button, and the one type it is `for`, if any. */
     verbs() {
       return send('GET', '/api/facts/verbs', undefined, verbsOf, errorFor);
     },
