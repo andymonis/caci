@@ -678,3 +678,6 @@ Deploys to the Pi stay with the owner: the agent can log in with a key but `sudo
 
 ## 2026-12-29 C1 closed after the paid run (T-454)
 Opus 5.5, one repeat, $0.85 by the token counts; the owner raised the limit from $1 to $1.50. The new correction scenario passed 14 of 14 and `appointment-details-one-changes` 4 of 4, no filing refused; the answers were also read by hand, and each correction replaced only the fact it named. **Not done as planned:** the original words (T-455) were not run on the real model, as the instructions alone missed nothing for them to improve, so `maxSourceChars` stays 0 and unmeasured. The sample of older scenarios was that one, which covers both replacing and appointments; the others were not re-run with the new filing instructions. Lint now skips `brain-eval-results/` (git-ignored), whose run script had turned the gate red.
+
+## 2026-12-29 R-031 planned as Y1 and Y2
+Owner: types and lists first, then Done; `/summary` later (D30). A plain price is a note (D31). "I've paid" is not offered on a standing request in a circle that repeats, as it would hide it every week (D32). An event brings its time and place, by the subject of the key (D33).

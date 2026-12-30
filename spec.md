@@ -73,7 +73,7 @@ _Each requirement gets an id and a testable acceptance criterion._
 | R-028 | [Dated Facts: Checks Over an Unlimited Brain — Specification](specs/R-028-dated-facts.md) (built 2026-12-11; milestone B3, T-391 to T-400; R-027 Part E) |
 | R-029 | [Editions: Events That Repeat — Specification](specs/R-029-editions.md) (built 2026-12-29; milestone B6, T-429 to T-443) |
 | R-030 | [Individual Visibility: Members See Only Their Own Entries — Specification](specs/R-030-individual-visibility.md) (built 2026-12-16; milestone B5, T-406 to T-428) |
-| R-031 | [Types: What Kind of Thing a Fact Is, and Done — Specification](specs/R-031-types.md) (**proposed 2026-12-26**; types and budget agreed, the rest to be confirmed when planned) |
+| R-031 | [Types: What Kind of Thing a Fact Is, and Done — Specification](specs/R-031-types.md) (**confirmed 2026-12-30**; planned as Y1 and Y2) |
 | R-032 | [V2 Architecture: One Project, Separate Services — Requirement for the Future](specs/R-032-v2-architecture.md) (**recorded 2026-12-26**, not planned) |
 | R-033 | [Hiding Names: Each Circle Holds Its Own Key — Requirement for the Future](specs/R-033-hiding-names.md) (**recorded 2026-12-26**, to explore; the pseudonymisation release gate) |
 

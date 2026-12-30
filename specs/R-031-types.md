@@ -1,6 +1,6 @@
 # Types: What Kind of Thing a Fact Is, and Done — Specification
 
-**ID:** R-031. **Status: proposed 2026-12-26; the owner has agreed the five types (D7) and the $3 limit for the wider scope (2026-12-26); the rest is to be confirmed when it is planned. Nothing is built.** It replaces the first draft of this spec, "Open Issues and Done" (2026-12-24), and takes it in. D1 to D6, D29 and the principle are the owner's (2026-12-24 to 29); the rest is proposed. Its companion is Amendment 1 of [R-025](R-025-verbs-and-resolution.md) (a readable Pulse, and "not for me, this time"), whose Part 1 is built first, as the buttons here live in its Details. **The payment ledger is not in this spec**; it gets its own afterwards.
+**ID:** R-031. **Status: confirmed by the owner 2026-12-30, with its plan (Y1 and Y2, T-456 to T-480) and the two earlier decisions it changes; proposed 2026-12-26; D30 to D33 settled 2026-12-29. Nothing is built.** It replaces the first draft of this spec, "Open Issues and Done" (2026-12-24), and takes it in. D1 to D6, D29 and the principle are the owner's (2026-12-24 to 29); the rest is proposed. Its companion is Amendment 1 of [R-025](R-025-verbs-and-resolution.md) (a readable Pulse, and "not for me, this time"), whose Part 1 is built first, as the buttons here live in its Details. **The payment ledger is not in this spec**; it gets its own afterwards.
 
 ## Principle (owner, 2026-12-24)
 
@@ -53,8 +53,12 @@ This spec gives each fact one **type** from a short fixed list. A **category** s
 | D27 | **No automatic backfill.** Facts already filed read as `note`; an owner or manager can give one a type in Details (D16). | As R-028 D4. |
 | D28 | **Out of scope:** the payment ledger; types made by users or operators; who is responsible, priority, sub-tasks, reminders, boards; merging categories about the same subject (R-021). | CaCi is the brain, not a task manager. |
 | D29 | **Owner: a summary**, `/summary` in a circle or on Home, and `/summary yoga` about one subject: **what is true now**, as one short paragraph, then **what changed** (each replaced value, with its date), then what is still open. Unlike the lists it **asks the model**, so it counts towards the hourly limit and is metered as a check. It says what it assumed ("the correction only mentions the day"). | From the owner's comparison with Opus on the same messages (2026-12-29): a clear summary was the best part, and CaCi has none; a Pulse is only about what needs attention. |
+| D30 | **Owner (2026-12-29): two milestones, and `/summary` later.** Y1 is the types and the lists; Y2 is Done and closing by note. D29, TY-13 and TY-AC-14 move to the Backlog. | Something to try sooner, and less at once. |
+| D31 | **Owner (2026-12-29): a plain price is a `note`** ("Yoga costs £8 a class"). Money is a `payment` only when it is asked for, owed or paid. | `/payments` stays short and can be trusted. |
+| D32 | **Owner (2026-12-29): in a circle that repeats, "I've paid" is offered only on a fact of one edition.** A standing request has "Not for me" under More. The weekly version waits for Part 2 of R-025's Amendment 1. | One press would hide a standing request every week (seen at B6's hand check). |
+| D33 | **Owner (2026-12-29): the event is the fact that states the day, and it brings its time and place with it**, in lists and in checks. Code finds them by the subject part of the key ("quiz / date", "quiz / time"), among current facts the person may read, of the same edition or standing. | Since C1 a day and its time are separate facts, and "Sunday 21 March" without 7pm is half an answer. |
 
-**Two earlier decisions change, to be confirmed with this spec.** R-009 kept tasks and actions out of the brain; the owner relaxed that on 2026-10-22 for follow-up actions with no deadline, and this goes further. R-028 D16 left out an open or done state on facts; this adds it.
+**Two earlier decisions change (confirmed by the owner, 2026-12-30).** R-009 kept tasks and actions out of the brain; the owner relaxed that on 2026-10-22 for follow-up actions with no deadline, and this goes further. R-028 D16 left out an open or done state on facts; this adds it.
 
 ## The types
 
@@ -66,7 +70,7 @@ This spec gives each fact one **type** from a short fixed list. A **category** s
 | `event` | Something that happens at a time | "The ride is in June 2027" | No; its date says |
 | `payment` | Money asked for, owed or paid | "£8 a class, please pay by Friday"; "Rider2 has paid" | Open while asked for |
 
-When two fit: money makes it a `payment`; something to do makes it a `task`, even with a date; otherwise `note`.
+When two fit: money asked for, owed or paid makes it a `payment` (a plain price does not, D31); something to do makes it a `task`, even with a date; otherwise `note`.
 
 ## Requirements
 
@@ -129,7 +133,7 @@ When two fit: money makes it a `payment`; something to do makes it a `task`, eve
 
 A new brain-eval scenario based on the HydraRide transcript, with **invented names**, plus payment requests worded in many ways and notes that settle, progress and merely mention things. First the free demo model, then a run on Opus. The owner agreed **$3 of model calls** (2026-12-24, and again for the wider scope 2026-12-26). None is spent before this spec is confirmed.
 
-## Build order (tasks to be written with `/plan` once confirmed)
+## Build order (planned 2026-12-29 as Y1, T-456 to T-469, and Y2, T-470 to T-480; `/summary` in step 5 is deferred by D30)
 
 1. The type at filing: reply, guard, controls text, demo model, previews and receipt.
 2. The index, and the quick commands with their lists.
