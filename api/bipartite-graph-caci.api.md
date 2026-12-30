@@ -77,6 +77,7 @@ export interface CaciController {
     }): Promise<Result<{
         readonly items: readonly ItemView[];
     }, CaciError>>;
+    factsByType(token: unknown, input: unknown): Promise<Result<FactListView, CaciError>>;
     get(token: unknown, proposalId: unknown): Promise<Result<ProposalView, CaciError>>;
     item(token: unknown, itemId: unknown, scope?: unknown): Promise<Result<ItemDetail, CaciError>>;
     ledger(token: unknown, scope?: unknown, page?: PageInput): Promise<Result<LedgerView, CaciError>>;
@@ -351,6 +352,18 @@ export interface FactHit {
     readonly title: string;
 }
 
+// @public (undocumented)
+export interface FactListView {
+    readonly cut?: true;
+    // (undocumented)
+    readonly items: readonly ListedFact[];
+    // (undocumented)
+    readonly nextCursor: string | null;
+    readonly total: number;
+    // (undocumented)
+    readonly type: ListedType;
+}
+
 // @public
 export interface FactRef {
     // (undocumented)
@@ -429,6 +442,29 @@ export interface LedgerView {
     readonly nextCursor: string | null;
     readonly scope?: Provenance;
 }
+
+// @public (undocumented)
+export interface ListedFact {
+    readonly date?: string;
+    readonly edition?: string;
+    readonly hidden?: true;
+    // (undocumented)
+    readonly id: string;
+    readonly open?: true;
+    // (undocumented)
+    readonly scope: Provenance;
+    // (undocumented)
+    readonly summary: string;
+    // (undocumented)
+    readonly title: string;
+    // (undocumented)
+    readonly type: ListedType;
+}
+
+// Warning: (ae-forgotten-export) The symbol "FactType" needs to be exported by the entry point index.d.ts
+//
+// @public
+export type ListedType = Exclude<FactType, 'note'>;
 
 // @public
 export const MAX_DATA_CHARS = 4096;
@@ -672,8 +708,6 @@ export interface TypedView {
     readonly fact: FactRef;
     // (undocumented)
     readonly open?: true;
-    // Warning: (ae-forgotten-export) The symbol "FactType" needs to be exported by the entry point index.d.ts
-    //
     // (undocumented)
     readonly type: FactType;
 }
@@ -763,7 +797,7 @@ export function viewOf(proposal: PendingProposal, mode: 'demo' | 'anthropic', sc
 
 // Warnings were encountered during analysis:
 //
-// dist/caci/controller.d.ts:84:9 - (ae-forgotten-export) The symbol "EditionFiling" needs to be exported by the entry point index.d.ts
+// dist/caci/controller.d.ts:85:9 - (ae-forgotten-export) The symbol "EditionFiling" needs to be exported by the entry point index.d.ts
 
 // (No @packageDocumentation comment for this package)
 

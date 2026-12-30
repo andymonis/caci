@@ -17,7 +17,7 @@ export interface FactRoutesOptions {
 const invalid = (message: string, field: string): CaciError => ({ source: 'caci', error: { code: 'INVALID_INPUT', message, field } });
 
 /**
- * `POST /api/facts/type` with `{ scope?, id, type, open? }` corrects what kind of thing a filed fact is (R-031 D16), for organisers. The verb routes of R-025: `POST /api/facts/resolve` with `{ scope?, id, verb }`, `POST /api/facts/unresolve` with `{ scope?, id }`
+ * `POST /api/facts/type` with `{ scope?, id, type, open? }` corrects what kind of thing a filed fact is (R-031 D16), for organisers. `GET /api/facts?type=...` lists the facts of one type (D18). The verb routes of R-025: `POST /api/facts/resolve` with `{ scope?, id, verb }`, `POST /api/facts/unresolve` with `{ scope?, id }`
  * `GET /api/facts/resolutions?limit&after_scope&after_id` (the caller's own, paged) and `GET /api/facts/verbs` (the vocabulary a screen offers). Session cookie only; none of them can name a
  * person, a graph or anything but a fact reference, and the scope is `{ kind: 'personal' }` (the default) or `{ kind: 'circle', circleId }`.
  * A stranger, a non-member and a made-up circle get the same 404. A resolution is private: nothing here lists anyone else's.
@@ -95,6 +95,25 @@ export function createFactRoutes(options: FactRoutesOptions): readonly Route[] {
         }
         const limit = ctx.query.limit === undefined ? undefined : ctx.query.limit.trim() === '' ? Number.NaN : Number(ctx.query.limit);
         const done = await caci.resolutions(token, { ...(limit === undefined ? {} : { limit }), ...(after === undefined ? {} : { after }) });
+        return done.ok ? { status: 200, body: done.value as unknown as JsonValue } : fail(done.error);
+      },
+    },
+    {
+      method: 'GET',
+      path: '/api/facts',
+      handler: async (ctx): Promise<ApiResponse> => {
+        const token = ctx.cookies[cookieName];
+        if (token === undefined) return respond({ source: 'caci', error: { code: 'UNAUTHENTICATED', message: 'not signed in' } });
+        const { type, scope: where, all, time_zone, limit, cursor, ...stray } = ctx.query;
+        const unknown = Object.keys(stray)[0];
+        if (unknown !== undefined) return respond(invalid(`${unknown} is not accepted here`, unknown));
+        const scope = scopeFrom(where, 'scope', true);
+        if (!scope.ok) return respond(scope.error);
+        if (all !== undefined && all !== 'true' && all !== 'false') return respond(invalid('all must be true or false', 'all'));
+        const done = await caci.factsByType(token, {
+          type, scope: scope.value, all: all === 'true', ...(time_zone === undefined ? {} : { timeZone: time_zone }),
+          ...(limit === undefined ? {} : { limit: limit.trim() === '' ? Number.NaN : Number(limit) }), ...(cursor === undefined ? {} : { cursor }),
+        });
         return done.ok ? { status: 200, body: done.value as unknown as JsonValue } : fail(done.error);
       },
     },

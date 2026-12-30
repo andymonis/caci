@@ -228,3 +228,33 @@ describe('POST /api/facts/type (R-031 D16)', () => {
     expect((await send(a, 'POST', path, undefined, { ...ref(circle), type: 'note' })).status).toBe(401);
   });
 });
+
+describe('GET /api/facts (R-031 D18)', () => {
+  it('lists one type in a circle, in your own brain or in all you can read, a page at a time', async () => {
+    const { a, t, circle } = await started();
+    for (const id of ['yoga-1', 'yoga-2']) expect((await send(a, 'POST', '/api/facts/type', t.ann, { ...ref(circle, id), type: 'task' })).status).toBe(200);
+    expect((await send(a, 'POST', '/api/facts/type', t.bob, { id: 'mine', type: 'task' })).status).toBe(200);
+    // the answers hold the facts' words, which the checks below keep out of the other routes' answers, so they are not collected
+    const get = (path: string, token?: string) => call(a.port, 'GET', path, { token });
+    const first = await get(`/api/facts?type=task&scope=circle:${circle}&limit=1`, t.bob);
+    expect(first.status, first.text).toBe(200);
+    expect(first.json).toMatchObject({ type: 'task', total: 2, items: [{ type: 'task', open: true, scope: { kind: 'circle', circleId: circle, circleName: 'Yoga' } }] });
+    const second = await get(`/api/facts?type=task&scope=circle:${circle}&limit=1&cursor=${encodeURIComponent(first.json.nextCursor)}`, t.bob);
+    expect([first, second].map((r) => r.json.items[0].id).sort()).toEqual(['yoga-1', 'yoga-2']);
+    expect(second.json.nextCursor).toBeNull();
+    expect((await get('/api/facts?type=task', t.bob)).json.items.map((f: { id: string }) => f.id)).toEqual(['mine']);
+    expect((await get('/api/facts?type=task&scope=mine&all=true&time_zone=Europe/London', t.bob)).json.total).toBe(3);
+    expect((await get('/api/facts?type=payment&scope=mine', t.bob)).json).toEqual({ type: 'payment', items: [], total: 0, nextCursor: null });
+  });
+  it('a stranger gets the 404 of a made-up circle; bad and unknown parameters are refused by name', async () => {
+    const { a, t, circle } = await started();
+    const stranger = await send(a, 'GET', `/api/facts?type=task&scope=circle:${circle}`, t.eve);
+    const madeUp = await send(a, 'GET', '/api/facts?type=task&scope=circle:c9999999999999999', t.eve);
+    expect([stranger.status, stranger.text]).toEqual([404, madeUp.text]);
+    for (const [query, field] of [['', 'type'], ['?type=note', 'type'], ['?type=task&all=maybe', 'all'], ['?type=task&limit=', 'limit'], ['?type=task&limit=999', 'limit'], ['?type=task&user=bob', 'user'], ['?type=task&scope=everyone', 'scope'], ['?type=task&cursor=x', 'cursor']]) {
+      const r = await send(a, 'GET', `/api/facts${query}`, t.ann);
+      expect([r.status, r.json.error.field], query).toEqual([422, field]);
+    }
+    expect((await send(a, 'GET', '/api/facts?type=task')).status).toBe(401);
+  });
+});

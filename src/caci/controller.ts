@@ -10,6 +10,7 @@ import { caciError, type CaciError } from './errors.js';
 import type { ResolutionScope, ResolutionStore } from '../resolutions/index.js';
 import { readResolutionsPage, readResolveInput, readTypeInput } from './resolve.js';
 import type { Verbs } from './verbs.js';
+import { listFacts, readFactListInput, type FactListView, type HiddenLookup } from './fact-list.js';
 import { DEFAULT_SEARCH_RESULTS, MAX_SEARCH_RESULTS, searchFacts, type FactHit } from './search.js';
 import { askedEditions, createStatusContext, whereOf, type CheckWindow, type ResolvedLookup, type ScopeEdition, type StatusContextLimits } from './status-context.js';
 import type { UsageRecorder } from './usage-recorder.js';
@@ -403,6 +404,12 @@ export interface CaciController {
   resolveFact(token: unknown, input: unknown): Promise<Result<ResolvedView, CaciError>>;
   /** Takes back the person's own resolution of a fact (`{ scope?, id }`); with none it changes nothing and answers the same way. */
   unresolveFact(token: unknown, input: unknown): Promise<Result<{ readonly fact: FactRef }, CaciError>>;
+  /**
+   * Every fact of one type the person may read (R-031 D18): `{ type, scope?, all?, timeZone?, limit?, cursor? }`, for `task`, `question`,
+   * `event` or `payment`. The scope is their own brain when left out, a circle, or `mine` for everything they can read. Open ones, and events
+   * not over, unless `all`. Dated first, soonest first, then the newest. It asks no model and writes nothing.
+   */
+  factsByType(token: unknown, input: unknown): Promise<Result<FactListView, CaciError>>;
   /**
    * Corrects the type of a filed fact for everyone (R-031 D16): `{ scope?, id, type, open? }`. For an owner or a manager of the circle, or
    * the person in their own brain: another member is refused, after the read right, so a stranger gets the made-up-circle answer. Recorded
@@ -1208,6 +1215,40 @@ export function createCaciController(init: CaciControllerInit): CaciController {
       if (!removed.ok) return removed;
       if (!removed.value) return err(caciError('NOT_FOUND', 'no such fact'));
       return ok(Object.freeze({ fact, verb: verb.name, effect: verb.effect, result: 'deleted' as const }));
+    },
+
+    async factsByType(token, input) {
+      const me = await whoIs(token);
+      if (!me.ok) return me;
+      const read = readFactListInput(input);
+      if (!read.ok) return read;
+      const userId = me.value.user.id;
+      const given = (input as { readonly scope?: unknown }).scope;
+      let over: readonly ResolvedScope[];
+      if (given === 'mine') {
+        const all = await readableScopes(token);
+        if (!all.ok) return all;
+        over = all.value;
+      } else {
+        const parsed = given === undefined ? ok(PERSONAL) : parseScope(given);
+        if (!parsed.ok) return err(scopeProblem(parsed.error));
+        if (parsed.value.kind === 'personal') over = [{ userId, scope: PERSONAL, graphId: me.value.graphId, provenance: Object.freeze({ kind: 'personal' as const }), ...WHOLE }];
+        else {
+          if (scopes === undefined) return err(noCircle());
+          const resolved = await scopes.resolve(token, parsed.value, 'read');
+          if (!resolved.ok) return err(scopeProblem(resolved.error));
+          over = [resolved.value];
+        }
+      }
+      const { resolutions } = init;
+      const hidden: HiddenLookup | undefined = resolutions === undefined ? undefined : async (r, ids) => {
+        try {
+          return new Set((await resolutions.listFor(userId, r.scope.kind === 'personal' ? { kind: 'personal' } : { kind: 'circle', circleId: r.scope.circleId }, ids)).map((x) => x.factId));
+        } catch {
+          return new Set(); // the list is still complete: it only cannot say which the person has hidden
+        }
+      };
+      return listFacts(graphAdapter, userId, over, read.value, clock(), hidden);
     },
 
     async setFactType(token, input) {

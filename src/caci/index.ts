@@ -7,6 +7,7 @@ export { CACI_ERROR_CODES, caciError } from './errors.js';
 export type { CaciError, CaciErrorCode, CaciOwnError } from './errors.js';
 export { CHECK_HORIZON, CHECKS, createCaciController, MAX_NOTE_CHARS, MAX_STATUS_REQUEST_CHARS, viewOf } from './controller.js';
 export type { Check } from './controller.js';
+export type { FactListView, ListedFact, ListedType } from './fact-list.js';
 export type { ApprovedView, CaciControllerInit, CaciController, CaciLimits, ChangesView, AudienceView, ConflictView, EditionLevelView, LedgerEntryView, LedgerView, ProposalView, SearchView, SourceView, StatusFact, StatusView, TypedView, TypeView } from './controller.js';
 export { DEFAULT_SEARCH_RESULTS, MAX_SEARCH_RESULTS } from './search.js';
 export type { FactHit } from './search.js';
