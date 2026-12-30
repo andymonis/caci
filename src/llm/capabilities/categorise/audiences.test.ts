@@ -39,7 +39,7 @@ describe('what the model is asked', () => {
     expect(with_.messages).toEqual(plain.messages); // nothing about who is in the circle
     const items = (schema: unknown) => (schema as { properties: { ops: { items: { oneOf: Array<{ properties: { partition?: { const: string }; data?: { properties: object; required: string[] } } }> } } } }).properties.ops.items.oneOf;
     const data = (r: ModelRequest, partition: string) => items(r.outputSchema).find((v) => v.properties.partition?.const === partition)?.properties.data;
-    expect(data(with_, 'item')?.required).toEqual(['title', 'summary', 'for']);
+    expect(data(with_, 'item')?.required).toEqual(['title', 'summary', 'key', 'for', 'type', 'when']);
     expect(data(with_, 'item')?.properties).toMatchObject({ for: { type: 'string', maxLength: 80 } });
     expect(data(with_, 'category')?.properties).not.toHaveProperty('for');
   });

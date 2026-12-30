@@ -254,10 +254,13 @@ function filingLines(filing, results, out) {
 function typeLines(filing, out) {
   const c = typeCounts(filing);
   if (c === null) return;
-  const said = ({ type, open }) => `${type}${type === 'payment' ? (open ? ' (open)' : ' (not open)') : ''}`;
-  const wanted = (t) => `${t.type.join(' or ')}${t.open === undefined ? '' : t.open ? ' (open)' : ' (not open)'}`;
-  out.push('', `Types: ${c.right} of ${c.expected} facts filed as the type their note states. Categories named after a kind, not a subject: ${c.kindCategories.length === 0 ? 'none' : `${c.kindCategories.length} (${unique(c.kindCategories).join(', ')})`}.`);
+  const dated = (when, due) => `${when === undefined ? '' : ` ${[when].flat().join(' or ')}`}${due === undefined ? '' : due ? ' due' : ' not due'}`;
+  const said = ({ type, open, when, due }) => `${type}${type === 'payment' ? (open ? ' (open)' : ' (not open)') : ''}${dated(when, due)}`;
+  const wanted = (t) => `${t.type.join(' or ')}${t.open === undefined ? '' : t.open ? ' (open)' : ' (not open)'}${dated(t.when, t.due)}`;
+  out.push('', `Types: ${c.right} of ${c.expected} facts filed with the type and date their note states. Categories named after a kind, not a subject: ${c.kindCategories.length === 0 ? 'none' : `${c.kindCategories.length} (${unique(c.kindCategories).join(', ')})`}.`);
   for (const t of c.wrong) out.push(`  ${t.note}  ${JSON.stringify(t.says)}: expected ${wanted(t)}, got ${t.got.length === 0 ? 'no fact that says it' : t.got.map(said).join(', ')}`);
+  if (c.extraOpen.length > 0) out.push(`Open facts no note's expectations are about (often a detail split from what it belongs to): ${c.extraOpen.length}`);
+  for (const x of c.extraOpen) out.push(`  ${x.note}  ${JSON.stringify(x.says)}`);
 }
 
 function failureLines(results, out) {

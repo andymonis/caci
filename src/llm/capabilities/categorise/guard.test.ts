@@ -439,6 +439,13 @@ describe('dates on facts (R-028 D6)', () => {
     expect(r.ok && r.value.mutation.ops[0]).toEqual({ ...ITEM, data: { ...ITEM.data, when: '2027-06-06', until: '2027-06-08', due: true }, mode: 'merge' });
     expect(guard(json(withData({ when: '2027-06' }))).ok).toBe(true);
   });
+  it('a null when is no date, as if left out; anything else that is not a date is still refused, and so is a null on a category (T-484)', () => {
+    const r = guard(json(withData({ when: null })));
+    expect(r.ok && r.value.mutation.ops[0]).toEqual({ ...ITEM, mode: 'merge' });
+    expect(message(json(withData({ when: '' })))).toContain('data.when');
+    expect(message(json(withData({ when: null, due: true })))).toContain('data.due needs data.when');
+    expect(message(json(withData({ when: null }, CATEGORY)))).toContain('data.when is only for facts');
+  });
   it('an impossible or out-of-order date, a due without a date, or a due that is not true is refused by name', () => {
     expect(message(json(withData({ when: '2027-02-30' })))).toContain('ops[0]: data.when must be a real day');
     expect(message(json(withData({ when: '2027-06-08', until: '2027-06-01' })))).toContain('data.until must not be before data.when');

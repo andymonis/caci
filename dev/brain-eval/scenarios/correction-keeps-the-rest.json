@@ -76,21 +76,42 @@
       "at": "2027-01-04",
       "brain": "quiz",
       "by": "max",
-      "text": "The village quiz is on Saturday 20 March 2027 at 7pm in the school hall, £5 a head."
+      "text": "The village quiz is on Saturday 20 March 2027 at 7pm in the school hall, £5 a head.",
+      "expect": [
+        {
+          "says": "20 March 2027",
+          "type": "event",
+          "when": "2027-03-20"
+        }
+      ]
     },
     {
       "id": "t1",
       "at": "2027-01-04",
       "brain": "trip-a",
       "by": "una",
-      "text": "The canal trip leaves from the library at 9:15am on Saturday 17 April 2027, costs £12 each, goes by coach and everyone needs a packed lunch."
+      "text": "The canal trip leaves from the library at 9:15am on Saturday 17 April 2027, costs £12 each, goes by coach and everyone needs a packed lunch.",
+      "expect": [
+        {
+          "says": "17 April 2027",
+          "type": "event",
+          "when": "2027-04-17"
+        }
+      ]
     },
     {
       "id": "t2",
       "at": "2027-01-04",
       "brain": "trip-b",
       "by": "vic",
-      "text": "The canal trip:\n- leaves from the library\n- at 9:15am on Saturday 17 April 2027\n- costs £12 each\n- goes by coach\n- everyone needs a packed lunch"
+      "text": "The canal trip:\n- leaves from the library\n- at 9:15am on Saturday 17 April 2027\n- costs £12 each\n- goes by coach\n- everyone needs a packed lunch",
+      "expect": [
+        {
+          "says": "17 April 2027",
+          "type": "event",
+          "when": "2027-04-17"
+        }
+      ]
     },
     {
       "id": "y1",
@@ -139,7 +160,14 @@
       "at": "2027-01-05",
       "brain": "quiz",
       "by": "max",
-      "text": "Correction, the village quiz is on Sunday 21 March 2027."
+      "text": "Correction, the village quiz is on Sunday 21 March 2027.",
+      "expect": [
+        {
+          "says": "21 March 2027",
+          "type": "event",
+          "when": "2027-03-21"
+        }
+      ]
     },
     {
       "id": "c3",

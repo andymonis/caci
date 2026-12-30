@@ -129,7 +129,9 @@ describe('the categoriser\'s real schema', () => {
   it('keeps the data shapes: closed objects with named, typed fields', async () => {
     const converted = convert(await categoriserSchema());
     const [item, category] = (converted.properties as { ops: { items: { anyOf: Array<{ properties: { data: unknown } }> } } }).ops.items.anyOf;
-    expect(item?.properties.data).toMatchObject({ type: 'object', additionalProperties: false, required: ['title', 'summary'], properties: { title: { type: 'string' }, summary: { type: 'string' } } });
+    expect(item?.properties.data).toMatchObject({ type: 'object', additionalProperties: false, required: ['title', 'summary', 'key', 'type', 'when'], properties: { title: { type: 'string' }, summary: { type: 'string' }, when: { anyOf: [{ type: 'string' }, { type: 'null' }] } } });
+    // sent in this order, which is the order the model writes them in (T-484)
+    expect(Object.keys((item?.properties.data as { properties: object }).properties).slice(0, 5)).toEqual(['title', 'summary', 'key', 'type', 'when']);
     expect(category?.properties.data).toMatchObject({ type: 'object', additionalProperties: false, required: ['name'], properties: { name: { type: 'string' } } });
   });
 
@@ -155,7 +157,7 @@ describe('the categoriser\'s real schema', () => {
     const ajv = new Ajv2020({ strict: false });
     const strict = ajv.compile(original);
     const loose = ajv.compile(converted);
-    const good = { ops: [{ op: 'upsertNode', partition: 'item', id: 'n', data: { title: 't', summary: 's' } }, { op: 'upsertNode', partition: 'category', id: 'c', data: { name: 'C' } }, { op: 'link', item: 'n', category: 'c', weight: 0.5 }], rationale: 'r' };
+    const good = { ops: [{ op: 'upsertNode', partition: 'item', id: 'n', data: { title: 't', summary: 's', key: 'k', type: 'event', when: '2027-06' } }, { op: 'upsertNode', partition: 'category', id: 'c', data: { name: 'C' } }, { op: 'link', item: 'n', category: 'c', weight: 0.5 }], rationale: 'r' };
     expect(strict(good)).toBe(true);
     expect(loose(good)).toBe(true);
     for (const wrong of [{ ops: 'x' }, { ops: [{ op: 'link' }] }, { ops: [{ op: 'upsertNode', partition: 'item', id: 'n', data: { title: 'only a title' } }] }, { extra: 1, ops: [] }]) {

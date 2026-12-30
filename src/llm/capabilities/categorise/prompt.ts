@@ -78,6 +78,10 @@ const OMITTED_FIELDS: Readonly<Record<AllowedOp, readonly string[]>> = Object.fr
  * What the model may put in `data`. The graph store accepts any object there, but providers that
  * enforce a schema need every object closed, so the model is offered exactly what the prompt asks for.
  * The lengths and the descriptions come from the controls.
+ *
+ * **The order matters.** A model up to Claude 5.5 writes properties in the order listed here and cannot go back to one it passed, so
+ * what every fact needs comes first and is required, and its date may be null but not skipped (T-484: `type` after `when` lost most
+ * dates). The guard asks for less: a reply without them is still filed.
  */
 function dataShapes(settings: CategoriseSettings, audiences = false, edition?: EditionContext): Record<'item' | 'category', { properties: Record<string, unknown>; required: string[] }> {
   return {
@@ -86,17 +90,18 @@ function dataShapes(settings: CategoriseSettings, audiences = false, edition?: E
         title: { type: 'string', minLength: 1, maxLength: settings.titleMaxChars, description: settings.descriptions.title },
         summary: { type: 'string', minLength: 1, maxLength: settings.summaryMaxChars, description: settings.descriptions.summary },
         ...(settings.maxFacts > 1 ? { key: { type: 'string', minLength: 1, maxLength: settings.keyMaxChars, description: settings.descriptions.key } } : {}),
-        // R-027 D8: the one history-related field the model may set; the guard refuses any value but true
-        confirmed: { type: 'boolean', enum: [true], description: settings.descriptions.confirmed },
-        // R-028 D2, D3: the fact's own date, checked by the guard as a real day or month
-        when: { type: 'string', pattern: '^\\d{4}-\\d{2}(-\\d{2})?$', description: settings.descriptions.when },
-        until: { type: 'string', pattern: '^\\d{4}-\\d{2}(-\\d{2})?$', description: settings.descriptions.until },
-        due: { type: 'boolean', enum: [true], description: settings.descriptions.due },
-        // R-031 D8, D11: what kind of thing the fact is, and whether a payment is still to be paid; optional, as a missing one is a note
-        type: { type: 'string', enum: [...FACT_TYPES], description: settings.descriptions.type },
-        open: { type: 'boolean', enum: [true], description: settings.descriptions.open },
         // R-030 D11: who the fact is for, in words; trusted code turns it into an audience and removes it
         ...(audiences ? { for: { type: 'string', minLength: 1, maxLength: FOR_MAX_CHARS, description: settings.descriptions.for } } : {}),
+        // R-031 D8: what kind of thing the fact is
+        type: { type: 'string', enum: [...FACT_TYPES], description: settings.descriptions.type },
+        // R-028 D2, D3: the fact's own date, checked by the guard as a real day or month; null, which the guard drops, when it has none
+        when: { anyOf: [{ type: 'string', pattern: '^\\d{4}-\\d{2}(-\\d{2})?$' }, { type: 'null' }], description: settings.descriptions.when },
+        until: { type: 'string', pattern: '^\\d{4}-\\d{2}(-\\d{2})?$', description: settings.descriptions.until },
+        due: { type: 'boolean', enum: [true], description: settings.descriptions.due },
+        // R-031 D11: whether a payment is still to be paid
+        open: { type: 'boolean', enum: [true], description: settings.descriptions.open },
+        // R-027 D8: the one history-related field the model may set; the guard refuses any value but true
+        confirmed: { type: 'boolean', enum: [true], description: settings.descriptions.confirmed },
         // R-029 D5, D6, D10: standing or which edition, only in a brain that repeats; trusted code fills in an edition left out
         ...(edition === undefined
           ? {}
@@ -106,8 +111,7 @@ function dataShapes(settings: CategoriseSettings, audiences = false, edition?: E
               from: { type: 'string', pattern: '^\\d{4}-\\d{2}(-\\d{2})?$', description: settings.descriptions.from },
             }),
       },
-      // the key is asked for in the instructions but optional in the reply: an item without one still works (it is matched by words)
-      required: audiences ? ['title', 'summary', 'for'] : ['title', 'summary'],
+      required: ['title', 'summary', ...(settings.maxFacts > 1 ? ['key'] : []), ...(audiences ? ['for'] : []), 'type', 'when'],
     },
     category: {
       properties: { name: { type: 'string', minLength: 1, maxLength: settings.categoryNameMaxChars, description: settings.descriptions.name } },

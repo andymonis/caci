@@ -82,7 +82,8 @@
       "expect": [
         {
           "says": "June 2027",
-          "type": "event"
+          "type": "event",
+          "when": "2027-06"
         }
       ]
     },
@@ -181,7 +182,8 @@
       "expect": [
         {
           "says": "12 February",
-          "type": "event"
+          "type": "event",
+          "when": "2027-02-12"
         },
         {
           "says": "village hall",
@@ -203,7 +205,9 @@
         {
           "says": "£45",
           "type": "payment",
-          "open": true
+          "open": true,
+          "when": "2027-01-31",
+          "due": true
         },
         {
           "says": "£3",
@@ -241,7 +245,9 @@
         {
           "says": "£120",
           "type": "payment",
-          "open": true
+          "open": true,
+          "when": "2027-03-01",
+          "due": true
         },
         {
           "says": "£60",
@@ -260,12 +266,16 @@
         {
           "says": "£15",
           "type": "payment",
-          "open": true
+          "open": true,
+          "when": "2027-02-10",
+          "due": true
         },
         {
           "says": "£35",
           "type": "payment",
-          "open": true
+          "open": true,
+          "when": "2027-04-02",
+          "due": true
         }
       ]
     },
@@ -303,7 +313,12 @@
         {
           "says": "£85",
           "type": "payment",
-          "open": true
+          "open": true,
+          "when": [
+            "2027-03-31",
+            "2027-03"
+          ],
+          "due": true
         }
       ]
     },
@@ -355,7 +370,9 @@
         {
           "says": "£18",
           "type": "payment",
-          "open": true
+          "open": true,
+          "when": "2027-02-20",
+          "due": true
         },
         {
           "says": "£22",

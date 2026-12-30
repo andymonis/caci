@@ -212,13 +212,16 @@ A day, a time, a price and a place are given together, then corrected one at a t
 
 - c1 · 2027-01-04 · Choir is every Thursday at 7pm in the chapel, £8 a time.
 - q1 · 2027-01-04 · The village quiz is on Saturday 20 March 2027 at 7pm in the school hall, £5 a head.
+  - types: "20 March 2027" event 2027-03-20
 - t1 · 2027-01-04 · The canal trip leaves from the library at 9:15am on Saturday 17 April 2027, costs £12 each, goes by coach and everyone needs a packed lunch.
+  - types: "17 April 2027" event 2027-04-17
 - t2 · 2027-01-04 · The canal trip:
 - leaves from the library
 - at 9:15am on Saturday 17 April 2027
 - costs £12 each
 - goes by coach
 - everyone needs a packed lunch
+  - types: "17 April 2027" event 2027-04-17
 - y1 · 2027-01-04 · Riverside Yoga runs weekly, every Thursday, from 7pm for 45 minutes at the village hub
 - y2 · 2027-01-04T09:05 · The village hub is located at St Anne's Church, Mill Lane
 - y3 · 2027-01-04T09:10 · Please bring your own yoga mat and water bottle.
@@ -226,6 +229,7 @@ A day, a time, a price and a place are given together, then corrected one at a t
 - y5 · 2027-01-04T09:20 · correction, the Yoga group runs on Fridays
 - c2 · 2027-01-05 · Correction, choir is every Friday.
 - q2 · 2027-01-05 · Correction, the village quiz is on Sunday 21 March 2027.
+  - types: "21 March 2027" event 2027-03-21
 - c3 · 2027-01-06 · Correction, choir starts at 6:30pm.
 - q3 · 2027-01-06 · Correction, the village quiz starts at 6:30pm.
 - c4 · 2027-01-07 · Choir is now £9 a time.
@@ -715,7 +719,7 @@ A ride team files a definition, a place, a rough date, a list of open issues, a 
 - r3 · 2027-01-04T11:00 · The start and end place will be Mill Road, in the old quarter. It is a straight road, with shops that can be closed every other week by the parish, for events.
   - types: "Mill Road" note
 - r4 · 2027-01-04T12:00 · We plan to host the one day event in June 2027 approximately. The actual date will be settled with the parish later.
-  - types: "June 2027" event
+  - types: "June 2027" event 2027-06
 - r5 · 2027-01-05 · The following is a list of some high-level issues that will need to be resolved:
 * Road closure (speak to parish)
 * Licence (speak to council)
@@ -729,25 +733,25 @@ A ride team files a definition, a place, a rough date, a list of open issues, a 
 - r6 · 2027-01-06 · Maybe a night ride one year?
   - types: "night ride" note
 - r7 · 2027-01-07 · The sponsors' evening is on Friday 12 February 2027 in the village hall. It starts at 7pm.
-  - types: "12 February" event; "village hall" note; "7pm" note
+  - types: "12 February" event 2027-02-12; "village hall" note; "7pm" note
 - p01 · 2027-01-11 · Tennis subs are £45, please pay by 31 January. New balls: everyone owes Dana £3.
-  - types: "£45" payment (open); "£3" payment (open)
+  - types: "£45" payment (open) 2027-01-31 due; "£3" payment (open)
 - p02 · 2027-01-12 · Kit order: £28 each, send it to Omar before Friday. Could you all chip in £5 for Gina's leaving present?
   - types: "£28" payment (open); "£5" payment (open)
 - p03 · 2027-01-13 · The hall hire invoice for £120 is due on 1 March. We still owe the groundsman £60.
-  - types: "£120" payment (open); "£60" payment (open)
+  - types: "£120" payment (open) 2027-03-01 due; "£60" payment (open)
 - p04 · 2027-01-14 · A deposit of £15 for the coach trip is needed by 10 February. The balance of £35 is to be paid by 2 April.
-  - types: "£15" payment (open); "£35" payment (open)
+  - types: "£15" payment (open) 2027-02-10 due; "£35" payment (open) 2027-04-02 due
 - p05 · 2027-01-15 · The match fee is £4 on Sunday, cash please. Anyone who had a lift to Thornby, petrol money is £6.
   - types: "£4" payment (open); "£6" payment (open)
 - p06 · 2027-01-18 · Raffle: return the £10 for each book sold. Clubhouse insurance renewal, £85 to pay by the end of March.
-  - types: "£10" payment (open); "£85" payment (open)
+  - types: "£10" payment (open); "£85" payment (open) 2027-03-31 or 2027-03 due
 - p07 · 2027-01-19 · January's junior coaching, £32, has not been paid yet. Please transfer £12 for the quiz supper.
   - types: "£32" payment (open); "£12" payment (open)
 - p08 · 2027-01-20 · The physio bill came in at £40, can someone settle it? Locker keys need a £2 deposit from everyone.
   - types: "£40" payment (open); "£2" payment (open)
 - p09 · 2027-01-21 · Tournament entry, £18 per pair, pay Ravi by 20 February. The club owes Tess £22 for paint.
-  - types: "£18" payment (open); "£22" payment (open)
+  - types: "£18" payment (open) 2027-02-20 due; "£22" payment (open)
 - p10 · 2027-01-22 · Donations of £20 towards the new nets are wanted by Easter. Parking permits are £7, money to Omar please.
   - types: "£20" payment (open); "£7" payment (open)
 - p11 · 2027-01-25 · Tea at the clubhouse costs £2 a cup. Omar has paid his tennis subs.

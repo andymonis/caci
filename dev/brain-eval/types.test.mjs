@@ -40,6 +40,19 @@ describe('judging a filing', () => {
     expect(judge({ says: 'paid', type: 'payment', open: true }, paid).ok).toBe(false);
     expect(judge({ says: 'paid', type: 'payment' }, paid).ok).toBe(true);
   });
+  it('checks the date when it is stated, on the same fact as the type: a deadline filed apart from its amount does not count', () => {
+    const wanted = { says: '£45', type: 'payment', open: true, when: '2027-01-31', due: true };
+    const pay = (summary, extra = {}) => fact(summary, { type: 'payment', open: true, ...extra });
+    expect(judge(wanted, pay('Subs are £45 by 31 January', { when: '2027-01-31', due: true })).ok).toBe(true);
+    expect(judge(wanted, pay('Subs are £45'), pay('Subs are due by 31 January', { when: '2027-01-31', due: true }))).toMatchObject({ ok: false, got: [{ type: 'payment', open: true }] });
+    expect(judge(wanted, pay('Subs are £45', { when: '2027-01-31' }))).toMatchObject({ ok: false, got: [{ when: '2027-01-31' }] });
+    expect(judge(wanted, pay('Subs are £45', { when: '2028-01-31', due: true })).ok).toBe(false);
+    expect(judge({ says: 'ride', type: 'event', when: ['2027-06', '2027-06-06'], due: false }, fact('The ride', { type: 'event', when: '2027-06' })).ok).toBe(true);
+  });
+  it('names the open facts no expectation is about', () => {
+    const upsert = [fact('Subs are £45', { type: 'payment', open: true }), fact('Subs are due soon', { type: 'task' }), fact('Subs are for the year')].map((data, i) => ({ partition: 'item', id: `f${i}`, data }));
+    expect(judgeFiling({ expect: [{ says: '£45', type: 'payment' }] }, { upsert }, new Set()).extraOpen).toEqual(['Subs are due soon']);
+  });
   it('looks at new facts and new categories only', () => {
     const delta = { upsert: [
       { partition: 'item', id: 'a', data: fact('Toilets are sorted', { type: 'task', state: 'superseded' }) },
@@ -47,7 +60,7 @@ describe('judging a filing', () => {
       { partition: 'category', id: 'payments', data: { name: 'Payments' } }, { partition: 'category', id: 'to-do' }, { partition: 'category', id: 'fact-type-task', data: { name: 'Tasks' } }, { partition: 'category', id: 'tennis', data: { name: 'Tennis payments' } },
     ] };
     const r = judgeFiling({ expect: [{ says: 'toilets', type: 'task' }] }, delta, new Set(['payments']));
-    expect(r).toEqual({ types: [{ says: 'toilets', type: ['task'], got: [{ type: 'note', open: false }], ok: false }], kindCategories: ['to-do'] });
+    expect(r).toEqual({ types: [{ says: 'toilets', type: ['task'], got: [{ type: 'note', open: false }], ok: false }], kindCategories: ['to-do'], extraOpen: [] });
   });
   it('a category names a kind only when nothing else is in its name', () => {
     expect(['Payments', 'to-do', 'Open questions', 'financial'].map(namesAKind)).toEqual([true, true, true, true]);
@@ -67,7 +80,7 @@ describe('in a scenario', () => {
     for (const [bad, message] of [
       ['task', 'expect must be a list'], [['task'], 'expect 1 must be an object'], [[{ says: 'toilets', type: 'todo' }], 'type must be one of note, task'], [[{ says: 'toilets', type: [] }], 'type must be one of'],
       [[{ says: ' ', type: 'task' }], 'says must be a non-empty phrase'], [[{ says: 'licence', type: 'task' }], 'the note does not say "licence"'],
-      [[{ says: 'toilets', type: 'task', open: 'yes' }], 'open must be true or false'], [[{ says: 'toilets', type: 'task', due: 1 }], 'unknown field "due"'],
+      [[{ says: 'toilets', type: 'task', open: 'yes' }], 'open must be true or false'], [[{ says: 'toilets', type: 'task', due: 1 }], 'due must be true or false'], [[{ says: 'toilets', type: 'task', when: '31 January' }], 'when must be a day like'], [[{ says: 'toilets', type: 'task', when: [] }], 'when must be a day like'], [[{ says: 'toilets', type: 'task', until: '2027' }], 'unknown field "until"'],
     ]) expect(validateScenario(scenario(bad)).join('\n'), message).toContain(message);
     const alone = { ...scenario([]), brains: undefined };
     expect(validateScenario(alone).join('\n')).toContain('expect is for scenarios with brains only');
@@ -78,7 +91,7 @@ describe('in a scenario', () => {
     const first = await run(scenario([{ says: 'toilets', type: 'payment', open: true }]), { record: true });
     expect(first.filing[0].types).toMatchObject([{ says: 'toilets', type: ['payment'], open: true, ok: false }]);
     const text = formatReport({ results: first.answers, filing: first.filing, meta: { mode: 'demo', repeat: 1, controls: 'x' } });
-    expect(text).toContain('Types: 0 of 1 facts filed as the type their note states.');
+    expect(text).toContain('Types: 0 of 1 facts filed with the type and date their note states.');
     expect(text).toMatch(/n1 {2}"toilets": expected payment \(open\), got \w+/);
 
     const got = first.filing[0].types[0].got[0].type;

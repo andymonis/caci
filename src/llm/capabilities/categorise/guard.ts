@@ -94,6 +94,12 @@ function historyProblems(where: string, partition: unknown, data: unknown, audie
   return problems;
 }
 
+/** A fact's `when` may come as null, which says it has no date (T-484); it is then as if left out. */
+function withoutNullDate(op: unknown): unknown {
+  if (!isObject(op) || op.partition !== 'item' || !isObject(op.data) || op.data.when !== null) return op;
+  return { ...op, data: Object.fromEntries(Object.entries(op.data).filter(([field]) => field !== 'when')) };
+}
+
 const unknownKey = (where: string, key: string): string =>
   CONTROLLER_FIELDS.includes(key) ? `${where}: "${key}" is set by the system, not by you; leave it out` : `${where}: unknown field "${key}"`;
 
@@ -142,8 +148,8 @@ function checkShape(value: unknown, context: GuardContext, options: Required<Gua
   }
   replaces.sort((a, b) => a - b);
 
-  const { ops } = value;
-  if (!Array.isArray(ops)) return { ...none, problems: [...problems, 'ops: must be a list of operations'] };
+  if (!Array.isArray(value.ops)) return { ...none, problems: [...problems, 'ops: must be a list of operations'] };
+  const ops = value.ops.map(withoutNullDate);
   if (ops.length === 0) return { ...none, problems: [...problems, 'ops: must contain at least one operation'] };
   if (ops.length > options.maxOps) return { ...none, problems: [...problems, `ops: ${ops.length} operations, over the limit of ${options.maxOps}`] };
 

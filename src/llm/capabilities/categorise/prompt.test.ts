@@ -251,7 +251,7 @@ describe('the output schema is the real mutation schema, narrowed', () => {
 
   it('accepts operations the categoriser may use', () => {
     const ok = validate();
-    expect(ok({ ops: [{ op: 'upsertNode', partition: 'item', id: 'note-1', data: { title: 'Q3 plan', summary: 'x' } }, { op: 'upsertNode', partition: 'category', id: 'planning', data: { name: 'Planning' } }, { op: 'link', item: 'note-1', category: 'planning', weight: 0.8 }], rationale: 'It is about planning.' })).toBe(true);
+    expect(ok({ ops: [{ op: 'upsertNode', partition: 'item', id: 'note-1', data: { title: 'Q3 plan', summary: 'x', key: 'q3 plan', type: 'note', when: null } }, { op: 'upsertNode', partition: 'category', id: 'planning', data: { name: 'Planning' } }, { op: 'link', item: 'note-1', category: 'planning', weight: 0.8 }], rationale: 'It is about planning.' })).toBe(true);
     expect(ok({ ops: [{ op: 'link', item: 'a', category: 'b' }] })).toBe(true);
   });
 
@@ -329,9 +329,12 @@ describe('the data each kind of node may carry', () => {
   const item = (data: unknown) => ({ ops: [{ op: 'upsertNode', partition: 'item', id: 'n', data }] });
   const category = (data: unknown) => ({ ops: [{ op: 'upsertNode', partition: 'category', id: 'c', data }] });
 
-  it('an item has a title and a summary, and nothing else', () => {
-    expect(validate()(item({ title: 'Dr X', summary: 'Follow up.' }))).toBe(true);
-    for (const bad of [{ title: 'Dr X' }, { summary: 'x' }, { title: 'a', summary: 'b', extra: 1 }, { title: '', summary: 'b' }, { title: 5, summary: 'b' }, { name: 'Dr X' }, {}, 'text', null]) {
+  it('an item has a title, a summary, a key, a type and a date or null, and nothing it is not offered', () => {
+    const good = { title: 'Dr X', summary: 'Follow up.', key: 'dr x', type: 'task', when: null };
+    expect(validate()(item(good))).toBe(true);
+    expect(validate()(item({ ...good, when: '2027-06-06', due: true }))).toBe(true);
+    const without = (field: string) => Object.fromEntries(Object.entries(good).filter(([k]) => k !== field));
+    for (const bad of [...Object.keys(good).map(without), { ...good, extra: 1 }, { ...good, title: '' }, { ...good, title: 5 }, { ...good, when: 'June' }, { ...good, type: 'todo' }, { name: 'Dr X' }, {}, 'text', null]) {
       expect(validate()(item(bad)), JSON.stringify(bad)).toBe(false);
     }
   });
@@ -448,7 +451,7 @@ describe('existing notes (R-014)', () => {
     const p = prompt({ existing: EXISTING });
     const ajv = new Ajv2020({ strict: false });
     const validate = ajv.compile(p.outputSchema);
-    const base = { ops: [{ op: 'upsertNode', partition: 'item', id: ITEM_ID, data: { title: 't', summary: 's' } }, { op: 'link', item: ITEM_ID, category: 'c' }] };
+    const base = { ops: [{ op: 'upsertNode', partition: 'item', id: ITEM_ID, data: { title: 't', summary: 's', key: 'k', type: 'note', when: null } }, { op: 'link', item: ITEM_ID, category: 'c' }] };
     expect(validate({ ...base, replaces: [1, 2] })).toBe(true);
     expect(validate({ ...base, replaces: [] })).toBe(true);
     expect(validate(base)).toBe(true);
@@ -465,24 +468,33 @@ describe('facts in the prompt and the schema (R-015)', () => {
     expect(r.ok).toBe(true);
     return r.value.properties.ops.items.oneOf.find((v) => v.properties.partition?.const === 'item')?.properties.data as never;
   };
-  it('with more than one fact allowed, an item may carry a key (asked for, optional); with one, it does not', () => {
+  it('with more than one fact allowed, an item carries a key; with one, it does not', () => {
     const many = itemData(buildOutputSchema({ ...SETTINGS, maxFacts: 8 }, CATEGORISE_OPS, 40));
-    expect(Object.keys(many.properties)).toEqual(['title', 'summary', 'key', 'confirmed', 'when', 'until', 'due', 'type', 'open']);
-    expect(many.required).toEqual(['title', 'summary']);
+    expect(Object.keys(many.properties)).toEqual(['title', 'summary', 'key', 'type', 'when', 'until', 'due', 'open', 'confirmed']);
+    expect(many.required).toEqual(['title', 'summary', 'key', 'type', 'when']);
     expect(many.properties.key).toMatchObject({ type: 'string', minLength: 1, maxLength: SETTINGS.keyMaxChars, description: SETTINGS.descriptions.key });
     const one = itemData(buildOutputSchema({ ...SETTINGS, maxFacts: 1 }, CATEGORISE_OPS, 40));
-    expect(Object.keys(one.properties)).toEqual(['title', 'summary', 'confirmed', 'when', 'until', 'due', 'type', 'open']);
+    expect(Object.keys(one.properties)).toEqual(['title', 'summary', 'type', 'when', 'until', 'due', 'open', 'confirmed']);
+    expect(one.required).toEqual(['title', 'summary', 'type', 'when']);
   });
-  it('an item may carry its date: when and until as day or month text, due true only, all optional, described by the controls (R-028 D2, D3)', () => {
+  it('an item may carry its date: when and until as day or month text, due true only, when never skipped but null for none, described by the controls (R-028 D2, D3)', () => {
     const data = itemData(buildOutputSchema(SETTINGS, CATEGORISE_OPS, 40));
-    expect(data.properties.when).toEqual({ type: 'string', pattern: '^\\d{4}-\\d{2}(-\\d{2})?$', description: SETTINGS.descriptions.when });
+    expect(data.properties.when).toEqual({ anyOf: [{ type: 'string', pattern: '^\\d{4}-\\d{2}(-\\d{2})?$' }, { type: 'null' }], description: SETTINGS.descriptions.when });
     expect(data.properties.until).toEqual({ type: 'string', pattern: '^\\d{4}-\\d{2}(-\\d{2})?$', description: SETTINGS.descriptions.until });
     expect(data.properties.due).toEqual({ type: 'boolean', enum: [true], description: SETTINGS.descriptions.due });
-    for (const f of ['when', 'until', 'due']) expect(data.required).not.toContain(f);
-    const pattern = new RegExp((data.properties.when as { pattern: string }).pattern);
+    for (const f of ['until', 'due']) expect(data.required).not.toContain(f);
+    const pattern = new RegExp((data.properties.until as { pattern: string }).pattern);
     expect(pattern.test('2027-06')).toBe(true);
     expect(pattern.test('2027-06-06')).toBe(true);
     expect(pattern.test('June')).toBe(false);
+  });
+  it('what a fact must have is listed before what it may have, in every kind of brain, as a model cannot go back to a property it passed (T-484)', () => {
+    const edition = { repeats: 'yearly', current: '2028' } as never;
+    for (const [audiences, ed] of [[false, undefined], [true, undefined], [false, edition], [true, edition]] as const) {
+      const data = itemData(buildOutputSchema(SETTINGS, CATEGORISE_OPS, 40, 0, audiences, ed));
+      expect(Object.keys(data.properties).slice(0, data.required.length)).toEqual(data.required);
+      expect(data.required.slice(-2)).toEqual(['type', 'when']);
+    }
   });
   it('an item may say it is confirmed, true only and optional, with the description from the controls (R-027 D8)', () => {
     const data = itemData(buildOutputSchema(SETTINGS, CATEGORISE_OPS, 40));

@@ -57,6 +57,7 @@ This spec gives each fact one **type** from a short fixed list. A **category** s
 | D31 | **Owner (2026-12-29): a plain price is a `note`** ("Yoga costs £8 a class"). Money is a `payment` only when it is asked for, owed or paid. | `/payments` stays short and can be trusted. |
 | D32 | **Owner (2026-12-29): in a circle that repeats, "I've paid" is offered only on a fact of one edition.** A standing request has "Not for me" under More. The weekly version waits for Part 2 of R-025's Amendment 1. | One press would hide a standing request every week (seen at B6's hand check). |
 | D33 | **Owner (2026-12-29): the event is the fact that states the day, and it brings its time and place with it**, in lists and in checks. Code finds them by the subject part of the key ("quiz / date", "quiz / time"), among current facts the person may read, of the same edition or standing. | Since C1 a day and its time are separate facts, and "Sunday 21 March" without 7pm is half an answer. |
+| D34 | **Owner (2026-12-30): an amount asked for and the day to pay it by are one fact**, dated and due. A later payment ledger gives each payment an id of its own. | Filed apart, one request was two rows in `/payments`, and paying one left the other. |
 
 **Two earlier decisions change (confirmed by the owner, 2026-12-30).** R-009 kept tasks and actions out of the brain; the owner relaxed that on 2026-10-22 for follow-up actions with no deadline, and this goes further. R-028 D16 left out an open or done state on facts; this adds it.
 
