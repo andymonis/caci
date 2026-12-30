@@ -1,6 +1,8 @@
 // The words on the Brain screen (R-007). Pure: no page access, so every sentence can be tested exactly.
 // `brain-page.js` only puts them on the page.
 
+import { kindText, TYPES } from './type-view.js';
+
 export const EMPTY_BRAIN = 'Nothing is filed yet. Capture a note and approve it, and it will appear here.';
 export const EMPTY_READ_ONLY = 'Nothing has been filed in this circle yet.';
 export const EMPTY_CATEGORY = 'There are no items in this category.';
@@ -41,12 +43,12 @@ export function categoryRow(category, where) {
   return Object.freeze({ name, count, where: where ?? '', label: `Open the category ${name}, ${count}${from(where)}` });
 }
 
-/** What a row of a category's items says: a title (else a name, else the id) and the summary when there is one. */
+/** What a row of a category's items says: a title (else a name, else the id), the summary when there is one, and what kind of thing it is (R-031 D26). */
 export function itemRow(item, where) {
   const data = item.data && typeof item.data === 'object' ? item.data : {};
   const title = text(data.title) !== '' ? data.title : text(data.name) !== '' ? data.name : item.id;
   const summary = text(data.summary);
-  return Object.freeze({ title, summary, shortened: item.dataTruncated === true ? SHORTENED : '', where: where ?? '', label: `Open the item ${title}${from(where)}` });
+  return Object.freeze({ title, summary, kind: kindText(data, item.dataTruncated === true), shortened: item.dataTruncated === true ? SHORTENED : '', where: where ?? '', label: `Open the item ${title}${from(where)}` });
 }
 
 /**
@@ -61,10 +63,10 @@ export function supersededText(data) {
   return `This is an earlier version: superseded${day} by a newer fact${by}. Answers and searches use the newer one.`;
 }
 
-/** The data of one item as `key: value` rows, in the order it has them; anything that is not text is shown as JSON. */
+/** The data of one item as `key: value` rows, in the order it has them; anything that is not text is shown as JSON. The type is said in words elsewhere (`kindText`), so it is not repeated. */
 export function dataEntries(data) {
   if (!data || typeof data !== 'object') return [];
-  return Object.entries(data).map(([key, value]) => Object.freeze({ key, value: typeof value === 'string' ? value : JSON.stringify(value) ?? '' }));
+  return Object.entries(data).filter(([key, value]) => !(key === 'type' && TYPES.includes(value)) && !(key === 'open' && typeof value === 'boolean')).map(([key, value]) => Object.freeze({ key, value: typeof value === 'string' ? value : JSON.stringify(value) ?? '' }));
 }
 
 /** One category an item is filed under. */

@@ -644,7 +644,7 @@ npm run export-brain -- --circle c0123456789abcdef --out ~/exports/club.json
 npm run export-brain -- --user ann --out ~/exports/ann-draft.json --format scenario
 ```
 
-It writes **one brain** (a person's own or a circle's) as JSON from a **consistent copy of the databases** taken for the purpose, so it is safe while the service runs and the live files are never changed. `--data-dir DIR` names another data folder (default: `CACI_DATA_DIR`, then `./data`). The document (`caci-brain-export`, version 1) holds the facts (title, summary, key, who entered them as a **username**, when, and their categories with weights), the categories, and the change log with the typed words, newest first. For a circle whose members see only their own entries it also says **who each fact is for** and lists **the people taking part**: each entry's handle and name, the username linked to it, and **every comment on it** with its writer's username. It holds **no password, hash, session, email or user id**, and nothing of any other brain.
+It writes **one brain** (a person's own or a circle's) as JSON from a **consistent copy of the databases** taken for the purpose, so it is safe while the service runs and the live files are never changed. `--data-dir DIR` names another data folder (default: `CACI_DATA_DIR`, then `./data`). The document (`caci-brain-export`, version 1) holds the facts (title, summary, key, their `type` with `open: true` while still to be done, answered or paid, who entered them as a **username**, when, and their categories with weights), the categories, and the change log with the typed words, newest first. For a circle whose members see only their own entries it also says **who each fact is for** and lists **the people taking part**: each entry's handle and name, the username linked to it, and **every comment on it** with its writer's username. It holds **no password, hash, session, email or user id**, and nothing of any other brain.
 
 Safety: the file is created **owner-only**; an **existing file is never overwritten** and a **folder is never created**; a path **inside the project folder or the data folder is refused** (so it cannot be committed by accident); note text is **never printed**, only counts and the path. A user or circle that does not exist, or a folder with no databases, exits 1 and leaves nothing behind; wrong arguments exit 2 with the usage.
 
@@ -923,13 +923,13 @@ An agent that speaks MCP (the Model Context Protocol) connects to `http://HOST:P
 
 ### The tools
 
-Every tool takes a `scope`: `personal` or `circle:<id>` (`list_brains` shows what the key covers). Every answer names the **brain** it came from and, for a fact, **who entered it and when** where the brain records that. Facts are given as structured data without any call to CaCi's model, so nothing is sent to the model provider just because an agent asked.
+Every tool takes a `scope`: `personal` or `circle:<id>` (`list_brains` shows what the key covers). Every fact says its `type` (`note`, `task`, `question`, `event` or `payment`, R-031), with `open: true` while it is still to be done, answered or paid; an agent cannot change it. Every answer names the **brain** it came from and, for a fact, **who entered it and when** where the brain records that. Facts are given as structured data without any call to CaCi's model, so nothing is sent to the model provider just because an agent asked.
 
 | Tool | What it gives |
 |---|---|
 | `list_brains` | The brains the key covers, with your role in each circle |
 | `search_facts` | The facts in one brain that share words with some text, most relevant first (at most 50) |
-| `get_fact` | One fact: what it says, the categories it is filed under, and where it came from (who, when, and the words as typed while the change log still holds them); it works for a fact that was replaced later |
+| `get_fact` | One fact: what it says, what kind of thing it is, the categories it is filed under, and where it came from (who, when, and the words as typed while the change log still holds them); it works for a fact that was replaced later |
 | `browse` | The categories of a brain with their counts, or the facts in one category, a page at a time |
 | `changes` | What changed in a brain after a time (an ISO 8601 date or date and time), newest first: facts added, replaced or removed, and the words typed; a pull, nothing is pushed |
 | `pulse` | Only for a key made with the checks flag: CaCi's own short, focused check (`pulse` this week, `coming-up` this month, `long-range` this year), silent when nothing needs attention |

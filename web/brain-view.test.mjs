@@ -22,7 +22,7 @@ describe('a category row', () => {
 
 describe('an item row', () => {
   it('shows the title and summary, falling back to the name and then the id', () => {
-    expect(itemRow({ id: 'i', data: { title: 'T', summary: 'S' } })).toEqual({ title: 'T', summary: 'S', shortened: '', where: '', label: 'Open the item T' });
+    expect(itemRow({ id: 'i', data: { title: 'T', summary: 'S' } })).toEqual({ title: 'T', summary: 'S', kind: 'Note', shortened: '', where: '', label: 'Open the item T' });
     expect(itemRow({ id: 'i', data: { name: 'N' } }).title).toBe('N');
     expect(itemRow({ id: 'i', data: { title: '', name: 'N' } }).title).toBe('N');
     expect(itemRow({ id: 'i', data: {} }).title).toBe('i');
@@ -116,5 +116,20 @@ describe('a superseded fact on its own page (R-027 D10)', () => {
     expect(supersededText({ state: 'superseded' })).toBe('This is an earlier version: superseded by a newer fact. Answers and searches use the newer one.');
     expect(supersededText({ title: 't' })).toBe('');
     expect(supersededText(undefined)).toBe('');
+  });
+});
+
+describe('what kind of thing a fact is (R-031 D26, TY-10)', () => {
+  it('is said in words on its row and page; a payment says whether it is still to be paid', async () => {
+    const { itemRow } = await import('./brain-view.js');
+    const kind = (data, extra = {}) => itemRow({ id: 'i', data, ...extra }).kind;
+    expect([{}, { type: 'task' }, { type: 'question' }, { type: 'event' }, { type: 'payment', open: true }, { type: 'payment' }, { type: 'payment', open: false }, { type: 'reminder' }].map((d) => kind(d))).toEqual(['Note', 'Task', 'Question', 'Event', 'Payment, to be paid', 'Payment, already paid', 'Payment, already paid', 'Note']);
+    expect(kind({ type: 'payment', open: true, state: 'superseded' })).toBe('Payment'); // an earlier version
+    expect(kind({}, { dataTruncated: true })).toBe(''); // cut away entirely: not known
+  });
+  it('is not repeated among the rest of the data; an odd value is still shown', async () => {
+    const { dataEntries } = await import('./brain-view.js');
+    expect(dataEntries({ title: 'T', type: 'payment', open: false }).map((e) => e.key)).toEqual(['title']);
+    expect(dataEntries({ type: 'reminder', open: 'yes' }).map((e) => e.key)).toEqual(['type', 'open']);
   });
 });

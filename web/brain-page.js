@@ -43,6 +43,7 @@ export function mountBrainPage(document, { client, onSignedOut }) {
   const itemBack = $('brain-item-back');
   const itemHeading = $('brain-item-heading');
   const itemError = $('brain-item-error');
+  const itemKind = $('brain-item-kind');
   const itemData = $('brain-item-data');
   const itemSuperseded = $('brain-item-superseded');
   const itemShortened = $('brain-item-shortened');
@@ -137,6 +138,7 @@ export function mountBrainPage(document, { client, onSignedOut }) {
       slot(row, 'title').textContent = view.title;
       slot(row, 'summary').textContent = view.summary;
       slot(row, 'where').textContent = view.where;
+      slot(row, 'kind').textContent = view.kind;
       slot(row, 'shortened').textContent = view.shortened;
       const open = slot(row, 'open');
       open.setAttribute('aria-label', view.label);
@@ -156,6 +158,8 @@ export function mountBrainPage(document, { client, onSignedOut }) {
     itemHeading.textContent = i === null ? 'Item' : detail === null ? 'Item' : itemRow(detail.item).title;
     setError(itemError, i !== null && i.error !== null ? i.error : '');
     itemBack.disabled = state.busy;
+    itemKind.textContent = detail === null ? '' : itemRow(detail.item).kind;
+    itemKind.hidden = itemKind.textContent === '';
     itemData.replaceChildren(...(detail === null ? [] : dataEntries(detail.item.data)).map((entry) => {
       const row = rowOf(templates.data);
       slot(row, 'key').textContent = entry.key;

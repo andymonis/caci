@@ -69,6 +69,17 @@ export const typeWords = (f) => (f.type === undefined || f.type === 'note' ? '' 
 /** What a fact is once its type was changed, as the end of a sentence: "now a task". */
 export const typeSaid = (f) => ({ note: 'a note', task: 'a task', question: 'a question', event: 'an event', payment: f.open === true ? 'a payment to be paid' : 'a payment already paid' })[f.type];
 
+/**
+ * What kind of thing a filed fact is, from its data, for the Brain page: "Task", "Payment, to be paid". An earlier version says nothing of
+ * being paid, and data that was cut away entirely says nothing at all, as its type is not known.
+ */
+export function kindText(data, truncated = false) {
+  if (!data || typeof data !== 'object' || (truncated && Object.keys(data).length === 0)) return '';
+  const type = TYPES.includes(data.type) ? data.type : 'note';
+  const name = `${type[0].toUpperCase()}${type.slice(1)}`;
+  return type !== 'payment' || data.state !== undefined ? name : `${name}, ${data.open === true ? 'to be paid' : 'already paid'}`;
+}
+
 const COUNTED = Object.freeze([['task', 'task', 'tasks'], ['question', 'question', 'questions'], ['event', 'event', 'events'], ['payment-open', 'payment to be paid', 'payments to be paid'], ['payment', 'payment', 'payments'], ['note', 'note', 'notes']]);
 /** What was filed, counted by type: "2 tasks, 1 event and 1 note". Nothing when every fact is a note, so a plain note reads as before. */
 export function countedTypes(facts) {

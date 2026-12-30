@@ -210,6 +210,7 @@ describe('one item', () => {
     expect(page.el('brain-item-heading').textContent).toBe('Title i1');
     expect(page.focused().id).toBe('brain-item-heading');
     expect(rows(page, 'brain-item-data').map((r) => `${slot(r, 'key').textContent}=${slot(r, 'value').textContent}`)).toEqual(['title=Title i1', 'summary=Summary i1']);
+    expect([page.el('brain-item-kind').textContent, page.el('brain-item-kind').hidden]).toEqual(['Note', false]);
     const cats = rows(page, 'brain-item-categories');
     expect(cats.map((r) => slot(r, 'name').textContent)).toEqual(['Name c1', 'c2']);
     expect(slot(cats[0], 'weight').textContent).toBe('weight 0.9');

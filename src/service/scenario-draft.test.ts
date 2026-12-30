@@ -28,10 +28,10 @@ describe('a scenario draft', () => {
 
   it('turns facts from before the words were recorded into notes "title: summary", placed before the typed words, dated when entered if known', () => {
     const facts: ExportFact[] = [
-      { id: 'old-a', title: 'Mum: phone', summary: '0770', at: T - 5000, categories: [] },
-      { id: 'old-b', title: 'Dad: ward', categories: [] },
-      { id: 'old-c', summary: 'only a summary', at: T - 9000, categories: [] },
-      { id: 'covered', title: 'Typed', summary: 'already told', categories: [] },
+      { id: 'old-a', title: 'Mum: phone', summary: '0770', at: T - 5000, type: 'note' as const, categories: [] },
+      { id: 'old-b', title: 'Dad: ward', type: 'note' as const, categories: [] },
+      { id: 'old-c', summary: 'only a summary', at: T - 9000, type: 'note' as const, categories: [] },
+      { id: 'covered', title: 'Typed', summary: 'already told', type: 'note' as const, categories: [] },
     ];
     const d = scenarioDraft(doc({ facts, ledger: [input(T, 'typed words'), added(T + 1, 'covered')] }));
     expect(d.notes.map((n) => n.text)).toEqual(['only a summary', 'Mum: phone: 0770', 'Dad: ward', 'typed words']);
@@ -43,14 +43,14 @@ describe('a scenario draft', () => {
   });
 
   it('with no typed words at all, every fact is a note, dated just before the export when it has no time', () => {
-    const d = scenarioDraft(doc({ facts: [{ id: 'a', title: 'A', summary: 'one', categories: [] }, { id: 'b', title: 'B', summary: 'two', categories: [] }] }));
+    const d = scenarioDraft(doc({ facts: [{ id: 'a', title: 'A', summary: 'one', type: 'note' as const, categories: [] }, { id: 'b', title: 'B', summary: 'two', type: 'note' as const, categories: [] }] }));
     expect(d.notes.map((n) => n.text)).toEqual(['A: one', 'B: two']);
     expect(d.notes.map((n) => n.at)).toEqual(['2026-10-14T09:46:38Z', '2026-10-14T09:46:39Z']);
     expect(d.description).toContain('0 typed updates');
   });
 
   it('a fact with neither title nor summary, empty or over-long words, and non-input entries make no note', () => {
-    const d = scenarioDraft(doc({ facts: [{ id: 'a', categories: [] }], ledger: [input(T, '   '), input(T + 1, 'x'.repeat(8001)), { at: T + 2, action: 'removed', kind: 'item', subject: 'z', title: 'gone' }, input(T + 3, 'x'.repeat(8000))] }));
+    const d = scenarioDraft(doc({ facts: [{ id: 'a', type: 'note' as const, categories: [] }], ledger: [input(T, '   '), input(T + 1, 'x'.repeat(8001)), { at: T + 2, action: 'removed', kind: 'item', subject: 'z', title: 'gone' }, input(T + 3, 'x'.repeat(8000))] }));
     expect(d.notes).toHaveLength(1);
     expect([...d.notes[0]?.text ?? ''].length).toBe(8000);
   });

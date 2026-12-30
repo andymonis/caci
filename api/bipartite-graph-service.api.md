@@ -169,6 +169,8 @@ export interface ExportFact {
     readonly id: string;
     // (undocumented)
     readonly key?: string;
+    // (undocumented)
+    readonly open?: true;
     readonly standing?: true;
     // (undocumented)
     readonly summary?: string;
@@ -178,6 +180,8 @@ export interface ExportFact {
     };
     // (undocumented)
     readonly title?: string;
+    // Warning: (ae-forgotten-export) The symbol "FactType" needs to be exported by the entry point index.d.ts
+    readonly type: FactType;
 }
 
 // @public

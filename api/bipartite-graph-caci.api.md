@@ -347,9 +347,13 @@ export interface FactHit {
     readonly id: string;
     readonly key?: string;
     // (undocumented)
+    readonly open?: true;
+    // (undocumented)
     readonly summary: string;
     // (undocumented)
     readonly title: string;
+    // Warning: (ae-forgotten-export) The symbol "FactType" needs to be exported by the entry point index.d.ts
+    readonly type: FactType;
 }
 
 // @public (undocumented)
@@ -466,8 +470,6 @@ export interface ListedFact {
     readonly type: ListedType;
 }
 
-// Warning: (ae-forgotten-export) The symbol "FactType" needs to be exported by the entry point index.d.ts
-//
 // @public
 export type ListedType = Exclude<FactType, 'note'>;
 

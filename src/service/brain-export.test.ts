@@ -173,6 +173,14 @@ describe('exporting a circle\'s brain', () => {
     expect(after.people?.[0]).toEqual({ handle: one, name: 'Rider1', createdAt: expect.any(Number), comments: [{ at: expect.any(Number), text: 'COMMENT-BOB I have paid' }] });
   });
 
+  it('says what kind of thing each fact is, and which are still open (R-031 TY-10)', async () => {
+    const w = await world();
+    for (const text of ['Toilets need to be resolved.', 'Please pay the £40 water bill.', 'Omar has paid his subs.', 'Parking is on grass.']) await w.send(w.p.ann, text);
+    const d = await doc(w.dir, { kind: 'user', username: 'ann' });
+    const said = Object.fromEntries(d.facts.map((f) => [f.summary, [f.type, f.open]]));
+    expect(said).toEqual({ 'Toilets need to be resolved.': ['task', true], 'Please pay the £40 water bill.': ['payment', true], 'Omar has paid his subs.': ['payment', undefined], 'Parking is on grass.': ['note', undefined] });
+  });
+
   it('of a circle that repeats holds how, its editions with their dates, and each fact\'s level (R-029)', async () => {
     const w = await world();
     const made = await w.p.ann.call('POST', '/api/circles', { name: 'Hydra', visibility: 'shared', repeats: 'yearly', firstEdition: '2027', firstDate: '2027-06-06' });
