@@ -3,6 +3,7 @@ import { isCurrentFact, madeAt } from '../app/index.js';
 import { err, ok, query, type JsonObject, type NodesOutput, type Result, type StorageAdapter } from '../graph_store/index.js';
 import { factDateText, factRange, factTypeOf, FACT_TYPES, isFactType, isOpenFact, isTimeZone, localDay, typeCategoryId, type FactType } from '../llm/index.js';
 import type { Provenance, ResolvedScope } from '../scopes/index.js';
+import { readCompanions } from './companions.js';
 import { caciError, type CaciError } from './errors.js';
 
 // The list by type (R-031 D18, TY-08): every fact of one type a person may read, in one brain or in all of theirs, from the hidden index
@@ -24,6 +25,8 @@ export interface ListedFact {
   readonly date?: string;
   /** In a brain that repeats: the one edition it is about. */
   readonly edition?: string;
+  /** For an event: its time and its place, which are facts of their own (D33), the time first. */
+  readonly details?: ReadonlyArray<{ readonly id: string; readonly summary: string }>;
   /** The person asking has hidden it from their own checks (R-025). Nobody else's is ever said. */
   readonly hidden?: true;
 }
@@ -143,8 +146,19 @@ export async function listFacts(adapter: StorageAdapter, userId: string, scopes:
   const rest = after === undefined ? found : found.filter((f) => byPlace(f, after) > 0);
   const page = rest.slice(0, input.limit);
   const mine = new Set<string>();
-  if (hidden !== undefined) {
-    for (const scope of new Set(page.map((f) => f.scope))) for (const id of await hidden(scope, page.filter((f) => f.scope === scope).map((f) => f.id))) mine.add(`${keyOf(scope)} ${id}`);
+  const details = new Map<string, ReadonlyArray<{ readonly id: string; readonly summary: string }>>();
+  for (const scope of new Set(page.map((f) => f.scope))) {
+    const here = page.filter((f) => f.scope === scope);
+    if (hidden !== undefined) for (const id of await hidden(scope, here.map((f) => f.id))) mine.add(`${keyOf(scope)} ${id}`);
+    if (type !== 'event') continue;
+    const got = await readCompanions(adapter, scope, here, today);
+    if (!got.ok) return got;
+    const ids = [...new Set([...got.value.values()].flatMap((list) => list.map((f) => f.id)))];
+    const left = hidden === undefined || ids.length === 0 ? new Set<string>() : await hidden(scope, ids);
+    for (const [id, list] of got.value) {
+      const shown = list.filter((f) => !left.has(f.id)).map((f) => Object.freeze({ id: f.id, summary: clip(f.data?.['summary'], SUMMARY_CHARS) || clip(f.data?.['title'], TITLE_CHARS) }));
+      if (shown.length > 0) details.set(`${keyOf(scope)} ${id}`, Object.freeze(shown));
+    }
   }
   const items = page.map((f) => {
     const date = factDateText(f.data);
@@ -158,6 +172,7 @@ export async function listFacts(adapter: StorageAdapter, userId: string, scopes:
       ...(isOpenFact(f.data) ? { open: true as const } : {}),
       ...(date === undefined ? {} : { date }),
       ...(typeof edition === 'string' ? { edition } : {}),
+      ...(details.has(`${f.where} ${f.id}`) ? { details: details.get(`${f.where} ${f.id}`) as NonNullable<ListedFact['details']> } : {}),
       ...(mine.has(`${f.where} ${f.id}`) ? { hidden: true as const } : {}),
     });
   });

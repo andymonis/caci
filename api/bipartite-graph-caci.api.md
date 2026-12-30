@@ -446,6 +446,10 @@ export interface LedgerView {
 // @public (undocumented)
 export interface ListedFact {
     readonly date?: string;
+    readonly details?: ReadonlyArray<{
+        readonly id: string;
+        readonly summary: string;
+    }>;
     readonly edition?: string;
     readonly hidden?: true;
     // (undocumented)

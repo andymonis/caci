@@ -1,3 +1,4 @@
+import { readCompanions } from './companions.js';
 import type { JsonObject, StorageAdapter } from '../graph_store/index.js';
 import { err, ok, query, type Result } from '../graph_store/index.js';
 import { isCurrentFact, levelKey, sameLevel, wordsOf } from '../app/index.js';
@@ -577,8 +578,35 @@ export function createStatusContext(adapter: StorageAdapter, limits: StatusConte
           outsideWindow += new Set([...got.value.outside, ...[...scope.datedSkipped].filter((id) => !got.value.found.has(id))]).size;
         }
         const byDate = (a: Candidate & { range: DateRange }, b: Candidate & { range: DateRange }): number => byText(a.range.start, b.range.start) || a.scopeIndex - b.scopeIndex || byText(a.id, b.id);
-        dated = [...overdue.sort(byDate), ...within.sort(byDate)];
-        datedRead = dated.length;
+        // an event brings its time and place (R-031 D33), right after it and within the window's own budget, as they have no date to be read by
+        const companions = new Map<string, Candidate[]>();
+        for (const [index, r] of readable.entries()) {
+          const events = within.filter((c) => c.scopeIndex === index).sort(byDate);
+          if (events.length === 0) continue;
+          const got = await readCompanions(adapter, r, events, window.fromDay);
+          if (!got.ok) return got;
+          const wanted = [...new Set([...got.value.values()].flatMap((list) => list.map((f) => f.id)))];
+          let hidden: ReadonlySet<string> = new Set();
+          if (resolvedLookup !== undefined && wanted.length > 0) {
+            try {
+              hidden = await resolvedLookup(r, wanted.slice(0, RESOLVED_BATCH));
+            } catch {
+              // as for the newest facts: without the lookup nothing is left out for that reason
+            }
+          }
+          for (const [id, list] of got.value) companions.set(`${index}:${id}`, list.filter((f) => !hidden.has(f.id)).map((f) => ({ scopeIndex: index, id: f.id, when: timeOf(f.id, f.data, now), data: f.data })));
+        }
+        const placed = new Set([...overdue, ...within].map((c) => `${c.scopeIndex}:${c.id}`));
+        dated = [...overdue.sort(byDate)];
+        for (const c of within.sort(byDate)) {
+          dated.push(c);
+          for (const f of companions.get(`${c.scopeIndex}:${c.id}`) ?? []) {
+            if (placed.has(`${f.scopeIndex}:${f.id}`)) continue; // said once, with the first event it goes with
+            placed.add(`${f.scopeIndex}:${f.id}`);
+            dated.push(f);
+          }
+        }
+        datedRead = overdue.length + within.length;
       }
       const first = new Set([...dated, ...found].map((c) => `${c.scopeIndex}:${c.id}`));
       // a check takes its dated facts from the months only: an index fact with a date outside the window stays out, as before
