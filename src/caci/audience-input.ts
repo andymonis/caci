@@ -1,5 +1,6 @@
 import type { ConflictChoice } from '../app/index.js';
 import { err, ok, type Result } from '../graph_store/index.js';
+import { FACT_TYPES, isFactType, type FactType } from '../llm/index.js';
 import { caciError, type CaciError } from './errors.js';
 
 /** An organiser's word on who one new fact is for (R-030 D13): the fact by its number in the preview, from 1. */
@@ -15,6 +16,13 @@ export interface AudienceInput {
 /** An organiser's word on one new fact's level (R-029 D5): standing (perhaps from a day or month), or an edition by its label. */
 export type EditionInput = { readonly fact: number; readonly standing: true; readonly from?: string } | { readonly fact: number; readonly edition: string };
 
+/** A person's word on what kind of thing one new fact is (R-031 D16); `open` for a payment still to be paid. */
+export interface TypeInput {
+  readonly fact: number;
+  readonly type: FactType;
+  readonly open?: true;
+}
+
 /** A date for a yearly edition this approval starts (R-029 D15). */
 export interface NewEditionInput {
   readonly edition: string;
@@ -25,6 +33,7 @@ export interface ApprovalInput {
   readonly choices: readonly ConflictChoice[];
   readonly audiences: readonly AudienceInput[];
   readonly editions: readonly EditionInput[];
+  readonly types: readonly TypeInput[];
   /** Absent: the editions the facts need are started without a date. */
   readonly newEditions?: readonly NewEditionInput[];
 }
@@ -34,12 +43,12 @@ const bad = (field: string, message: string): Result<never, CaciError> => err(ca
 
 /**
  * The approve input: nothing, or `{ choices?: [{ conflict, use }], audiences?: [{ fact, audience, entry? or name? }], editions?: [{ fact,
- * standing: true, from? } or { fact, edition }], newEditions?: [{ edition, date? }] }`, strict.
+ * standing: true, from? } or { fact, edition }], types?: [{ fact, type, open? }], newEditions?: [{ edition, date? }] }`, strict.
  */
 export function readApproval(input: unknown): Result<ApprovalInput, CaciError> {
-  if (input === undefined || input === null) return ok({ choices: [], audiences: [], editions: [] });
+  if (input === undefined || input === null) return ok({ choices: [], audiences: [], editions: [], types: [] });
   if (!isObject(input)) return bad('choices', 'the approval must be an object');
-  for (const key of Object.keys(input)) if (!['choices', 'audiences', 'editions', 'newEditions'].includes(key)) return bad(key, `unknown field ${JSON.stringify(key)}`);
+  for (const key of Object.keys(input)) if (!['choices', 'audiences', 'editions', 'types', 'newEditions'].includes(key)) return bad(key, `unknown field ${JSON.stringify(key)}`);
   const choices: ConflictChoice[] = [];
   if (input.choices !== undefined) {
     if (!Array.isArray(input.choices) || input.choices.length > 20) return bad('choices', 'choices must be a list of at most 20 { conflict, use }');
@@ -83,6 +92,20 @@ export function readApproval(input: unknown): Result<ApprovalInput, CaciError> {
       else return bad('editions', 'each must be { fact, standing: true, from? } or { fact, edition }, not both');
     }
   }
+  const types: TypeInput[] = [];
+  if (input.types !== undefined) {
+    if (!Array.isArray(input.types) || input.types.length > 20) return bad('types', 'types must be a list of at most 20 { fact, type }');
+    for (const t of input.types as unknown[]) {
+      if (!isObject(t)) return bad('types', 'each must be { fact, type }, with open: true for a payment still to be paid');
+      for (const key of Object.keys(t)) if (!['fact', 'type', 'open'].includes(key)) return bad('types', `unknown field ${JSON.stringify(key)} in a type`);
+      const { fact, type, open } = t;
+      if (typeof fact !== 'number' || !Number.isSafeInteger(fact)) return bad('types', 'fact must be the number of a fact in the preview');
+      if (types.some((x) => x.fact === fact)) return bad('types', `fact ${fact} is given more than once`);
+      if (!isFactType(type)) return bad('types', `type must be one of ${FACT_TYPES.join(', ')}`);
+      if (open !== undefined && (open !== true || type !== 'payment')) return bad('types', 'open may only be true, and only for a payment');
+      types.push({ fact, type, ...(open === true ? { open } : {}) });
+    }
+  }
   let newEditions: NewEditionInput[] | undefined;
   if (input.newEditions !== undefined) {
     if (!Array.isArray(input.newEditions) || input.newEditions.length > 20) return bad('newEditions', 'newEditions must be a list of at most 20 { edition, date? }');
@@ -96,5 +119,5 @@ export function readApproval(input: unknown): Result<ApprovalInput, CaciError> {
       newEditions.push({ edition, ...(date === undefined ? {} : { date }) });
     }
   }
-  return ok({ choices, audiences, editions, ...(newEditions === undefined ? {} : { newEditions }) });
+  return ok({ choices, audiences, editions, types, ...(newEditions === undefined ? {} : { newEditions }) });
 }

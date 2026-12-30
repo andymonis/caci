@@ -3,6 +3,7 @@ import type { TokenUsage } from '../llm/index.js';
 import { appError, type AppError } from './errors.js';
 import type { FactAudienceChoice } from './audience.js';
 import type { FactEditionChoice } from './editions.js';
+import type { FactTypeChoice } from './type-links.js';
 import type { Conflict } from './conflicts.js';
 import type { ProposalSummary } from './summary.js';
 
@@ -30,6 +31,8 @@ export interface PendingProposal {
    */
   readonly conflicts?: readonly Conflict[];
   readonly withNew?: { readonly mutation: Mutation; readonly summary: ProposalSummary };
+  /** Each new fact's type (R-031 D16), in the order of the facts. */
+  readonly types: readonly FactTypeChoice[];
   /** Who each new fact is for (R-030 D13), in the order of the facts. Absent in a brain whose members see everything. */
   readonly audiences?: readonly FactAudienceChoice[];
   /** Each new fact's level (R-029 D5, D7), in the order of the facts. Absent in a brain that does not repeat. */

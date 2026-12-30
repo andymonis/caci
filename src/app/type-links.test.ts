@@ -90,3 +90,62 @@ describe('propose and approve', () => {
     expect((await edgesOf(s)).filter((e) => e.startsWith('old'))).toEqual([]);
   });
 });
+
+describe('correcting a type before approval (R-031 D16)', () => {
+  const NOTE = { kind: 'text', text: 'The quiz is on 12 March. Tickets are £5.' };
+  const QUIZ = reply({ ops: [
+    { op: 'upsertNode', partition: 'item', id: 'note-1', data: { title: 'Quiz day', summary: 'The quiz is on 12 March.', type: 'event' } },
+    { op: 'upsertNode', partition: 'item', id: 'note-1-2', data: { title: 'Tickets', summary: 'Tickets are £5.' } },
+    { op: 'link', item: 'note-1', category: 'quiz' }, { op: 'link', item: 'note-1-2', category: 'quiz' },
+  ] });
+  const made = async () => {
+    const s = await setup({ existing: [category('quiz', 'Quiz')], script: [QUIZ] });
+    const r = await s.controller.propose('notes', NOTE);
+    if (!r.ok) throw new Error(JSON.stringify(r.error));
+    return { s, p: r.value };
+  };
+
+  it('the preview carries each fact\'s type, in order, a note included', async () => {
+    const { p } = await made();
+    expect(p.types).toEqual([{ item: 'note-1', type: 'event' }, { item: 'note-1-2', type: 'note' }]);
+    expect(p.summary.facts.map((f) => f.type)).toEqual(['event', undefined]);
+    expect(p.text).toContain('Types:\n  - Quiz day: event');
+    expect(p.text).not.toContain('Tickets: note');
+  });
+
+  it('a corrected type is what is written, with its index links; the rest stays, and no model is asked', async () => {
+    const { s, p } = await made();
+    const r = await s.controller.reviseTypes(p.id, [{ item: 'note-1-2', type: 'payment', open: true }]);
+    if (!r.ok) throw new Error(JSON.stringify(r.error));
+    expect(r.value.types).toEqual([{ item: 'note-1', type: 'event' }, { item: 'note-1-2', type: 'payment', open: true }]);
+    expect(r.value).toMatchObject({ id: p.id, createdAt: p.createdAt, expiresAt: p.expiresAt });
+    expect(r.value.text).toContain('Tickets: payment, to be paid');
+    expect(s.client.requests).toHaveLength(1);
+    expect(await edgesOf(s)).toEqual([]);
+    expect((await s.controller.approve(p.id)).ok).toBe(true);
+    expect(await edgesOf(s)).toEqual(['note-1-2>fact-type-open', 'note-1-2>fact-type-payment', 'note-1-2>quiz', 'note-1>fact-type-event', 'note-1>quiz']);
+  });
+
+  it('a fact made a note loses its type and its index, and a second correction starts from the first', async () => {
+    const { s, p } = await made();
+    expect((await s.controller.reviseTypes(p.id, [{ item: 'note-1-2', type: 'payment' }])).ok).toBe(true);
+    const r = await s.controller.reviseTypes(p.id, [{ item: 'note-1', type: 'note' }]);
+    expect(r.ok && r.value.types).toEqual([{ item: 'note-1', type: 'note' }, { item: 'note-1-2', type: 'payment' }]);
+    expect(r.ok && r.value.text).toContain('Tickets: payment, already paid');
+    expect((await s.controller.approve(p.id)).ok).toBe(true);
+    expect(await edgesOf(s)).toEqual(['note-1-2>fact-type-payment', 'note-1-2>quiz', 'note-1>quiz']);
+    const data = await query(s.inner, { version: 1, graphId: 'notes', from: { partition: 'item', ids: ['note-1'] }, traverse: { depth: 0 }, return: { shape: 'nodes', includeData: true } });
+    expect(data.ok && 'nodes' in data.value && data.value.nodes[0]?.data).toEqual({ title: 'Quiz day', summary: 'The quiz is on 12 March.' });
+  });
+
+  it('refuses a fact or a type that is not there, or open on anything but a payment, and changes nothing', async () => {
+    const { s, p } = await made();
+    for (const bad of [{ item: 'note-9', type: 'task' }, { item: 'note-1', type: 'reminder' }, { item: 'note-1', type: 'task', open: true }, { item: 'note-1', type: 'payment', open: false }]) {
+      const r = await s.controller.reviseTypes(p.id, [bad as never]);
+      expect(!r.ok && r.error.source === 'app' && r.error.error.code, JSON.stringify(bad)).toBe('INVALID_INPUT');
+    }
+    expect(s.controller.get(p.id)).toBe(p);
+    const gone = await s.controller.reviseTypes('nope', []);
+    expect(!gone.ok && gone.error.source === 'app' && gone.error.error.code).toBe('PROPOSAL_NOT_FOUND');
+  });
+});

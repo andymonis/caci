@@ -1,5 +1,5 @@
 import { err, ok, type Mutation, type Result } from '../graph_store/index.js';
-import { factDateText, isIndexCategoryId } from '../llm/index.js';
+import { factDateText, factTypeOf, isIndexCategoryId, type FactType } from '../llm/index.js';
 import { droppedValues } from './dropped.js';
 import { appError, type AppError } from './errors.js';
 
@@ -25,6 +25,10 @@ export interface AddedFact {
   readonly summary: string;
   /** The fact's date in words (R-028 D12), when it has one: "6 Jun 2027", "June 2027", "1 Feb 2027 (due)". */
   readonly date?: string;
+  /** What kind of thing it is (R-031), when it is not a note. */
+  readonly type?: Exclude<FactType, 'note'>;
+  /** For a payment: the money is still to be paid. */
+  readonly open?: true;
 }
 
 export interface Link {
@@ -116,7 +120,8 @@ export function summarise(mutation: Mutation, existing: ExistingNodes, offered?:
         if (op.partition === 'item' && !known.has(op.id) && !facts.some((f) => f.id === op.id)) {
           const data = isObject(op.data) ? op.data : {};
           const date = factDateText(data);
-          facts.push({ id: op.id, title: typeof data.title === 'string' ? data.title : '', summary: typeof data.summary === 'string' ? data.summary : '', ...(date === undefined ? {} : { date }) });
+          const type = factTypeOf(data);
+          facts.push({ id: op.id, title: typeof data.title === 'string' ? data.title : '', summary: typeof data.summary === 'string' ? data.summary : '', ...(date === undefined ? {} : { date }), ...(type === 'note' ? {} : { type }), ...(type === 'payment' && data.open === true ? { open: true as const } : {}) });
         }
         now.add(op.id);
       } else if (op.op === 'link') {
@@ -181,6 +186,9 @@ export function describeSummary(summary: ProposalSummary): string {
   // R-028 D12: the date the model read for each fact, so a person checks it before approving
   const dated = summary.facts.filter((f) => f.date !== undefined);
   if (dated.length > 0) lines.push('Dates:', ...dated.map((f) => `  - ${oneLine(f.title) || quote(f.id)}: ${f.date as string}`));
+  // R-031 D16: and what kind of thing it read each fact as; a note needs no word
+  const typed = summary.facts.filter((f) => f.type !== undefined);
+  if (typed.length > 0) lines.push('Types:', ...typed.map((f) => `  - ${oneLine(f.title) || quote(f.id)}: ${f.type as string}${f.type === 'payment' ? (f.open === true ? ', to be paid' : ', already paid') : ''}`));
   if (summary.updatedItems.length > 0) lines.push(`Existing items that would change: ${list(summary.updatedItems)}`);
   if (summary.updatedCategories.length > 0) lines.push(`Existing categories that would change: ${list(summary.updatedCategories)}`);
   if (summary.removed.length > 0) {

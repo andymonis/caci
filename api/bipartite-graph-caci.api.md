@@ -529,6 +529,7 @@ export interface ProposalView {
     // (undocumented)
     readonly summary: ProposalSummary;
     readonly text: string;
+    readonly types: readonly TypeView[];
 }
 
 // Warning: (ae-forgotten-export) The symbol "TraceEvent" needs to be exported by the entry point index.d.ts
@@ -660,6 +661,21 @@ export interface StatusView {
         readonly sources: readonly Provenance[];
         readonly facts: ReadonlyArray<StatusFact>;
     }>;
+}
+
+// @public
+export interface TypeView {
+    // (undocumented)
+    readonly fact: number;
+    readonly open?: true;
+    // (undocumented)
+    readonly summary: string;
+    // (undocumented)
+    readonly title: string;
+    // Warning: (ae-forgotten-export) The symbol "FactType" needs to be exported by the entry point index.d.ts
+    //
+    // (undocumented)
+    readonly type: FactType;
 }
 
 // @public (undocumented)

@@ -1,11 +1,11 @@
-import { isCurrentFact, isEditionOp, isMonthOp, isTypeOp, type ControllerError, type Controller, type EditionFiling, type PendingProposal, type ProposalSummary, type FactAudienceChoice, type FactEditionChoice, type FilingPeople } from '../app/index.js';
+import { isCurrentFact, isEditionOp, isMonthOp, isTypeOp, type ControllerError, type Controller, type EditionFiling, type PendingProposal, type ProposalSummary, type FactAudienceChoice, type FactEditionChoice, type FactTypeChoice, type FilingPeople } from '../app/index.js';
 import { err, ok, type JsonValue, type Result, type StorageAdapter } from '../graph_store/index.js';
 import { createRegistrationThrottle as createWindowLimiter, type Authenticated, type UserController } from '../users/index.js';
 import { entryNameKey, isEntryHandle, newEntryHandle, parseEntryName, type EntryStore } from '../circles/index.js';
 import { parseScope, PERSONAL, WHOLE, type Provenance, type ResolvedScope, type ScopeResolver, type ScopesError, type Scope } from '../scopes/index.js';
 import { createBrain, type BrainLimits, type BrainScope, type MineCategoryItemsPage, type MineCategoryPage, type MineItemDetail, type MineSummary } from './brain.js';
 import { createBrowser, pageOf, type CategoryItemsPage, type CategoryPage, type GraphSummary, type ItemDetail, type ItemView, type PageInput, type Where } from './browse.js';
-import { readApproval, type AudienceInput, type EditionInput } from './audience-input.js';
+import { readApproval, type AudienceInput, type EditionInput, type TypeInput } from './audience-input.js';
 import { caciError, type CaciError } from './errors.js';
 import type { ResolutionScope, ResolutionStore } from '../resolutions/index.js';
 import { readResolutionsPage, readResolveInput } from './resolve.js';
@@ -15,7 +15,7 @@ import { askedEditions, createStatusContext, whereOf, type CheckWindow, type Res
 import type { UsageRecorder } from './usage-recorder.js';
 import type { UsageScope } from '../usage/index.js';
 import { capText, newLedgerId, SUMMARY_MAX, TITLE_MAX, type LedgerEntry, type LedgerScope, type LedgerStore } from '../ledger/index.js';
-import type { Horizon, Llm } from '../llm/index.js';
+import type { FactType, Horizon, Llm } from '../llm/index.js';
 import { horizonWindow, isDay, isIndexCategoryId, isTimeZone, localDay, type StatusEdition } from '../llm/index.js';
 
 /** The longest note accepted: the categoriser's own limit, so a refusal here is clear and costs no model call. */
@@ -115,6 +115,8 @@ export interface ProposalView {
    * the brain's value; `{ choices: [{ conflict, use: "new" }] }` writes the note's. Absent when there are none.
    */
   readonly conflicts?: readonly ConflictView[];
+  /** What kind of thing each new fact is (R-031 D16), numbered from 1 in the order of the note. Approving may change it. */
+  readonly types: readonly TypeView[];
   /** Who will see each new fact (R-030 D13), numbered from 1 in the order of the note. Only for a circle whose members see only their own entries. */
   readonly audiences?: readonly AudienceView[];
   /** Each new fact's level (R-029 D5, D7), numbered from 1 in the order of the note. Only for a circle that repeats. */
@@ -123,6 +125,16 @@ export interface ProposalView {
   readonly newEditions?: readonly string[];
   /** The editions a fact may be given instead, oldest first (R-029 D5). Only for a circle that repeats. */
   readonly editionOptions?: readonly string[];
+}
+
+/** One new fact's type, as a person sees it before approving. */
+export interface TypeView {
+  readonly fact: number;
+  readonly title: string;
+  readonly summary: string;
+  readonly type: FactType;
+  /** For a payment: the money is still to be paid. */
+  readonly open?: true;
 }
 
 /** One new fact's level, as the organiser sees it before approving. */
@@ -321,7 +333,8 @@ export interface CaciController {
    */
   /**
    * Writes the owner's pending proposal. `input` may be `{ choices: [{ conflict, use }] }` for a proposal with conflicts (R-027 D15), and
-   * `{ audiences: [{ fact, audience, entry? or name? }] }` to say who a new fact is for (R-030 D13): a `name` no entry has makes one. When
+   * `{ audiences: [{ fact, audience, entry? or name? }] }` to say who a new fact is for (R-030 D13): a `name` no entry has makes one, and
+   * `{ types: [{ fact, type, open? }] }` to say what kind of thing it is (R-031 D16). When a change of who or of the edition means
    * that changes what the note replaces or conflicts with, nothing is written and the answer is `PREVIEW_CHANGED`: `get` gives the new one.
    */
   approve(token: unknown, proposalId: unknown, input?: unknown): Promise<Result<ApprovedView, CaciError>>;
@@ -421,11 +434,17 @@ export function viewOf(proposal: PendingProposal, mode: 'demo' | 'anthropic', sc
     ...(proposal.conflicts === undefined || proposal.conflicts.length === 0
       ? {}
       : { conflicts: Object.freeze(proposal.conflicts.map((c, i) => Object.freeze({ conflict: i + 1, kind: c.kind, current: Object.freeze({ title: c.current.title, summary: c.current.summary }), proposed: Object.freeze({ title: c.proposed.title, summary: c.proposed.summary }) }))) }),
+    types: Object.freeze(proposal.types.map((c, i) => typeView(proposal, c, i + 1))),
     ...(proposal.audiences === undefined ? {} : { audiences: Object.freeze(proposal.audiences.map((c, i) => audienceView(proposal, c, i + 1))) }),
     ...(proposal.editions === undefined ? {} : { editions: Object.freeze(proposal.editions.map((c, i) => editionView(proposal, c, i + 1))) }),
     ...(proposal.newEditions === undefined || proposal.newEditions.length === 0 ? {} : { newEditions: proposal.newEditions }),
     ...(proposal.editionOptions === undefined ? {} : { editionOptions: proposal.editionOptions }),
   });
+}
+
+function typeView(proposal: PendingProposal, c: FactTypeChoice, fact: number): TypeView {
+  const added = [...proposal.summary.facts, ...(proposal.withNew?.summary.facts ?? [])].find((f) => f.id === c.item);
+  return Object.freeze({ fact, title: added?.title ?? '', summary: added?.summary ?? '', type: c.type, ...(c.open === true ? { open: true as const } : {}) });
 }
 
 function editionView(proposal: PendingProposal, c: FactEditionChoice, fact: number): EditionLevelView {
@@ -744,6 +763,21 @@ export function createCaciController(init: CaciControllerInit): CaciController {
     const after = await capture.reviseEditions(id, next);
     if (!after.ok) return gone(after.error) ?? (after.error.source === 'app' && after.error.error.code === 'INVALID_INPUT' ? wrong(after.error.error.message) : after.error);
     return consequences(before) === consequences(after.value) ? undefined : caciError('PREVIEW_CHANGED', 'that changes what this note replaces or conflicts with: read the preview again, then approve');
+  }
+
+  /** A person's types for some new facts (R-031 D16): applied by the capture controller, which writes nothing. It never changes what the note replaces. */
+  async function changeTypes(id: string, changes: readonly TypeInput[]): Promise<CaciError | undefined> {
+    const facts = capture.get(id)?.types;
+    if (facts === undefined) return expired();
+    const wrong = (message: string): CaciError => caciError('INVALID_INPUT', message, { field: 'types' });
+    const next: FactTypeChoice[] = [];
+    for (const c of changes) {
+      const item = facts[c.fact - 1]?.item;
+      if (item === undefined) return wrong(`fact must be a number from 1 to ${facts.length}`);
+      next.push({ item, type: c.type, ...(c.open === true ? { open: true as const } : {}) });
+    }
+    const after = await capture.reviseTypes(id, next);
+    return after.ok ? undefined : (gone(after.error) ?? after.error);
   }
 
   async function changeAudiences(id: string, h: Held, changes: readonly AudienceInput[]): Promise<CaciError | undefined> {
@@ -1268,6 +1302,11 @@ export function createCaciController(init: CaciControllerInit): CaciController {
       if (!given.ok) return given;
       const refused = await stillAllowed(token, mine.value.id, mine.value.held);
       if (refused !== undefined) return err(refused);
+      // the types first (R-031 D16): if a change below makes the preview another one, it already shows them
+      if (given.value.types.length > 0) {
+        const changed = await changeTypes(mine.value.id, given.value.types);
+        if (changed !== undefined) return err(changed);
+      }
       if (given.value.audiences.length > 0) {
         const changed = await changeAudiences(mine.value.id, mine.value.held, given.value.audiences);
         if (changed !== undefined) return err(changed);

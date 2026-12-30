@@ -6,7 +6,7 @@ import type { ProposalSummary } from './summary.js';
 const SUMMARY: ProposalSummary = { newItems: [], facts: [], updatedItems: [], newCategories: [], updatedCategories: [], reusedCategories: [], newLinks: [], removed: [], problems: [], notes: [] };
 const MUTATION: Mutation = { version: 1, kind: 'mutation', graphId: 'g', createIfMissing: false, ops: [] };
 const proposal = (id: string): NewProposal => ({
-  id, graphId: 'g', itemId: 'n', note: 'x', mutation: MUTATION, summary: SUMMARY, text: '', usage: { inputTokens: 1, outputTokens: 1 }, model: 'm', attempts: 1,
+  id, graphId: 'g', itemId: 'n', note: 'x', mutation: MUTATION, summary: SUMMARY, types: [], text: '', usage: { inputTokens: 1, outputTokens: 1 }, model: 'm', attempts: 1,
   context: { categoriesRead: 0, capped: false },
 });
 function make(options: { ttlMs?: number; maxPending?: number } = {}) {

@@ -1,5 +1,5 @@
 import { err, ok, parseMutation, query, write, type GraphError, type GraphOptions, type JsonValue, type Mutation, type Result, type StorageAdapter, type WriteOutput } from '../graph_store/index.js';
-import { factEditionProblems, isDay, isIndexCategoryId, isTimeZone, localDay, type CategoriseOptions, type Llm, type LlmError } from '../llm/index.js';
+import { FACT_TYPES, factEditionProblems, isDay, isFactType, isIndexCategoryId, isTimeZone, localDay, type CategoriseOptions, type Llm, type LlmError } from '../llm/index.js';
 import { readCandidatesAndHistory, wordsOf, type Candidate, type CandidateOptions, type EarlierFact } from './candidates.js';
 import { audienceKey, chooseAudiences, describeAudiences, takeFor, withAudiences, type FactAudienceChoice, type FilingPeople } from './audience.js';
 import { describeConflicts, findConflicts, keepCurrent, proposedFacts } from './conflicts.js';
@@ -10,7 +10,7 @@ import { createPendingStore, type NewProposal, type PendingProposal } from './pe
 import { readCategories, readExisting } from './read-graph.js';
 import { describeSummary, summarise } from './summary.js';
 import { withMonthLinks } from './month-links.js';
-import { withTypeLinks } from './type-links.js';
+import { typesOf, withTypeLinks, withTypes, type FactTypeChoice } from './type-links.js';
 import { describeEditions, editionOptions, editionsToStart, levelKey, sameLevel, takeEditions, withEditions, type EditionFiling, type FactEditionChoice } from './editions.js';
 
 /** Errors keep the type of the component that produced them; `source` says which. */
@@ -128,6 +128,11 @@ export interface Controller {
    * `revise` does: the editions it starts follow the facts. **Writes nothing** and asks no model.
    */
   reviseEditions(proposalId: string, editions: readonly FactEditionChoice[]): Promise<Result<PendingProposal, ControllerError>>;
+  /**
+   * Changes the type of some new facts of a pending proposal (R-031 D16), from the fixed list, `open` for a payment still to be paid. Makes
+   * the preview again, as `revise` does, so the index follows the type. **Writes nothing** and asks no model.
+   */
+  reviseTypes(proposalId: string, types: readonly FactTypeChoice[]): Promise<Result<PendingProposal, ControllerError>>;
   /** Discards a pending proposal without writing anything. */
   reject(proposalId: string): Result<PendingProposal, ControllerError>;
   /** A held proposal, unless it is unknown or has expired. */
@@ -240,9 +245,10 @@ export function createController(init: ControllerInit): Controller {
    * The preview of a draft: the facts marked with who they are for, what they replace, their months and the conflicts. It depends only on
    * the draft, the audiences and the graph, so it can be made again when a person changes who a fact is for, without asking the model.
    */
-  async function assemble(draft: Draft, audiences: readonly FactAudienceChoice[] | undefined, editions: readonly FactEditionChoice[] | undefined): Promise<Result<NewProposal, ControllerError>> {
+  async function assemble(draft: Draft, audiences: readonly FactAudienceChoice[] | undefined, editions: readonly FactEditionChoice[] | undefined, types?: readonly FactTypeChoice[]): Promise<Result<NewProposal, ControllerError>> {
     const { graphId, asserted, candidates, history } = draft;
-    let mutation = audiences === undefined ? draft.mutation : withAudiences(draft.mutation, audiences);
+    const typed = types === undefined ? draft.mutation : withTypes(draft.mutation, types);
+    let mutation = audiences === undefined ? typed : withAudiences(typed, audiences);
     // R-029 D5, D12: each new fact's level is written into it, with a link to its index category, by this code in the same write
     if (editions !== undefined) {
       const checked = parseMutation(withEditions(mutation, editions), graphOptions);
@@ -322,6 +328,7 @@ export function createController(init: ControllerInit): Controller {
         (keptLevel.length === 0 ? '' : `\nNot replaced, because they are about another edition, or standing where the new facts are not (or the other way round):\n${keptLevel.map((c) => `  - ${c.summary.replace(/\s+/g, ' ').trim() || c.id}`).join('\n')}`) +
         (conflicts.length === 0 ? '' : `\n${describeConflicts(conflicts)}`),
       ...(conflicts.length === 0 ? {} : { conflicts: Object.freeze(conflicts), withNew: Object.freeze({ mutation, summary: summary.value }) }),
+      types: Object.freeze(typesOf(mutation)),
       ...(audiences === undefined ? {} : { audiences: Object.freeze(audiences.map((c) => Object.freeze({ ...c }))) }),
       ...(editions === undefined ? {} : { editions: Object.freeze(editions.map((c) => Object.freeze({ ...c }))) }),
       ...(starts.length === 0 ? {} : { newEditions: Object.freeze(starts) }),
@@ -448,7 +455,7 @@ export function createController(init: ControllerInit): Controller {
       if (current === undefined) return app(appError('INVALID_INPUT', 'everyone who can read this brain sees every fact in it'));
       const changed = new Map(changes.map((c) => [c.item, c]));
       if ([...changed.keys()].some((item) => !current.some((c) => c.item === item))) return app(appError('INVALID_INPUT', 'that is not one of the new facts'));
-      const built = await assemble(draft, current.map((c) => changed.get(c.item) ?? c), proposal.editions);
+      const built = await assemble(draft, current.map((c) => changed.get(c.item) ?? c), proposal.editions, proposal.types);
       if (!built.ok) return built;
       if (store.get(proposalId) !== proposal) return app(appError('PROPOSAL_NOT_FOUND', `no pending proposal ${proposalId}: it was approved, rejected or changed at the same moment`));
       const next: PendingProposal = Object.freeze({ ...built.value, createdAt: proposal.createdAt, expiresAt: proposal.expiresAt });
@@ -480,7 +487,30 @@ export function createController(init: ControllerInit): Controller {
         if (filing.repeats === 'yearly' && level.edition !== undefined && !allowed.has(level.edition)) return app(appError('INVALID_INPUT', `this circle has no ${level.edition} edition`));
         changed.set(c.item, level);
       }
-      const built = await assemble(draft, proposal.audiences, current.map((c) => changed.get(c.item) ?? c));
+      const built = await assemble(draft, proposal.audiences, current.map((c) => changed.get(c.item) ?? c), proposal.types);
+      if (!built.ok) return built;
+      if (store.get(proposalId) !== proposal) return app(appError('PROPOSAL_NOT_FOUND', `no pending proposal ${proposalId}: it was approved, rejected or changed at the same moment`));
+      const next: PendingProposal = Object.freeze({ ...built.value, createdAt: proposal.createdAt, expiresAt: proposal.expiresAt });
+      store.restore(next);
+      drafts.set(next, draft);
+      return ok(next);
+    } catch {
+      return app(appError('UNEXPECTED', 'the proposal could not be changed; it is as it was'));
+    }
+  }
+
+  async function reviseTypes(proposalId: string, changes: readonly FactTypeChoice[]): Promise<Result<PendingProposal, ControllerError>> {
+    try {
+      const proposal = store.get(proposalId);
+      const draft = proposal === undefined ? undefined : drafts.get(proposal);
+      if (proposal === undefined || draft === undefined) return app(appError('PROPOSAL_NOT_FOUND', `no pending proposal ${proposalId}: it is unknown, or it was already approved or rejected`));
+      const changed = new Map(changes.map((c) => [c.item, c]));
+      for (const c of changed.values()) {
+        if (!proposal.types.some((x) => x.item === c.item)) return app(appError('INVALID_INPUT', 'that is not one of the new facts'));
+        if (!isFactType(c.type)) return app(appError('INVALID_INPUT', `type must be one of ${FACT_TYPES.join(', ')}`));
+        if (c.open !== undefined && (c.open !== true || c.type !== 'payment')) return app(appError('INVALID_INPUT', 'open may only be true, and only for a payment'));
+      }
+      const built = await assemble(draft, proposal.audiences, proposal.editions, proposal.types.map((c) => changed.get(c.item) ?? c));
       if (!built.ok) return built;
       if (store.get(proposalId) !== proposal) return app(appError('PROPOSAL_NOT_FOUND', `no pending proposal ${proposalId}: it was approved, rejected or changed at the same moment`));
       const next: PendingProposal = Object.freeze({ ...built.value, createdAt: proposal.createdAt, expiresAt: proposal.expiresAt });
@@ -675,5 +705,5 @@ export function createController(init: ControllerInit): Controller {
     return proposal === undefined ? undefined : checkChoices(proposal, choices);
   };
 
-  return Object.freeze({ propose, approve, checkChoices: refusal, revise, reviseEditions, reject, get: (proposalId: string) => store.get(proposalId), remove });
+  return Object.freeze({ propose, approve, checkChoices: refusal, revise, reviseEditions, reviseTypes, reject, get: (proposalId: string) => store.get(proposalId), remove });
 }

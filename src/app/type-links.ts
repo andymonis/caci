@@ -1,9 +1,38 @@
 // Type links (R-031 D21): trusted code links each new fact to the hidden index category of its type, and each open one to the open index, in
 // the same atomic write as the fact. The model never names them (the guard refuses it). Pure.
 import type { JsonValue, Mutation, Op } from '../graph_store/index.js';
-import { isTypeCategoryId, typeCategoriesOf, typeCategoryId } from '../llm/index.js';
+import { factTypeOf, isTypeCategoryId, typeCategoriesOf, typeCategoryId, withTidyType, type FactType } from '../llm/index.js';
 
 const isObject = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value);
+
+/** One new fact's type, as a person sees and may change it before approving (R-031 D16). */
+export interface FactTypeChoice {
+  /** The fact's id in the proposal. */
+  readonly item: string;
+  readonly type: FactType;
+  /** For a payment: the money is still to be paid. */
+  readonly open?: true;
+}
+
+const isNewFact = (op: Op): op is Extract<Op, { op: 'upsertNode' }> => op.op === 'upsertNode' && op.partition === 'item' && !(isObject(op.data) && op.data['state'] === 'superseded');
+
+/** The type of each new fact, in the order of the facts. */
+export const typesOf = (mutation: Mutation): FactTypeChoice[] =>
+  mutation.ops.filter(isNewFact).map((op) => {
+    const type = factTypeOf(op.data);
+    return Object.freeze({ item: op.id, type, ...(type === 'payment' && isObject(op.data) && op.data['open'] === true ? { open: true as const } : {}) });
+  });
+
+/** The mutation with each chosen type written into its fact, as it is stored: a note has none, and only a payment can be `open`. */
+export function withTypes(mutation: Mutation, choices: readonly FactTypeChoice[]): Mutation {
+  const byItem = new Map(choices.map((c) => [c.item, c]));
+  const ops = mutation.ops.map((op) => {
+    const choice = isNewFact(op) ? byItem.get(op.id) : undefined;
+    if (choice === undefined || !isNewFact(op)) return op;
+    return { ...op, data: withTidyType({ ...(isObject(op.data) ? op.data : {}), type: choice.type, open: choice.open === true }) } as Op;
+  });
+  return { ...mutation, ops };
+}
 
 /** Whether an operation is a type index category's upsert, or a link to or from one (hidden from what a person is shown, like the months). */
 export function isTypeOp(op: unknown): boolean {

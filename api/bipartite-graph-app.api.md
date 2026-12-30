@@ -9,10 +9,13 @@ export interface AddedFact {
     readonly date?: string;
     // (undocumented)
     readonly id: string;
+    readonly open?: true;
     // (undocumented)
     readonly summary: string;
     // (undocumented)
     readonly title: string;
+    // Warning: (ae-forgotten-export) The symbol "FactType" needs to be exported by the entry point index.d.ts
+    readonly type?: Exclude<FactType, 'note'>;
 }
 
 // @public
@@ -113,6 +116,7 @@ export interface Controller {
     remove(graphId: string, itemId: string): Promise<Result<Removed | null, ControllerError>>;
     revise(proposalId: string, audiences: readonly FactAudienceChoice[]): Promise<Result<PendingProposal, ControllerError>>;
     reviseEditions(proposalId: string, editions: readonly FactEditionChoice[]): Promise<Result<PendingProposal, ControllerError>>;
+    reviseTypes(proposalId: string, types: readonly FactTypeChoice[]): Promise<Result<PendingProposal, ControllerError>>;
 }
 
 // @public
@@ -241,6 +245,14 @@ export interface FactEditionChoice {
     readonly from?: string;
     readonly item: string;
     readonly standing?: true;
+}
+
+// @public
+export interface FactTypeChoice {
+    readonly item: string;
+    readonly open?: true;
+    // (undocumented)
+    readonly type: FactType;
 }
 
 // @public
@@ -390,6 +402,7 @@ export interface PendingProposal {
     // (undocumented)
     readonly summary: ProposalSummary;
     readonly text: string;
+    readonly types: readonly FactTypeChoice[];
     // Warning: (ae-forgotten-export) The symbol "TokenUsage" needs to be exported by the entry point index.d.ts
     //
     // (undocumented)
@@ -531,6 +544,9 @@ export interface TidiedCategory {
 }
 
 // @public
+export const typesOf: (mutation: Mutation) => FactTypeChoice[];
+
+// @public
 export function withAudiences(mutation: Mutation, choices: readonly FactAudienceChoice[]): Mutation;
 
 // @public
@@ -543,12 +559,15 @@ export function withMonthLinks(mutation: Mutation): Mutation;
 export function withTypeLinks(mutation: Mutation, leaving?: readonly string[]): Mutation;
 
 // @public
+export function withTypes(mutation: Mutation, choices: readonly FactTypeChoice[]): Mutation;
+
+// @public
 export function wordsOf(text: string): Set<string>;
 
 // Warnings were encountered during analysis:
 //
-// dist/app/controller.d.ts:16:5 - (ae-forgotten-export) The symbol "GraphError" needs to be exported by the entry point index.d.ts
-// dist/app/controller.d.ts:19:5 - (ae-forgotten-export) The symbol "LlmError" needs to be exported by the entry point index.d.ts
+// dist/app/controller.d.ts:17:5 - (ae-forgotten-export) The symbol "GraphError" needs to be exported by the entry point index.d.ts
+// dist/app/controller.d.ts:20:5 - (ae-forgotten-export) The symbol "LlmError" needs to be exported by the entry point index.d.ts
 
 // (No @packageDocumentation comment for this package)
 
