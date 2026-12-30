@@ -176,7 +176,7 @@ describe('Home: numbered points and buttons', () => {
     const asked = svc.keys().filter((k) => k === 'POST /api/status').length;
     await send(page, '/dance 2');
     const rows = page.el('chat-thread').children.map((row) => row.querySelector('[data-slot="text"]').textContent);
-    expect(rows.at(-1)).toBe('There is no verb "dance". The verbs are: /clear, /paid, /remove.');
+    expect(rows.at(-1)).toBe('There is no verb "dance". The verbs are: /clear, /paid, /remove. Type /help for the lists too.');
     expect(svc.keys().filter((k) => k === 'POST /api/status')).toHaveLength(asked);
     expect(svc.keys().some((k) => k.includes('propose') || k.includes('resolve'))).toBe(false);
   });

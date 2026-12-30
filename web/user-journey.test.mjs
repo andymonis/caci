@@ -249,9 +249,12 @@ describe('the everyday app, through the pages, against the real service', () => 
     fay.go(`#/circle/${club}`);
     await waitFor(() => circleReady(fay), 'the observer\'s circle screen');
     expect(navLinks(fay)).toEqual(['Club']);
-    expect(el(fay, 'circle-update-text').disabled).toBe(true);
-    expect(el(fay, 'circle-update-send').disabled).toBe(true);
     expect(el(fay, 'circle-readonly').hidden).toBe(false);
+    el(fay, 'circle-update-text').value = 'A note from the observer FAY-MARK';
+    el(fay, 'circle-update-form').fire('submit');
+    await waitFor(() => !el(fay, 'circle-update-error').hidden, 'the refusal');
+    expect(el(fay, 'circle-update-error').textContent).toBe('You can read this circle but not add to it.');
+    expect(cthread(fay)).toEqual([]);
     el(fay, 'circle-pulse').fire('click');
     await waitFor(() => cthread(fay).at(-1)?.text.includes('to look at this week') === true && circleReady(fay), 'the observer\'s pulse');
     expect(cthread(fay).at(-1).lines.join('\n')).toContain('CLUB-MARK');

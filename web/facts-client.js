@@ -1,6 +1,6 @@
 // The web app's way of dealing with a fact (R-025): apply a verb to one exact fact, take it back, list your own. Plain browser JavaScript.
 //
-// - Four routes: `POST /api/facts/resolve`, `POST /api/facts/unresolve`, `GET /api/facts/resolutions` and `GET /api/facts/verbs` (the vocabulary). A fact is named by
+// - `GET /api/facts` lists the facts of one type (R-031 D18). Four more routes: `POST /api/facts/resolve`, `POST /api/facts/unresolve`, `GET /api/facts/resolutions` and `GET /api/facts/verbs` (the vocabulary). A fact is named by
 //   `{ scope, id }` exactly as a status point carries it; the page never sends words, a graph or a person.
 // - Same rules as the other clients: same address by path only, the cookie left to the browser, never throws:
 //   `{ ok: true, value }` or `{ ok: false, error: { kind, message, ... } }`.
@@ -9,6 +9,7 @@
 
 import { cleanMessage, createRequester, fail, parseRetryAfter, SERVER } from './api-client.js';
 import { NO_CIRCLE } from './notes-client.js';
+import { TYPES } from './type-view.js';
 
 const SIGNED_OUT = 'Your session has ended. Sign in again.';
 export const NO_FACT = 'That fact is no longer there. Ask again for a fresh answer.';
@@ -74,6 +75,28 @@ function resolutionsOf(json) {
   return Object.freeze({ items: Object.freeze(items), next });
 }
 
+const CURSOR = /^[A-Za-z0-9_-]{1,2048}$/;
+/** Where a listed fact is from, with the circle's name, for "From:". */
+function sourceOf(raw) {
+  const scope = scopeOf(raw);
+  return scope === undefined || scope.kind === 'personal' ? scope : Object.freeze({ ...scope, circleName: typeof raw.circleName === 'string' ? raw.circleName : '' });
+}
+function listOf(json) {
+  if (!isObject(json) || !TYPES.includes(json.type) || !Array.isArray(json.items) || json.items.length > 100 || !Number.isSafeInteger(json.total) || json.total < json.items.length) return undefined;
+  if (json.nextCursor !== null && (typeof json.nextCursor !== 'string' || !CURSOR.test(json.nextCursor))) return undefined;
+  const items = [];
+  for (const f of json.items) {
+    const scope = isObject(f) ? sourceOf(f.scope) : undefined;
+    if (scope === undefined || !validId(f.id) || typeof f.title !== 'string' || typeof f.summary !== 'string' || f.type !== json.type || [f.date, f.edition].some((x) => x !== undefined && typeof x !== 'string')) return undefined;
+    if (f.details !== undefined && !(Array.isArray(f.details) && f.details.every((d) => isObject(d) && typeof d.summary === 'string'))) return undefined;
+    items.push(Object.freeze({
+      scope, id: f.id, title: f.title, summary: f.summary, type: f.type, ...(f.open === true ? { open: true } : {}), ...(f.date === undefined ? {} : { date: f.date }), ...(f.edition === undefined ? {} : { edition: f.edition }),
+      ...(f.details === undefined ? {} : { details: Object.freeze(f.details.map((d) => Object.freeze({ summary: d.summary }))) }), ...(f.hidden === true ? { hidden: true } : {}),
+    }));
+  }
+  return Object.freeze({ type: json.type, items: Object.freeze(items), total: json.total, nextCursor: json.nextCursor, cut: json.cut === true });
+}
+
 const HELP_MAX = 80;
 const LABEL_MAX = 30;
 function verbsOf(json) {
@@ -95,7 +118,7 @@ function errorFor(status, json, retryAfter) {
   if (status === 403) return { kind: 'forbidden', message: FORBIDDEN_REMOVE };
   if (status === 404) return message.includes('circle') ? { kind: 'not-found', what: 'circle', message: NO_CIRCLE } : { kind: 'not-found', what: 'fact', message: NO_FACT };
   if (status === 422) {
-    const field = ['scope', 'id', 'verb', 'limit', 'after'].find((f) => f === error.field || (typeof error.field === 'string' && error.field.startsWith(`${f}.`)) || error.field === `after_${f}`);
+    const field = ['scope', 'id', 'verb', 'type', 'cursor', 'limit', 'after'].find((f) => f === error.field || (typeof error.field === 'string' && error.field.startsWith(`${f}.`)) || error.field === `after_${f}`);
     return { kind: 'invalid', message: cleanMessage(error.message, 'Please check what you asked for.'), ...(field === undefined ? {} : { field }) };
   }
   if (status === 429) return { kind: 'limit', message: cleanMessage(error.message, 'A limit has been reached. Try again later.'), ...(seconds === undefined ? {} : { retryAfterSeconds: seconds }) };
@@ -122,6 +145,16 @@ export function createFactsClient({ fetchFn }) {
     /** The vocabulary of verbs the service offers: name, effect (`clear` or `remove`), a help line, and the button's label for those that have a button. */
     verbs() {
       return send('GET', '/api/facts/verbs', undefined, verbsOf, errorFor);
+    },
+    /**
+     * The facts of one type (R-031 D18), a page at a time: in one brain (`scope` as a fact names it), or everything you can read without one. `all` adds
+     * the closed, paid and past ones; `cursor` is the `nextCursor` of the page before. No model is asked.
+     */
+    ofType(type, { scope, all = false, cursor, timeZone } = {}) {
+      const where = scope === undefined ? 'mine' : scopeOf(scope) === undefined ? undefined : scopeText(scopeOf(scope));
+      if (!TYPES.includes(type) || where === undefined || (cursor !== undefined && (typeof cursor !== 'string' || !CURSOR.test(cursor)))) return Promise.resolve(fail({ kind: 'invalid', message: 'Please check what you asked for.' }));
+      const parts = [`type=${type}`, `scope=${encodeURIComponent(where)}`, ...(all ? ['all=true'] : []), ...(typeof timeZone === 'string' && timeZone !== '' ? [`time_zone=${encodeURIComponent(timeZone)}`] : []), ...(cursor === undefined ? [] : [`cursor=${cursor}`])];
+      return send('GET', `/api/facts?${parts.join('&')}`, undefined, listOf, errorFor);
     },
     /** One page of your own resolutions; `page.after` is the `next` of the page before. */
     list(page = {}) {

@@ -164,6 +164,8 @@ export function createThreadDrawer({ thread, msgTemplate, lineTemplate, factTemp
       drawn = key;
       landing = undefined;
       if (asking) open.add(`${asking.messageId}:${asking.lineIndex}`);
+      // a list opens the lines the person has hidden, so that "Hidden for you" and Undo are seen (R-031 D19)
+      for (const message of messages) if (message.id > lastMessage) for (const line of message.openLines ?? []) open.add(`${message.id}:${line}`);
       const rows = messages.map((message) => {
         const row = clone(msgTemplate);
         row.setAttribute('class', messageClass(message));

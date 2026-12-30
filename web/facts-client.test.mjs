@@ -141,3 +141,22 @@ describe('verbs', () => {
     expect((await fake({ status: 401 }).client.verbs()).error.kind).toBe('signed-out');
   });
 });
+
+describe('ofType (R-031 D18)', () => {
+  const F = { scope: { kind: 'circle', circleId: C, circleName: 'Yoga' }, id: 'a', title: 'T', summary: 'S', type: 'event', date: '21 Mar 2027', details: [{ id: 'z', summary: '7pm' }], hidden: true, secret: 'x' };
+  const list = (over = {}) => ({ status: 200, body: { type: 'event', items: [F], total: 3, nextCursor: 'abc_-', ...over } });
+  it('asks for one type in one brain or in all, and cuts the answer down', async () => {
+    const { client, calls } = fake(list());
+    const r = await client.ofType('event', { scope: F.scope, all: true, cursor: 'x-1', timeZone: 'Europe/London' });
+    expect(calls[0].path).toBe(`/api/facts?type=event&scope=circle%3A${C}&all=true&time_zone=Europe%2FLondon&cursor=x-1`);
+    expect(r).toEqual({ ok: true, value: { type: 'event', items: [{ scope: { kind: 'circle', circleId: C, circleName: 'Yoga' }, id: 'a', title: 'T', summary: 'S', type: 'event', date: '21 Mar 2027', details: [{ summary: '7pm' }], hidden: true }], total: 3, nextCursor: 'abc_-', cut: false } });
+    await client.ofType('event');
+    expect(calls[1].path).toBe('/api/facts?type=event&scope=mine');
+  });
+  it('sends nothing for a type, a brain or a cursor of the wrong shape, and takes no answer that is not one', async () => {
+    const { client, calls } = fake(list());
+    for (const [type, options] of [['reminder', {}], ['event', { scope: { kind: 'circle', circleId: '../x' } }], ['event', { cursor: 'a&b' }]]) expect((await client.ofType(type, options)).error.kind).toBe('invalid');
+    expect(calls).toEqual([]);
+    for (const over of [{ type: 'reminder' }, { items: {} }, { total: 0 }, { nextCursor: '' }, { items: [{ ...F, type: 'task' }] }, { items: [{ ...F, id: '' }] }, { items: [{ ...F, scope: {} }] }, { items: [{ ...F, details: [1] }] }]) expect((await fake(list(over)).client.ofType('event')).error?.kind, JSON.stringify(over)).toBe('server');
+  });
+});

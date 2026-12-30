@@ -14,12 +14,15 @@
 //   repeats** (R-029 D5, D7): its preview says which time each fact is about, and an edition the note would start is started only then.
 //   **So is any note, on Home too, that would drop a detail** (R-015, T-453): a time, a price or a phone number in a fact it replaces.
 // - One request at a time. The thread is in memory only: `reset()` (sign-out, leaving) clears it and drops late answers.
+// - **Quick commands** (R-031 D18): `/tasks`, `/questions`, `/payments` and `/events` list facts of one type, on a circle's screen that circle's and
+//   on Home everything the person can read; `/help` says what can be typed. No model is asked, so they work before the model is known.
 // - **Verbs** (R-025): text beginning with `/` is a command and is never filed or asked (D17): `/paid 2` applies the verb `paid` to the
 //   fact behind point 2 of the last answer, `/paid` alone to a one-point answer, `/paid 2.1` to the first of several facts a point cites.
 //   The page keeps the answer's fact references in memory only (they go with the answer) and the server never parses a number.
 // - Nothing is written to the browser; nothing the person or CaCi wrote is treated as anything but text.
 
 import { countedTypes, typeWords } from './type-view.js';
+import { HELP, helpLines, listHeadline, listLines, LISTS } from './fact-lists.js';
 import { dropsSomething, formatTime, withWait } from './capture-view.js';
 import { CHECK_LABELS } from './notes-client.js';
 import { pointText, sharedSource, STATUS_NOTHING } from './status-view.js';
@@ -52,9 +55,10 @@ export const SOURCE_NOT_KEPT = 'The words behind this fact are not kept: it was 
 
 /** The slash that starts a command, written as an escape so it is not mistaken for a request path by the guard that lists them. */
 const SLASH = '\u002f';
+const LIST_COMMAND = /^\/([a-z]{1,20})(?:\s+(all|more))?$/;
 const COMMAND = /^\/([a-z0-9-]{1,20})(?:\s+(\d{1,3})(?:\.(\d{1,2}))?)?$/;
 export const NO_VERBS = 'Verbs are not available here.';
-export const NOT_A_COMMAND = 'That is not a command I know. Use a verb and the number of a point in the last answer, for example /paid 2.';
+export const NOT_A_COMMAND = 'That is not a command I know. Use a verb and the number of a point in the last answer, for example /paid 2, or type /help.';
 export const NO_ANSWER = 'There is no answer to apply that to. Ask or press a check first.';
 
 export function createChatSession({ notes, ledger, facts, onSignedOut, timeZone = browserTimeZone, circle }) {
@@ -71,6 +75,8 @@ export function createChatSession({ notes, ledger, facts, onSignedOut, timeZone 
   let asking = null;
   /** The note waiting for its person: to say who will see each fact (R-030 D13), or to see what it would drop (T-453). The service's proposal, or nothing. */
   let pending = null;
+  /** The last list shown, so that `more` goes on from it: which command, whether all, where it stopped and how many were shown. */
+  let listed = null;
   const place = circle === undefined ? undefined : Object.freeze({ circleId: circle.circleId, circleName: circle.circleName, canCapture: circle.canCapture === true, individual: circle.individual === true });
   const listeners = new Set();
 
@@ -98,7 +104,7 @@ export function createChatSession({ notes, ledger, facts, onSignedOut, timeZone 
     }
   }
   function say(from, kind, text, extra = {}) {
-    messages.push(Object.freeze({ id: ++counter, from, kind, text, origin: extra.origin ?? '', lines: Object.freeze(extra.lines ?? []), lineFacts: Object.freeze((extra.lineFacts ?? []).map((f) => Object.freeze([...f]))) }));
+    messages.push(Object.freeze({ id: ++counter, from, kind, text, origin: extra.origin ?? '', openLines: Object.freeze(extra.openLines ?? []), lines: Object.freeze(extra.lines ?? []), lineFacts: Object.freeze((extra.lineFacts ?? []).map((f) => Object.freeze([...f]))) }));
   }
   function signedOut(error) {
     if (error.kind !== 'signed-out' || typeof onSignedOut !== 'function') return;
@@ -208,7 +214,7 @@ export function createChatSession({ notes, ledger, facts, onSignedOut, timeZone 
 
   const isCommand = (text) => typeof text === 'string' && text.trimStart().startsWith(SLASH);
   const invalid = (message) => Object.freeze({ ok: false, kind: 'invalid', message });
-  const unknownVerb = (name) => `There is no verb "${name}". The verbs are: ${verbs.items.map((v) => `${SLASH}${v.name}`).join(', ')}.`;
+  const unknownVerb = (name) => `There is no verb "${name}". The verbs are: ${verbs.items.map((v) => `${SLASH}${v.name}`).join(', ')}. Type /help for the lists too.`;
 
   async function ensureVerbs() {
     if (verbs.status === 'known') return true;
@@ -245,11 +251,55 @@ export function createChatSession({ notes, ledger, facts, onSignedOut, timeZone 
     });
   }
 
+  /** What can be typed. It is no answer, so a number still means a point of the last one. */
+  async function help() {
+    await ensureVerbs(); // without them the lists are still told
+    say('cacci', 'help', 'What you can type', { lines: helpLines(verbs.items) });
+    return Object.freeze({ ok: true });
+  }
+
+  /** One page of a list, put in the thread as an answer with one fact behind each line. */
+  async function showList(name, how) {
+    const refuse = (m) => {
+      say('cacci', 'error', m);
+      return invalid(m);
+    };
+    if (facts === undefined || typeof facts.ofType !== 'function') return refuse('Lists are not available here.');
+    if (how === 'more' && (listed?.name !== name || listed.cursor === null)) return refuse(listed?.name === name ? 'That is all of them.' : `Type /${name} first.`);
+    const mine = epoch;
+    const all = how === 'more' ? listed.all : how === 'all';
+    const from = how === 'more' ? listed.shown : 0;
+    const r = await facts.ofType(LISTS[name], { all, timeZone: timeZone(), ...(place === undefined ? {} : { scope: { kind: 'circle', circleId: place.circleId } }), ...(how === 'more' ? { cursor: listed.cursor } : {}) });
+    if (mine !== epoch) return DROPPED;
+    if (!r.ok) {
+      signedOut(r.error);
+      say('cacci', 'error', words(r.error));
+      return Object.freeze({ ok: false, kind: r.error.kind, message: r.error.message });
+    }
+    const { items, total, nextCursor, cut } = r.value;
+    listed = { name, all, cursor: nextCursor, shown: from + items.length };
+    const { origin, lines } = listLines(items, all);
+    const more = nextCursor === null ? '' : `Type /${name} more for the next ones.`;
+    const hidden = items.flatMap((f, i) => (f.hidden === true ? [i] : []));
+    say('cacci', 'answer', [listHeadline(name, { all, total, count: items.length, from }), ...(cut ? ['There are too many to read at once, so some are missing.'] : [])].join(' '), { lines, lineFacts: items.map((f) => [f]), origin: [origin, more].filter((x) => x !== '').join('. '), openLines: hidden });
+    // what the person hid says so, with Undo, as it does when it is hidden here (D19)
+    for (const i of hidden) resolved.set(`${counter}:${i}:0`, 'hidden');
+    return Object.freeze({ ok: true });
+  }
+
   /** A line of text starting with `/`: never filed, never asked. Says in the thread what it did, or why it did nothing. */
   async function command(text) {
     const typed = text.trim();
     say('me', 'text', typed);
+    const list = LIST_COMMAND.exec(typed);
+    if (list !== null && list[1] === HELP && list[2] === undefined) return help();
+    if (list !== null && Object.hasOwn(LISTS, list[1])) return showList(list[1], list[2]);
     const parsed = COMMAND.exec(typed);
+    if (parsed !== null && (Object.hasOwn(LISTS, parsed[1]) || parsed[1] === HELP)) {
+      const m = parsed[1] === HELP ? 'Type /help on its own.' : `Type /${parsed[1]}, /${parsed[1]} all or /${parsed[1]} more.`;
+      say('cacci', 'error', m);
+      return invalid(m);
+    }
     if (parsed === null) {
       say('cacci', 'error', NOT_A_COMMAND);
       return invalid(NOT_A_COMMAND);
@@ -324,6 +374,7 @@ export function createChatSession({ notes, ledger, facts, onSignedOut, timeZone 
       messages = [];
       pending = null;
       asking = null;
+      listed = null;
       resolved.clear();
       verbs = { status: 'unknown', items: Object.freeze([]) };
       mode = { status: 'unknown', value: null, error: null };

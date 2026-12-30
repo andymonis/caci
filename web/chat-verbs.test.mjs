@@ -149,7 +149,7 @@ describe('what is not a command', () => {
     const { s, calls } = await make();
     await s.ask('x');
     await s.send('/dance 1');
-    expect(lastText(s)).toBe('There is no verb "dance". The verbs are: /clear, /paid, /remove.');
+    expect(lastText(s)).toBe('There is no verb "dance". The verbs are: /clear, /paid, /remove. Type /help for the lists too.');
     for (const text of ['/', '/paid one', '/PAY 1', '/paid 1 2', '/paid 1.2.3', '/paid -1', '/paid 1000', '/' + 'a'.repeat(21)]) {
       await s.send(text);
       expect(lastText(s), text).toBe(NOT_A_COMMAND);

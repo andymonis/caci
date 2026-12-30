@@ -124,7 +124,8 @@
 
         <form id="update-form" method="post" novalidate>
           <label for="update-text">Update</label>
-          <textarea id="update-text" name="update" rows="2" autocomplete="off" aria-describedby="update-error"></textarea>
+          <textarea id="update-text" name="update" rows="2" autocomplete="off" aria-describedby="update-hint update-error"></textarea>
+          <p id="update-hint" class="hint">Type /help for the lists you can ask for, such as /tasks and /payments.</p>
           <p id="update-error" class="error" role="alert" hidden></p>
           <button type="submit" id="update-send">Send</button>
         </form>
@@ -157,7 +158,8 @@
 
         <form id="circle-update-form" method="post" novalidate>
           <label for="circle-update-text">Update</label>
-          <textarea id="circle-update-text" name="update" rows="2" autocomplete="off" aria-describedby="circle-update-error"></textarea>
+          <textarea id="circle-update-text" name="update" rows="2" autocomplete="off" aria-describedby="circle-update-hint circle-update-error"></textarea>
+          <p id="circle-update-hint" class="hint">Type /help for the lists you can ask for, such as /tasks and /payments.</p>
           <p id="circle-update-error" class="error" role="alert" hidden></p>
           <button type="submit" id="circle-update-send">Send</button>
           <button type="button" id="circle-pulse" class="secondary">Pulse</button>

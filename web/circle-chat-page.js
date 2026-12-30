@@ -178,8 +178,9 @@ export function mountCircleChat(document, notes, onSignedOut, ledger, facts, ent
     retry.hidden = state.mode.status !== 'error';
     drawer.draw(state.messages, state.busy, verbsFor(state));
     renderPreview(state);
-    text.disabled = !canAdd || state.pending !== null;
-    send.disabled = !state.canSend;
+    // someone who may not add here can still type a command, such as /payments (R-031 D18); a note is refused in words
+    text.disabled = state.pending !== null;
+    send.disabled = !state.canAsk || state.pending !== null;
     pulse.disabled = !state.canAsk;
     comingUp.disabled = !state.canAsk;
     longRange.disabled = !state.canAsk;

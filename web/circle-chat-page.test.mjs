@@ -94,15 +94,20 @@ describe('a circle screen\'s chat', () => {
     expect(svc.keys().filter((k) => k.includes('/propose'))).toEqual([]);
   });
 
-  it('an observer reads: the update box and Send are disabled with the reason, the Pulse works, and nothing can be sent', async () => {
+  it('an observer reads: they are told they may not add, a note they type is refused in words and sent nowhere, and the Pulse and the lists work', async () => {
     const { page, svc } = await start({}, `#/circle/${C2}`);
     expect(page.el('circle-readonly').textContent).toBe(CIRCLE_READ_ONLY);
     expect(page.el('circle-readonly').hidden).toBe(false);
-    expect(page.el('circle-update-text').disabled).toBe(true);
-    expect(page.el('circle-update-send').disabled).toBe(true);
+    expect(page.el('circle-update-text').disabled).toBe(false); // for commands, such as /tasks (R-031 D18)
     expect(page.el('circle-pulse').disabled).toBe(false);
     await send(page, 'let me in');
-    expect(svc.keys().filter((k) => k.includes('/propose'))).toEqual([]);
+    expect(svc.keys().filter((k) => k.startsWith('POST'))).toEqual([]);
+    expect(page.el('circle-update-error').textContent).toBe('You can read this circle but not add to it.');
+    expect(page.focused().id).toBe('circle-update-text');
+    expect(thread(page)).toEqual([]);
+    await send(page, '/help');
+    expect(page.el('circle-update-error').hidden).toBe(true);
+    expect(thread(page).at(-1).text).toBe('What you can type');
     await pulse(page);
     expect(thread(page).at(-1).text).toBe('The circle is quiet.');
   });
@@ -196,9 +201,11 @@ describe('a circle screen\'s chat', () => {
     await settle();
     addr.go(`#/circle/${C1}`);
     await settle();
-    expect(page.el('circle-update-send').disabled).toBe(true);
     expect(page.el('circle-readonly').hidden).toBe(false);
     expect(thread(page)).toEqual([]);
+    const sent = svc.keys().filter((k) => k.includes('/propose')).length;
+    await send(page, 'another note');
+    expect(svc.keys().filter((k) => k.includes('/propose'))).toHaveLength(sent);
   });
 
   it('an answer that arrives after leaving the screen is there when the person comes back', async () => {
@@ -398,15 +405,17 @@ describe('Send in a circle whose members see only their own entries (R-030 D13)'
     expect(page.el('circle-preview').hidden).toBe(true);
   });
 
-  it('a member has no Send, and is told why in words', async () => {
+  it('a member cannot add, and is told why in words; what they type as a note is sent nowhere', async () => {
     const { page, svc, addr } = await open([]);
     svc.state.scopes = [OWN, { ...ORGANISER, role: 'member', canCapture: false }];
     addr.go('#/');
     await settle();
     addr.go(`#/circle/${C1}`);
     await settle();
-    expect(page.el('circle-update-send').disabled).toBe(true);
-    expect(page.el('circle-readonly').textContent).toBe('Only the organisers add updates here.');
+    await send(page, 'I have paid');
+    expect(svc.keys().filter((k) => k.includes('/propose'))).toEqual([]);
+    expect(page.el('circle-update-error').textContent).toBe('You can read this circle but not add to it.');
+    expect(page.el('circle-readonly').textContent).toBe('Only the organisers add updates here. You can type /help for your lists, such as /payments.');
     expect(page.el('circle-visible').textContent).toContain('Other members do not see yours');
   });
 });

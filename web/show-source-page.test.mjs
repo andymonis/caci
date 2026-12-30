@@ -116,7 +116,7 @@ describe('Show the source on a circle screen', () => {
     const C2facts = { ...withStatus };
     const { page, svc } = await start(C2facts, `#/circle/${C2}`);
     svc.state.table = {};
-    expect(page.el('circle-update-send').disabled).toBe(true);
+    expect(page.el('circle-readonly').hidden).toBe(false);
     await pulse(page);
     expect(buttons(page, 'circle-thread').filter((b) => b && !b.hidden).length).toBe(1);
   });
