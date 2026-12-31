@@ -32,7 +32,7 @@ describe('no scope, or the personal scope: nothing changes from R-003', () => {
     const c = await w.circle(1, 'ann');
     for (const input of [{ text: NOTE }, { text: NOTE, scope: undefined }, { text: NOTE, scope: { kind: 'personal' } }]) {
       const made = must(await w.caci.propose(w.tokens.ann, input as never));
-      expect(Object.keys(made).sort()).toEqual(['createdAt', 'expiresAt', 'id', 'mode', 'operations', 'rationale', 'summary', 'text'].sort());
+      expect(Object.keys(made).sort()).toEqual(['createdAt', 'expiresAt', 'id', 'mode', 'operations', 'rationale', 'summary', 'text', 'types'].sort());
       must(await w.caci.approve(w.tokens.ann, made.id));
     }
     expect(await items(w, w.graphIds.ann as string)).toBe(3);
@@ -262,7 +262,7 @@ describe('how scope problems are put', () => {
   });
 
   it('viewOf shows no scope for a personal one and the circle for a circle', () => {
-    const proposal = { id: 'p', createdAt: 1, expiresAt: 2, text: 't', summary: {}, mutation: { ops: [] } } as never;
+    const proposal = { id: 'p', createdAt: 1, expiresAt: 2, text: 't', summary: {}, types: [], mutation: { ops: [] } } as never;
     expect('scope' in viewOf(proposal, 'demo', { kind: 'personal' })).toBe(false);
     expect('scope' in viewOf(proposal, 'demo')).toBe(false);
     expect(viewOf(proposal, 'demo', { kind: 'circle', circleId: 'c', circleName: 'N' }).scope).toEqual({ kind: 'circle', circleId: 'c', circleName: 'N' });

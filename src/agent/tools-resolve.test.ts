@@ -61,7 +61,7 @@ describe('which tokens are offered the verb tools', () => {
   it('a token without the flag is told the tool does not exist, for every verb tool, and nothing is written', async () => {
     const { w, bob, club, tools, resolutions } = await setup();
     const bearer = await w.bearer(bob, ['personal', `circle:${club}`]);
-    for (const name of NAMES) expect(await tools.call(bearer, name, { scope: `circle:${club}`, id: 'yoga-1', verb: 'pay' }), name).toEqual({ kind: 'unknown-tool' });
+    for (const name of NAMES) expect(await tools.call(bearer, name, { scope: `circle:${club}`, id: 'yoga-1', verb: 'paid' }), name).toEqual({ kind: 'unknown-tool' });
     expect(await resolutions.count(bob.id)).toBe(0);
   });
 });
@@ -72,11 +72,11 @@ describe('resolve_fact', () => {
     const bearer = await w.bearer(bob, ['personal', `circle:${club}`], false, 90, true);
     const before = await nodes(w, circleGraphId(club));
     w.writes.length = 0;
-    const out = data(await tools.call(bearer, 'resolve_fact', { scope: `circle:${club}`, id: 'yoga-1', verb: 'pay' }));
-    expect(out).toEqual({ scope: `circle:${club}`, id: 'yoga-1', verb: 'pay', result: "hidden from the person's own checks" });
+    const out = data(await tools.call(bearer, 'resolve_fact', { scope: `circle:${club}`, id: 'yoga-1', verb: 'paid' }));
+    expect(out).toEqual({ scope: `circle:${club}`, id: 'yoga-1', verb: 'paid', result: "hidden from the person's own checks" });
     expect(await nodes(w, circleGraphId(club))).toEqual(before);
     expect(w.writes).toEqual([]);
-    expect(await resolutions.get(bob.id, { kind: 'circle', circleId: club }, 'yoga-1')).toMatchObject({ verb: 'pay' });
+    expect(await resolutions.get(bob.id, { kind: 'circle', circleId: club }, 'yoga-1')).toMatchObject({ verb: 'paid' });
     expect(await resolutions.count(ann.id)).toBe(0);
   });
 
@@ -104,8 +104,8 @@ describe('resolve_fact', () => {
   it('a brain the token does not list is the same "no such circle" a stranger gets, for read and verb tools alike', async () => {
     const { w, bob, club, other, tools, resolutions } = await setup();
     const bearer = await w.bearer(bob, [`circle:${club}`], false, 90, true); // no personal, and not `other`
-    const unlisted = result(await tools.call(bearer, 'resolve_fact', { scope: `circle:${other}`, id: 'bins-1', verb: 'pay' }));
-    const madeUp = result(await tools.call(bearer, 'resolve_fact', { scope: `circle:${cid(9)}`, id: 'bins-1', verb: 'pay' }));
+    const unlisted = result(await tools.call(bearer, 'resolve_fact', { scope: `circle:${other}`, id: 'bins-1', verb: 'paid' }));
+    const madeUp = result(await tools.call(bearer, 'resolve_fact', { scope: `circle:${cid(9)}`, id: 'bins-1', verb: 'paid' }));
     const personal = result(await tools.call(bearer, 'resolve_fact', { scope: 'personal', id: 'own-1', verb: 'clear' }));
     for (const r of [unlisted, madeUp, personal]) {
       expect(r.isError).toBe(true);
@@ -119,18 +119,18 @@ describe('resolve_fact', () => {
   it('a person who left the circle can no longer resolve in it, and a made-up fact is not found', async () => {
     const { w, bob, club, tools } = await setup();
     const bearer = await w.bearer(bob, ['personal', `circle:${club}`], false, 90, true);
-    expect(result(await tools.call(bearer, 'resolve_fact', { scope: `circle:${club}`, id: 'nope', verb: 'pay' })).text).toContain('no such fact');
+    expect(result(await tools.call(bearer, 'resolve_fact', { scope: `circle:${club}`, id: 'nope', verb: 'paid' })).text).toContain('no such fact');
     await w.circles.removeMember(club, bob.id);
-    expect(result(await tools.call(bearer, 'resolve_fact', { scope: `circle:${club}`, id: 'yoga-1', verb: 'pay' })).text).toContain('no such circle');
+    expect(result(await tools.call(bearer, 'resolve_fact', { scope: `circle:${club}`, id: 'yoga-1', verb: 'paid' })).text).toContain('no such circle');
   });
 
   it('refuses unknown arguments, a missing scope, id or verb and an unknown verb, each plainly', async () => {
     const { w, bob, club, tools } = await setup();
     const bearer = await w.bearer(bob, ['personal', `circle:${club}`], false, 90, true);
     const say = async (args: unknown): Promise<string> => result(await tools.call(bearer, 'resolve_fact', args)).text;
-    expect(await say({ scope: 'personal', id: 'x', verb: 'pay', extra: 1 })).toContain('extra is not an argument');
-    expect(await say({ id: 'x', verb: 'pay' })).toContain('scope is required');
-    expect(await say({ scope: 'personal', verb: 'pay' })).toContain('id must be some text');
+    expect(await say({ scope: 'personal', id: 'x', verb: 'paid', extra: 1 })).toContain('extra is not an argument');
+    expect(await say({ id: 'x', verb: 'paid' })).toContain('scope is required');
+    expect(await say({ scope: 'personal', verb: 'paid' })).toContain('id must be some text');
     expect(await say({ scope: 'personal', id: 'x' })).toContain('verb must be some text');
     expect(await say({ scope: 'personal', id: 'x', verb: 'dance' })).toContain('no such verb');
     expect(await say('x')).toContain('must be an object');
@@ -142,12 +142,12 @@ describe('unresolve_fact and resolutions', () => {
     const { w, ann, bob, club, other, tools } = await setup();
     const wide = await w.bearer(bob, ['personal', `circle:${club}`, `circle:${other}`], false, 90, true);
     const narrow = await w.bearer(bob, [`circle:${club}`], false, 90, true);
-    await tools.call(wide, 'resolve_fact', { scope: `circle:${club}`, id: 'yoga-1', verb: 'pay' });
+    await tools.call(wide, 'resolve_fact', { scope: `circle:${club}`, id: 'yoga-1', verb: 'paid' });
     await tools.call(wide, 'resolve_fact', { scope: `circle:${other}`, id: 'bins-1', verb: 'clear' });
     const annBearer = await w.bearer(ann, ['personal', `circle:${club}`], false, 90, true);
     await tools.call(annBearer, 'resolve_fact', { scope: `circle:${club}`, id: 'yoga-1', verb: 'clear' });
     const listed = data(await tools.call(wide, 'resolutions', {}));
-    expect(listed.resolutions.map((r: { scope: string; id: string; verb: string }) => `${r.scope} ${r.id} ${r.verb}`).sort()).toEqual([`circle:${club} yoga-1 pay`, `circle:${other} bins-1 clear`].sort());
+    expect(listed.resolutions.map((r: { scope: string; id: string; verb: string }) => `${r.scope} ${r.id} ${r.verb}`).sort()).toEqual([`circle:${club} yoga-1 paid`, `circle:${other} bins-1 clear`].sort());
     expect(JSON.stringify(listed)).not.toContain('Pay for');
     // the narrow token sees only the circle it lists: the other record is not shown to it
     expect(data(await tools.call(narrow, 'resolutions', {})).resolutions.map((r: { id: string }) => r.id)).toEqual(['yoga-1']);

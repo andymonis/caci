@@ -203,3 +203,11 @@ describe('keys (R-015)', () => {
     expect(rankCandidates('garden party', [fact('old', undefined, 'Garden party', 'on Friday')]).map((c) => c.id)).toEqual(['old']);
   });
 });
+
+describe('the type of a fact is not text to match (R-031)', () => {
+  it('a note that says "payment" or "event" is not about every payment or event', () => {
+    const items = [{ id: 'a', data: { title: 'Tennis subs', summary: 'Subs are owed to Dana', type: 'payment' } }, { id: 'b', data: { title: 'Quiz', summary: 'On 12 March', type: 'event' } }];
+    expect(rankCandidates('A payment for the event', items)).toEqual([]);
+    expect(ids(rankCandidates('The payment for tennis', items))).toEqual(['a']);
+  });
+});

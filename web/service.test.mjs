@@ -656,7 +656,7 @@ describe('the notes client against the real service (demo model, two accounts)',
     expect(p.expiresAt - p.createdAt).toBe(15 * 60_000);
     expect(p.summary.newItems).toHaveLength(1);
     expect(p.operations.map((o) => o.op)).toEqual(['upsertNode', 'upsertNode', 'link']);
-    expect(Object.keys(p).sort()).toEqual(['createdAt', 'expiresAt', 'id', 'mode', 'operations', 'rationale', 'summary', 'text']);
+    expect(Object.keys(p).sort()).toEqual(['createdAt', 'expiresAt', 'id', 'mode', 'operations', 'rationale', 'summary', 'text', 'types']);
     expect((await ann.getProposal(p.id)).value).toEqual(p);
     expect((await ann.categories()).value.items).toEqual([]); // nothing written yet
 

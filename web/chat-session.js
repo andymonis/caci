@@ -14,11 +14,15 @@
 //   repeats** (R-029 D5, D7): its preview says which time each fact is about, and an edition the note would start is started only then.
 //   **So is any note, on Home too, that would drop a detail** (R-015, T-453): a time, a price or a phone number in a fact it replaces.
 // - One request at a time. The thread is in memory only: `reset()` (sign-out, leaving) clears it and drops late answers.
-// - **Verbs** (R-025): text beginning with `/` is a command and is never filed or asked (D17): `/pay 2` applies the verb `pay` to the
-//   fact behind point 2 of the last answer, `/pay` alone to a one-point answer, `/pay 2.1` to the first of several facts a point cites.
+// - **Quick commands** (R-031 D18): `/tasks`, `/questions`, `/payments` and `/events` list facts of one type, on a circle's screen that circle's and
+//   on Home everything the person can read; `/help` says what can be typed. No model is asked, so they work before the model is known.
+// - **Verbs** (R-025): text beginning with `/` is a command and is never filed or asked (D17): `/paid 2` applies the verb `paid` to the
+//   fact behind point 2 of the last answer, `/paid` alone to a one-point answer, `/paid 2.1` to the first of several facts a point cites.
 //   The page keeps the answer's fact references in memory only (they go with the answer) and the server never parses a number.
 // - Nothing is written to the browser; nothing the person or CaCi wrote is treated as anything but text.
 
+import { countedTypes, typeOfValue, typeSaid, typeWords } from './type-view.js';
+import { HELP, helpLines, listHeadline, listLines, LISTS } from './fact-lists.js';
 import { dropsSomething, formatTime, withWait } from './capture-view.js';
 import { CHECK_LABELS } from './notes-client.js';
 import { pointText, sharedSource, STATUS_NOTHING } from './status-view.js';
@@ -51,10 +55,13 @@ export const SOURCE_NOT_KEPT = 'The words behind this fact are not kept: it was 
 
 /** The slash that starts a command, written as an escape so it is not mistaken for a request path by the guard that lists them. */
 const SLASH = '\u002f';
+const LIST_COMMAND = /^\/([a-z]{1,20})(?:\s+(all|more))?$/;
 const COMMAND = /^\/([a-z0-9-]{1,20})(?:\s+(\d{1,3})(?:\.(\d{1,2}))?)?$/;
 export const NO_VERBS = 'Verbs are not available here.';
-export const NOT_A_COMMAND = 'That is not a command I know. Use a verb and the number of a point in the last answer, for example /pay 2.';
+export const NOT_A_COMMAND = 'That is not a command I know. Use a verb and the number of a point in the last answer, for example /paid 2, or type /help.';
 export const NO_ANSWER = 'There is no answer to apply that to. Ask or press a check first.';
+
+const sameFact = (a, b) => a.id === b.id && a.scope.kind === b.scope.kind && a.scope.circleId === b.scope.circleId;
 
 export function createChatSession({ notes, ledger, facts, onSignedOut, timeZone = browserTimeZone, circle }) {
   for (const m of ['mode', 'propose', 'approve', 'reject', 'status', ...(circle === undefined ? [] : ['pulse'])]) if (!notes || typeof notes[m] !== 'function') throw new TypeError(`createChatSession needs a notes client with ${m}()`);
@@ -66,10 +73,14 @@ export function createChatSession({ notes, ledger, facts, onSignedOut, timeZone 
   let verbs = { status: 'unknown', items: Object.freeze([]) };
   /** Facts already dealt with, as `messageId:lineIndex:factIndex` -> 'hidden' or 'deleted', what the service did: in memory with the answer, gone with it. */
   const resolved = new Map();
+  /** How many times a fact's type was changed here, so the page draws the thread again. */
+  let retyped = 0;
   /** A delete that waits for a second press (R-025 A8): which fact, by which verb, and whether it was typed. Anything else done here drops it. */
   let asking = null;
   /** The note waiting for its person: to say who will see each fact (R-030 D13), or to see what it would drop (T-453). The service's proposal, or nothing. */
   let pending = null;
+  /** The last list shown, so that `more` goes on from it: which command, whether all, where it stopped and how many were shown. */
+  let listed = null;
   const place = circle === undefined ? undefined : Object.freeze({ circleId: circle.circleId, circleName: circle.circleName, canCapture: circle.canCapture === true, individual: circle.individual === true });
   const listeners = new Set();
 
@@ -79,6 +90,7 @@ export function createChatSession({ notes, ledger, facts, onSignedOut, timeZone 
       messages: Object.freeze([...messages]),
       verbs: Object.freeze({ status: verbs.status, items: verbs.items }),
       resolved: Object.freeze([...resolved.keys()]),
+      retyped,
       asking,
       busy,
       circle: place,
@@ -97,7 +109,7 @@ export function createChatSession({ notes, ledger, facts, onSignedOut, timeZone 
     }
   }
   function say(from, kind, text, extra = {}) {
-    messages.push(Object.freeze({ id: ++counter, from, kind, text, origin: extra.origin ?? '', lines: Object.freeze(extra.lines ?? []), lineFacts: Object.freeze((extra.lineFacts ?? []).map((f) => Object.freeze([...f]))) }));
+    messages.push(Object.freeze({ id: ++counter, from, kind, text, origin: extra.origin ?? '', openLines: Object.freeze(extra.openLines ?? []), lines: Object.freeze(extra.lines ?? []), lineFacts: Object.freeze((extra.lineFacts ?? []).map((f) => Object.freeze([...f]))) }));
   }
   function signedOut(error) {
     if (error.kind !== 'signed-out' || typeof onSignedOut !== 'function') return;
@@ -173,7 +185,7 @@ export function createChatSession({ notes, ledger, facts, onSignedOut, timeZone 
   /** Says in the thread what a written proposal recorded, replaced and kept. */
   function recorded(proposal, label) {
     // R-028 D12: a dated fact says the date the model read, after a middle dot
-    const facts = proposal.summary.facts.map((f) => `${f.summary === '' ? f.title : f.title === '' ? f.summary : `${f.title}: ${f.summary}`}${typeof f.date === 'string' && f.date !== '' ? ` · ${f.date}` : ''}`);
+    const facts = proposal.summary.facts.map((f) => `${f.summary === '' ? f.title : f.title === '' ? f.summary : `${f.title}: ${f.summary}`}${typeof f.date === 'string' && f.date !== '' ? ` · ${f.date}` : ''}${typeWords(f) === '' ? '' : ` · ${typeWords(f)}`}`);
     const replaced = proposal.summary.removed.map((r) => `Replaced: ${r.summary === '' ? r.title : r.title === '' ? r.summary : `${r.title}: ${r.summary}`}`);
     // R-027 D15: the chat has no preview, so a conflict keeps the brain's value; the thread says so and how to use the note's
     const said = (f) => (f.summary !== '' ? f.summary : f.title).replace(/[.]+$/u, '');
@@ -181,7 +193,9 @@ export function createChatSession({ notes, ledger, facts, onSignedOut, timeZone 
       `Kept: ${said(c.current)}${c.kind === 'confirmed' ? ' (confirmed)' : ''}`,
       `Not used: ${said(c.proposed)}${c.kind === 'restates' ? ' (an earlier value)' : ''}. To use it, send the update again starting with !`,
     ]);
-    say('cacci', 'recorded', label, { lines: [...facts, ...replaced, ...kept] });
+    // R-031 D16: what kinds of thing were filed, so a wrong one is seen at once
+    const counted = countedTypes(proposal.summary.facts);
+    say('cacci', 'recorded', counted === '' ? label : `${label}: ${counted}`, { lines: [...facts, ...replaced, ...kept] });
   }
 
   /** Puts a status answer (or its failure) in the thread. */
@@ -205,7 +219,7 @@ export function createChatSession({ notes, ledger, facts, onSignedOut, timeZone 
 
   const isCommand = (text) => typeof text === 'string' && text.trimStart().startsWith(SLASH);
   const invalid = (message) => Object.freeze({ ok: false, kind: 'invalid', message });
-  const unknownVerb = (name) => `There is no verb "${name}". The verbs are: ${verbs.items.map((v) => `${SLASH}${v.name}`).join(', ')}.`;
+  const unknownVerb = (name) => `There is no verb "${name}". The verbs are: ${verbs.items.map((v) => `${SLASH}${v.name}`).join(', ')}. Type /help for the lists too.`;
 
   async function ensureVerbs() {
     if (verbs.status === 'known') return true;
@@ -242,11 +256,55 @@ export function createChatSession({ notes, ledger, facts, onSignedOut, timeZone 
     });
   }
 
+  /** What can be typed. It is no answer, so a number still means a point of the last one. */
+  async function help() {
+    await ensureVerbs(); // without them the lists are still told
+    say('cacci', 'help', 'What you can type', { lines: helpLines(verbs.items) });
+    return Object.freeze({ ok: true });
+  }
+
+  /** One page of a list, put in the thread as an answer with one fact behind each line. */
+  async function showList(name, how) {
+    const refuse = (m) => {
+      say('cacci', 'error', m);
+      return invalid(m);
+    };
+    if (facts === undefined || typeof facts.ofType !== 'function') return refuse('Lists are not available here.');
+    if (how === 'more' && (listed?.name !== name || listed.cursor === null)) return refuse(listed?.name === name ? 'That is all of them.' : `Type /${name} first.`);
+    const mine = epoch;
+    const all = how === 'more' ? listed.all : how === 'all';
+    const from = how === 'more' ? listed.shown : 0;
+    const r = await facts.ofType(LISTS[name], { all, timeZone: timeZone(), ...(place === undefined ? {} : { scope: { kind: 'circle', circleId: place.circleId } }), ...(how === 'more' ? { cursor: listed.cursor } : {}) });
+    if (mine !== epoch) return DROPPED;
+    if (!r.ok) {
+      signedOut(r.error);
+      say('cacci', 'error', words(r.error));
+      return Object.freeze({ ok: false, kind: r.error.kind, message: r.error.message });
+    }
+    const { items, total, nextCursor, cut } = r.value;
+    listed = { name, all, cursor: nextCursor, shown: from + items.length };
+    const { origin, lines } = listLines(items, all);
+    const more = nextCursor === null ? '' : `Type /${name} more for the next ones.`;
+    const hidden = items.flatMap((f, i) => (f.hidden === true ? [i] : []));
+    say('cacci', 'answer', [listHeadline(name, { all, total, count: items.length, from }), ...(cut ? ['There are too many to read at once, so some are missing.'] : [])].join(' '), { lines, lineFacts: items.map((f) => [f]), origin: [origin, more].filter((x) => x !== '').join('. '), openLines: hidden });
+    // what the person hid says so, with Undo, as it does when it is hidden here (D19)
+    for (const i of hidden) resolved.set(`${counter}:${i}:0`, 'hidden');
+    return Object.freeze({ ok: true });
+  }
+
   /** A line of text starting with `/`: never filed, never asked. Says in the thread what it did, or why it did nothing. */
   async function command(text) {
     const typed = text.trim();
     say('me', 'text', typed);
+    const list = LIST_COMMAND.exec(typed);
+    if (list !== null && list[1] === HELP && list[2] === undefined) return help();
+    if (list !== null && Object.hasOwn(LISTS, list[1])) return showList(list[1], list[2]);
     const parsed = COMMAND.exec(typed);
+    if (parsed !== null && (Object.hasOwn(LISTS, parsed[1]) || parsed[1] === HELP)) {
+      const m = parsed[1] === HELP ? 'Type /help on its own.' : `Type /${parsed[1]}, /${parsed[1]} all or /${parsed[1]} more.`;
+      say('cacci', 'error', m);
+      return invalid(m);
+    }
     if (parsed === null) {
       say('cacci', 'error', NOT_A_COMMAND);
       return invalid(NOT_A_COMMAND);
@@ -321,6 +379,7 @@ export function createChatSession({ notes, ledger, facts, onSignedOut, timeZone 
       messages = [];
       pending = null;
       asking = null;
+      listed = null;
       resolved.clear();
       verbs = { status: 'unknown', items: Object.freeze([]) };
       mode = { status: 'unknown', value: null, error: null };
@@ -356,16 +415,16 @@ export function createChatSession({ notes, ledger, facts, onSignedOut, timeZone 
       return exclusive((mine) => (place === undefined ? file(note, PERSONAL, mine, RECORDED_PERSONAL) : file(note, { kind: 'circle', circleId: place.circleId }, mine, recordedCircle(place.circleName), place.individual)));
     },
     /**
-     * Records the note that is waiting, with who is to see each fact where that was changed (R-030 D13). When that changes what the note
+     * Records the note that is waiting, with who is to see each fact where that was changed (R-030 D13), and what kind of thing it is (R-031 D16). When that changes what the note
      * does, nothing is recorded, the preview here is the new one, and the answer's kind is `changed`. Any other failure keeps it waiting,
      * unless the service no longer has it.
      */
-    async approvePending(audiences, editions, newEditions) {
+    async approvePending(audiences, editions, newEditions, types) {
       if (busy) return BUSY;
       if (pending === null) return Object.freeze({ ok: false, kind: 'invalid', message: 'There is nothing to approve.' });
       const held = pending;
       return exclusive(async (mine) => {
-        let done = await notes.approve(held.id, [], audiences, editions, newEditions);
+        let done = await notes.approve(held.id, [], audiences, editions, newEditions, types);
         if (mine !== epoch) return DROPPED;
         if (done.ok) {
           pending = null;
@@ -429,6 +488,35 @@ export function createChatSession({ notes, ledger, facts, onSignedOut, timeZone 
       if (verb === undefined || facts === undefined) return invalid(NO_VERBS);
       return apply(verb, messageId, lineIndex, factIndex);
     },
+    /**
+     * Corrects what kind of thing one fact of one line is, for everyone (R-031 D16): `value` is a choice as `type-view.js` offers them.
+     * The same fact in any other answer here is that kind too, so its buttons follow.
+     */
+    async setType(messageId, lineIndex, factIndex, value) {
+      if (busy) return BUSY;
+      const fact = messages.find((m) => m.id === messageId)?.lineFacts[lineIndex]?.[factIndex];
+      if (fact === undefined || facts === undefined || typeof facts.setType !== 'function') return invalid('There is nothing to change.');
+      return exclusive(async (mine) => {
+        const r = await facts.setType(fact, typeOfValue(value));
+        if (mine !== epoch) return DROPPED;
+        if (!r.ok) {
+          signedOut(r.error);
+          say('cacci', 'error', words(r.error));
+          return Object.freeze({ ok: false, kind: r.error.kind, message: r.error.message });
+        }
+        const { type, open } = r.value;
+        const now = (f) => {
+          if (!sameFact(f, fact)) return f;
+          const rest = { ...f };
+          delete rest.open;
+          return Object.freeze({ ...rest, type, ...(open === true ? { open } : {}) });
+        };
+        messages = messages.map((m) => Object.freeze({ ...m, lineFacts: Object.freeze(m.lineFacts.map((line) => Object.freeze(line.map(now)))) }));
+        retyped += 1;
+        say('cacci', 'typed', `"${fact.summary || fact.title || 'That fact'}" is now ${typeSaid(r.value)}${fact.scope.kind === 'personal' ? '' : ', for everyone who can see it'}.`);
+        return Object.freeze({ ok: true });
+      });
+    },
     /** The second press: does the delete that was asked about. */
     async confirmDelete() {
       if (busy) return BUSY;
@@ -453,7 +541,7 @@ export function createChatSession({ notes, ledger, facts, onSignedOut, timeZone 
         const same = (key) => {
           const [m, line, index] = key.split(':').map(Number);
           const other = messages.find((x) => x.id === m)?.lineFacts[line]?.[index];
-          return other !== undefined && other.id === fact.id && other.scope.kind === fact.scope.kind && other.scope.circleId === fact.scope.circleId;
+          return other !== undefined && sameFact(other, fact);
         };
         for (const key of [...resolved.keys()]) if (same(key)) resolved.delete(key);
         say('cacci', 'resolved', 'Undone: it will be in your checks again.');

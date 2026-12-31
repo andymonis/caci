@@ -21,9 +21,9 @@ describe('the library', () => {
     expect(loaded.ok, JSON.stringify(loaded.problems)).toBe(true);
     for (const s of all) expect(validateScenario(s), s.id).toEqual([]);
   });
-  it('has seventeen scenarios, three with shared brains, with 10 to 40 notes each and about 30 to 100 questions one person asks', () => {
-    expect(all.map((s) => s.id)).toEqual(['activity-cancelled', 'appointment-details-one-changes', 'appointment-moved-twice', 'changed-routine', 'contact-details-change', 'correction-keeps-the-rest', 'dates-due-and-events', 'fact-corrected', 'group-event-plans-change', 'hydra-ride-three-years', 'medication-change', 'old-detail-still-relevant', 'profile-one-value-changes', 'second-medication-added', 'thursday-yoga-term', 'two-appointments-similar-words', 'two-people-not-mixed']);
-    expect(all.filter((s) => s.brains !== undefined).map((s) => [s.id, s.brains.map((b) => b.repeats)])).toEqual([['correction-keeps-the-rest', ['weekly', undefined, undefined, undefined, 'weekly']], ['hydra-ride-three-years', ['yearly', 'yearly']], ['thursday-yoga-term', ['weekly']]]);
+  it('has eighteen scenarios, four with shared brains, with 10 to 40 notes each and about 30 to 100 questions one person asks', () => {
+    expect(all.map((s) => s.id)).toEqual(['activity-cancelled', 'appointment-details-one-changes', 'appointment-moved-twice', 'changed-routine', 'contact-details-change', 'correction-keeps-the-rest', 'dates-due-and-events', 'fact-corrected', 'group-event-plans-change', 'hydra-ride-three-years', 'kinds-of-fact', 'medication-change', 'old-detail-still-relevant', 'profile-one-value-changes', 'second-medication-added', 'thursday-yoga-term', 'two-appointments-similar-words', 'two-people-not-mixed']);
+    expect(all.filter((s) => s.brains !== undefined).map((s) => [s.id, s.brains.map((b) => b.repeats)])).toEqual([['correction-keeps-the-rest', ['weekly', undefined, undefined, undefined, 'weekly']], ['hydra-ride-three-years', ['yearly', 'yearly']], ['kinds-of-fact', [undefined, undefined]], ['thursday-yoga-term', ['weekly']]]);
     expect(all.flatMap((s) => s.questions).filter((q) => q.needs !== undefined)).toEqual([]); // nothing waits for R-029 any more
     for (const s of scenarios) {
       expect(s.notes.length, s.id).toBeGreaterThanOrEqual(10);
@@ -69,6 +69,17 @@ describe('the library', () => {
     const trip = (id) => { const { ask, must } = s.questions.find((q) => q.id === id); return { ask, must }; };
     expect(trip('trip-from-a-sentence')).toEqual(trip('trip-from-bullets'));
     expect(s.notes.filter((n) => n.brain === 'yoga')).toHaveLength(5);
+  });
+  it('states the type of every kind of fact, with twenty differently worded payment requests (R-031)', () => {
+    const s = all.find((x) => x.id === 'kinds-of-fact');
+    const expected = s.notes.flatMap((n) => n.expect.map((e) => ({ ...e, by: n.by })));
+    const requests = expected.filter((e) => e.type === 'payment' && e.open === true);
+    expect(requests).toHaveLength(20);
+    expect(new Set(requests.map((e) => e.by)).size).toBeGreaterThanOrEqual(4);
+    expect(expected.filter((e) => Array.isArray(e.type)).map((e) => e.says)).toEqual(['road closure', 'licence', 'insurance', 'advertising', 'entry', 'toilets', 'food', 'registration']);
+    expect(expected.filter((e) => e.type === 'event').length).toBeGreaterThanOrEqual(2);
+    expect(expected.find((e) => e.says === 'Omar has paid')).toMatchObject({ type: 'payment', open: false });
+    for (const says of ['tea', 'night ride', '7pm']) expect(expected.find((e) => e.says === says).type, says).toBe('note'); // a plain price, a thought, a time
   });
   it('invents everything: no real-looking email, url or long number is in any note', () => {
     for (const s of scenarios) for (const n of s.notes) expect(n.text, n.id).not.toMatch(/@(?!example\.test)|https?:|www\./);

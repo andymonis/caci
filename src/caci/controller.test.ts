@@ -26,7 +26,7 @@ describe('propose', () => {
     const r = await w.caci.propose(w.tokens.ann, { text: 'gardening notes for the spring' });
     expect(r.ok).toBe(true);
     if (!r.ok) return;
-    expect(Object.keys(r.value).sort()).toEqual(['createdAt', 'expiresAt', 'id', 'mode', 'operations', 'rationale', 'summary', 'text']);
+    expect(Object.keys(r.value).sort()).toEqual(['createdAt', 'expiresAt', 'id', 'mode', 'operations', 'rationale', 'summary', 'text', 'types']);
     const text = JSON.stringify(r.value);
     for (const leak of ['usage', 'inputTokens', 'outputTokens', 'attempts', 'system', 'categories>', 'user-u', 'graphId', 'demo-model', '<note>']) expect(text, leak).not.toContain(leak);
     expect(Object.isFrozen(r.value)).toBe(true);

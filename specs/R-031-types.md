@@ -1,6 +1,6 @@
 # Types: What Kind of Thing a Fact Is, and Done — Specification
 
-**ID:** R-031. **Status: confirmed by the owner 2026-12-30, with its plan (Y1 and Y2, T-456 to T-480) and the two earlier decisions it changes; proposed 2026-12-26; D30 to D33 settled 2026-12-29. Nothing is built.** It replaces the first draft of this spec, "Open Issues and Done" (2026-12-24), and takes it in. D1 to D6, D29 and the principle are the owner's (2026-12-24 to 29); the rest is proposed. Its companion is Amendment 1 of [R-025](R-025-verbs-and-resolution.md) (a readable Pulse, and "not for me, this time"), whose Part 1 is built first, as the buttons here live in its Details. **The payment ledger is not in this spec**; it gets its own afterwards.
+**ID:** R-031. **Status: confirmed by the owner 2026-12-30, with its plan (Y1 and Y2, T-456 to T-480) and the two earlier decisions it changes; proposed 2026-12-26; D30 to D33 settled 2026-12-29. Y1, the types and the lists, is built (T-456 to T-469, T-484); Y2, Done, is not.** It replaces the first draft of this spec, "Open Issues and Done" (2026-12-24), and takes it in. D1 to D6, D29 and the principle are the owner's (2026-12-24 to 29); the rest is proposed. Its companion is Amendment 1 of [R-025](R-025-verbs-and-resolution.md) (a readable Pulse, and "not for me, this time"), whose Part 1 is built first, as the buttons here live in its Details. **The payment ledger is not in this spec**; it gets its own afterwards.
 
 ## Principle (owner, 2026-12-24)
 
@@ -57,6 +57,7 @@ This spec gives each fact one **type** from a short fixed list. A **category** s
 | D31 | **Owner (2026-12-29): a plain price is a `note`** ("Yoga costs £8 a class"). Money is a `payment` only when it is asked for, owed or paid. | `/payments` stays short and can be trusted. |
 | D32 | **Owner (2026-12-29): in a circle that repeats, "I've paid" is offered only on a fact of one edition.** A standing request has "Not for me" under More. The weekly version waits for Part 2 of R-025's Amendment 1. | One press would hide a standing request every week (seen at B6's hand check). |
 | D33 | **Owner (2026-12-29): the event is the fact that states the day, and it brings its time and place with it**, in lists and in checks. Code finds them by the subject part of the key ("quiz / date", "quiz / time"), among current facts the person may read, of the same edition or standing. | Since C1 a day and its time are separate facts, and "Sunday 21 March" without 7pm is half an answer. |
+| D34 | **Owner (2026-12-30): an amount asked for and the day to pay it by are one fact**, dated and due. A later payment ledger gives each payment an id of its own. | Filed apart, one request was two rows in `/payments`, and paying one left the other. |
 
 **Two earlier decisions change (confirmed by the owner, 2026-12-30).** R-009 kept tasks and actions out of the brain; the owner relaxed that on 2026-10-22 for follow-up actions with no deadline, and this goes further. R-028 D16 left out an open or done state on facts; this adds it.
 
@@ -109,7 +110,7 @@ When two fit: money asked for, owed or paid makes it a `payment` (a plain price 
 | TY-AC-13 | On the paid run, nothing is closed that the notes do not settle. Wrong types and categories named after a kind are counted and explained to the owner. |
 | TY-AC-14 | Given the owner's five yoga messages sent one at a time, `/summary` gives Friday, 7pm, 45 minutes, the village hub at Christ Church, a water bottle and the mats, and says the day changed from Thursday. |
 
-## Threats and controls (covering tests to be named when built)
+## Threats and controls (what Y1 built is reviewed below, with its tests)
 
 | Threat | Control |
 |--------|---------|
@@ -119,6 +120,33 @@ When two fit: money asked for, owed or paid makes it a `payment` (a plain price 
 | Someone without the right closes a team's task | The role is checked in code, for the button and for a note (D5, TY-05). |
 | A list or a link shows a hidden fact | Every read goes through the person's own view of the circle (R-030 D15, D23). |
 | Two people act at once | One atomic write, checked against the preview (TY-03). |
+
+## Review of Y1 (T-469, 2026-12-30)
+
+Only what Y1 built; the threats of closing (D12 to D15) are reviewed with Y2. A test holds each name below.
+
+| Threat | Covered by |
+|--------|------------|
+| A wrong type hides a thing from its list, and the list is trusted | Shown and correctable before filing and after: `src/caci/fact-types.test.ts` — "the preview numbers the facts with their types, and the approval may change one"; `web/chat-verbs-page.test.mjs` — "choosing sends nothing until the button is pressed; then the buttons follow the new type wherever the fact is cited, and the focus stays"; `src/service/types-end-to-end.test.ts` — "a team files its issues, corrects a kind before and after filing, and finds each in its list with no model, after a restart too". Measured on Opus: 38 of 38 |
+| The model writes a state, or files into the system's index | Refused by name: `src/llm/capabilities/categorise/guard.test.ts` — "is only for facts, and the fields of a closed fact are the system"; the index is hidden: `src/caci/fact-types.test.ts` — "neither filing nor an answer is told of it, even when the words match its name" |
+| Someone without the right changes what a fact is for everyone | The role is checked in code, before the fact is looked for: `src/caci/fact-types.test.ts` — "a member and an observer are refused, for a real fact and a made-up one alike; nothing changes"; `src/caci/fact-types.test.ts` — "a stranger gets the made-up-circle answer, and someone signed out is told so" |
+| An agent changes a type | No tool offers it: `src/agent/tools.test.ts` — "cannot be changed by an agent: no tool offers it, even to a key that may resolve, and a type sent with one is refused by name" |
+| A list, its total, a page or an event's place shows a hidden fact | Every read goes through the person's own view: `src/caci/fact-list.test.ts` — "in an individual circle a member gets what is for them, and neither the total nor a page hints at the rest"; `src/caci/fact-list.test.ts` — "a cursor is good only for the person, the list and the brain it was given for"; `src/caci/companions.test.ts` — "each event carries them; other lists do not; a member of an individual circle gets none that is not for them" |
+| A list leaves something out without saying so | `src/caci/fact-list.test.ts` — "in 5,000 facts every open task is reached by paging, the oldest included, once each"; `src/caci/fact-list.test.ts` — "a fact filed between two pages repeats none and hides none" |
+| Two people act at once, and the index and the fact disagree | One write: `src/app/type-links.test.ts` — "moves the index links with the type in one write, and leaves the rest of the fact alone"; `src/app/type-links.test.ts` — "a fact deleted since the preview is not brought back by leaving the index" |
+| A new field of the reply makes the model skip another without a word (it happened: T-484) | What every fact needs is first and required: `src/llm/capabilities/categorise/prompt.test.ts` — "what a fact must have is listed before what it may have, in every kind of brain, as a model cannot go back to a property it passed (T-484)"; the evaluation judges dates: `dev/brain-eval/types.test.mjs` — "checks the date when it is stated, on the same fact as the type: a deadline filed apart from its amount does not count" |
+
+| ID | Checked by |
+|----|------------|
+| TY-AC-01 | `src/service/types-end-to-end.test.ts` — "a team files its issues, corrects a kind before and after filing, and finds each in its list with no model, after a restart too"; on Opus: the eight issues are open tasks, the definition and the place notes |
+| TY-AC-02 | `src/caci/fact-list.test.ts` — "twenty requests filed under different subjects are all in one list (TY-AC-02)"; on Opus: twenty requests, twenty open payments |
+| TY-AC-03 | `src/caci/fact-list.test.ts` — "in 5,000 facts every open task is reached by paging, the oldest included, once each" |
+| TY-AC-08 | For types: `src/caci/fact-types.test.ts` — "a member and an observer are refused, for a real fact and a made-up one alike; nothing changes". Closing and reopening: Y2 |
+| TY-AC-09 | `src/caci/fact-list.test.ts` — "in an individual circle a member gets what is for them, and neither the total nor a page hints at the rest" |
+| TY-AC-11 | `src/service/types-end-to-end.test.ts` — "a team files its issues, corrects a kind before and after filing, and finds each in its list with no model, after a restart too" |
+| TY-AC-12 | For the list: `src/service/types-end-to-end.test.ts` — "a team files its issues, corrects a kind before and after filing, and finds each in its list with no model, after a restart too" |
+
+**Not covered, with the reason.** The paid runs are one repeat of invented notes in shared circles: filing in an **individual** circle has not been run on Opus since types, though its reply schema changed most. C1's choir corrections ran on 2026-12-30 with the model comparison: 4 of 4 on Opus.
 
 ## Residual risks
 

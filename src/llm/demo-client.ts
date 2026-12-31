@@ -6,6 +6,7 @@ import { checkRequest } from './request-check.js';
 import { datesInWindow, explicitDateIn } from './demo-dates.js';
 import { parseFactDate } from './fact-dates.js';
 import { occurrenceProblem, type EditionContext } from './fact-editions.js';
+import type { FactType } from './fact-types.js';
 
 // A model that costs nothing and sends nothing anywhere. It reads the real prompt the categoriser builds
 // (the note's id, the note, the existing categories) and answers with a simple, deterministic rule: link
@@ -161,6 +162,29 @@ function dateOf(text: string, today: string | undefined): { when?: string; due?:
 
 const MONTHS = Object.freeze(['january', 'february', 'march', 'april', 'may', 'june', 'july', 'august', 'september', 'october', 'november', 'december']);
 
+const AMOUNT = /[£$€]\s?\d/u;
+const SETTLED = /\b(?:has|have|had|was|were|is|are|been)\s+(?:now\s+|already\s+|all\s+)?paid\b/iu;
+const UNPAID = /\b(?:unpaid|(?:not|never)\s+(?:yet\s+|been\s+|yet\s+been\s+)?paid)\b/iu;
+const ASKS_MONEY = /\b(?:pay|pays|payable|owes?|owed|due|deposit|balance|transfer|send|settle|chip in|money to)\b/iu;
+const TO_DO = /\b(?:needs? to|needs? \w+ing|must|to-?do|still to|remember to|deadline|due)\b/iu;
+const LIST_OF_WORK = /\b(?:issues|tasks|to-?do|to be (?:done|resolved|sorted|arranged))\b/iu;
+
+/**
+ * A fact's type for the demo model (R-031 TY-11), by a few plain words, as the controls ask the real model: money asked for, owed or paid;
+ * an open question; something to do, or a line of a list of issues; something on a day. Anything else, a "maybe" and a plain price
+ * included, is a note and gets no type.
+ */
+function kindOf(text: string, note: string, dated: { when?: string; due?: true }): { type?: FactType; open?: true } {
+  if (/^\W*(?:maybe|perhaps|one day)\b/iu.test(text)) return {};
+  if (UNPAID.test(text)) return { type: 'payment', open: true };
+  if (SETTLED.test(text)) return { type: 'payment' };
+  if ((AMOUNT.test(text) && ASKS_MONEY.test(text)) || /\bplease pay\b/iu.test(text)) return { type: 'payment', open: true };
+  if (/\?\s*$/u.test(text)) return { type: 'question' };
+  if (TO_DO.test(text) || (/^[*•-]\s/u.test(text) && LIST_OF_WORK.test(note))) return { type: 'task' };
+  if ((dated.when !== undefined && dated.due !== true) || /\bevery (?:mon|tues|wednes|thurs|fri|satur|sun)day\b/iu.test(text)) return { type: 'event' };
+  return {};
+}
+
 /**
  * A fact's level for the demo model in a brain that repeats (R-029 D5, D10): standing for a few words ("every", "for good", "from
  * March", the month the change starts after today), else about one edition, named only when a yearly fact names a year it may be.
@@ -200,6 +224,7 @@ export function demoReply(request: ModelRequest): JsonObject | undefined {
   const ops: JsonObject[] = facts.map((fact, i) => {
     const words = fact.text.trim().split(/\s+/).filter(Boolean);
     const key = withKeys ? reuseKey(fact, existing) : undefined;
+    const dated = dateOf(fact.text, today);
     return {
       op: 'upsertNode',
       partition: 'item',
@@ -212,7 +237,9 @@ export function demoReply(request: ModelRequest): JsonObject | undefined {
         ...(/\b(confirmed|final)\b/iu.test(fact.text) ? { confirmed: true } : {}),
         // R-028 D13: the stand-in dates a fact by the first explicit date it names (only when told today), and marks it due for a
         // few words, as the controls ask the real model to
-        ...dateOf(fact.text, today),
+        ...dated,
+        // R-031 TY-11: what kind of thing the fact is, by a few plain words, as the controls ask the real model to
+        ...kindOf(fact.text, note, dated),
         // R-030 D11: the stand-in says who the fact is for by a few words, as the controls ask the real model to
         ...(audiences ? { for: whoFor(fact.text) } : {}),
         // R-029 D5: the stand-in says whether the fact is standing or names its edition, as the controls ask the real model to

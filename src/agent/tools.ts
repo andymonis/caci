@@ -1,5 +1,6 @@
 import type { CaciError } from '../caci/index.js';
 import type { Result } from '../graph_store/index.js';
+import { factTypeOf, isOpenFact } from '../llm/index.js';
 import type { Provenance, Scope } from '../scopes/index.js';
 import type { AgentView } from './view.js';
 
@@ -40,17 +41,17 @@ const limitSchema = (max: number, dflt: number) => ({ type: 'integer', minimum: 
 
 const TOOLS: readonly AgentToolInfo[] = Object.freeze([
   { name: 'list_brains', title: 'List brains', description: "The brains this access covers: the person's own notes and the circles they share, each with the person's role. Start here to learn the values for 'scope'.", inputSchema: { type: 'object', properties: {}, additionalProperties: false } },
-  { name: 'search_facts', title: 'Search facts', description: 'Find the facts in one brain that share words with some text, most relevant first, each with when and (in a circle) who entered it.', inputSchema: { type: 'object', properties: { scope: scopeSchema, text: { type: 'string', maxLength: 500, description: 'The words to look for.' }, limit: limitSchema(50, 20) }, required: ['scope', 'text'], additionalProperties: false } },
-  { name: 'get_fact', title: 'Get a fact', description: 'One fact by id: what it says, the categories it is filed under, and where it came from (who entered it, when, and the words as typed where still kept). Also works for a fact that was replaced later.', inputSchema: { type: 'object', properties: { scope: scopeSchema, id: { type: 'string', maxLength: 256, description: 'The fact id from another tool.' } }, required: ['scope', 'id'], additionalProperties: false } },
+  { name: 'search_facts', title: 'Search facts', description: 'Find the facts in one brain that share words with some text, most relevant first, each with its type (note, task, question, event or payment), open when it is still to be done, answered or paid, and when and (in a circle) who entered it.', inputSchema: { type: 'object', properties: { scope: scopeSchema, text: { type: 'string', maxLength: 500, description: 'The words to look for.' }, limit: limitSchema(50, 20) }, required: ['scope', 'text'], additionalProperties: false } },
+  { name: 'get_fact', title: 'Get a fact', description: 'One fact by id: what it says, its type (note, task, question, event or payment), open when it is still to be done, answered or paid, the categories it is filed under, and where it came from (who entered it, when, and the words as typed where still kept). Also works for a fact that was replaced later.', inputSchema: { type: 'object', properties: { scope: scopeSchema, id: { type: 'string', maxLength: 256, description: 'The fact id from another tool.' } }, required: ['scope', 'id'], additionalProperties: false } },
   { name: 'browse', title: 'Browse a brain', description: "Without 'category', the brain's categories with how many facts each holds; with it, the facts in that category. Paged: pass next_cursor back to continue.", inputSchema: { type: 'object', properties: { scope: scopeSchema, category: { type: 'string', maxLength: 256, description: 'A category id from an earlier browse.' }, limit: limitSchema(100, 50), cursor: { type: 'string', maxLength: 1000, description: 'next_cursor from the previous answer.' } }, required: ['scope'], additionalProperties: false } },
   { name: 'changes', title: 'Changes since a time', description: 'What changed in one brain after a time, newest first: facts added, replaced or removed, and the words typed. A pull: nothing is sent to you. The change log is kept for a limited time.', inputSchema: { type: 'object', properties: { scope: scopeSchema, since: { type: 'string', maxLength: 40, description: 'An ISO 8601 date or date and time, for example 2026-11-01T09:00:00Z. Only strictly newer changes come back.' }, limit: limitSchema(100, 50), cursor: { type: 'string', maxLength: 1000, description: 'next_cursor from the previous answer.' } }, required: ['scope', 'since'], additionalProperties: false } },
 ]);
 const PULSE: AgentToolInfo = Object.freeze({ name: 'pulse', title: 'Attention check', description: "Ask CaCi's own model for a short, focused check: what needs attention this week ('pulse'), this month ('coming-up') or this year ('long-range'). Silent when nothing does. This spends CaCi's model and counts against the person's hourly allowance.", inputSchema: { type: 'object', properties: { check: { type: 'string', enum: ['pulse', 'coming-up', 'long-range'] }, scope: { type: 'string', description: "Optional: 'personal' or 'circle:<id>'. Left out, every brain this access covers is read." }, time_zone: { type: 'string', maxLength: 64, description: "The person's IANA time zone, for example Europe/London. Default UTC." } }, required: ['check'], additionalProperties: false } });
 
 const RESOLVE_TOOLS: readonly AgentToolInfo[] = Object.freeze([
-  { name: 'resolve_fact', title: 'Mark a fact as dealt with', description: "Apply a verb to one fact for the person, by its exact id (from pulse, get_fact or search_facts): 'clear' means they have dealt with it, 'pay' means they say they paid it outside CaCi (CaCi pays nothing). In a circle this hides the fact from this person's own checks only; others still see it and nothing in the circle changes. In the person's own notes 'clear' deletes the fact. An agent cannot use 'remove'.", inputSchema: { type: 'object', properties: { scope: scopeSchema, id: { type: 'string', maxLength: 256, description: 'The fact id.' }, verb: { type: 'string', maxLength: 20, description: "'clear' (they have dealt with it) or 'pay' (they say they paid it). 'remove' is not available to an agent." } }, required: ['scope', 'id', 'verb'], additionalProperties: false } },
+  { name: 'resolve_fact', title: 'Mark a fact as dealt with', description: "Apply a verb to one fact for the person, by its exact id (from pulse, get_fact or search_facts): 'clear' means they have dealt with it, 'paid' means they say they paid it outside CaCi (CaCi pays nothing). In a circle this hides the fact from this person's own checks only; others still see it and nothing in the circle changes. In the person's own notes 'clear' deletes the fact. An agent cannot use 'remove'.", inputSchema: { type: 'object', properties: { scope: scopeSchema, id: { type: 'string', maxLength: 256, description: 'The fact id.' }, verb: { type: 'string', maxLength: 20, description: "'clear' (they have dealt with it) or 'paid' (they say they paid it). 'remove' is not available to an agent." } }, required: ['scope', 'id', 'verb'], additionalProperties: false } },
   { name: 'unresolve_fact', title: 'Take back a resolution', description: "Take back the person's own resolution of a fact, so it appears in their checks again. Harmless when there was none.", inputSchema: { type: 'object', properties: { scope: scopeSchema, id: { type: 'string', maxLength: 256, description: 'The fact id.' } }, required: ['scope', 'id'], additionalProperties: false } },
-  { name: 'resolutions', title: 'List resolutions', description: "The facts the person has dealt with, with the verb and when: ids only, never the facts' words. A 'pay' here is the person's own statement that they paid. Paged: pass next back as after_scope and after_id.", inputSchema: { type: 'object', properties: { limit: limitSchema(100, 50), after_scope: scopeSchema, after_id: { type: 'string', maxLength: 256, description: 'With after_scope: continue after this fact (the next of the previous answer).' } }, additionalProperties: false } },
+  { name: 'resolutions', title: 'List resolutions', description: "The facts the person has dealt with, with the verb and when: ids only, never the facts' words. A 'paid' here is the person's own statement that they paid. Paged: pass next back as after_scope and after_id.", inputSchema: { type: 'object', properties: { limit: limitSchema(100, 50), after_scope: scopeSchema, after_id: { type: 'string', maxLength: 256, description: 'With after_scope: continue after this fact (the next of the previous answer).' } }, additionalProperties: false } },
 ]);
 
 const keyOf = (p: Provenance | undefined): string => (p === undefined || p.kind === 'personal' ? 'personal' : `circle:${p.circleId}`);
@@ -62,8 +63,11 @@ const iso = (ms: unknown): string | undefined => {
 };
 const person = (by: { username: string; displayName: string } | undefined) => (by === undefined ? undefined : { username: by.username, display_name: by.displayName });
 const compact = <T extends Record<string, unknown>>(o: T): T => Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined)) as T;
-/** The facts' data, without the stamps that name a person by their internal id: who entered a fact is given as a name instead. */
-const cleanData = (data: Record<string, unknown>): Record<string, unknown> => Object.fromEntries(Object.entries(data).filter(([k]) => k !== 'contributedBy' && k !== 'contributedAt'));
+/** The facts' data, without the stamps that name a person by their internal id (who entered a fact is given as a name instead) and without the type, which is given beside it. */
+const cleanData = (data: Record<string, unknown>): Record<string, unknown> => Object.fromEntries(Object.entries(data).filter(([k]) => k !== 'contributedBy' && k !== 'contributedAt' && k !== 'type' && k !== 'open'));
+/** What kind of thing a fact is, and `open` while it is still to be done, answered or paid (R-031 D26). Data that was cut away entirely does not say. */
+const kindOf = (f: { readonly data: Record<string, unknown>; readonly dataTruncated?: true }): { type?: string; open?: true } =>
+  f.dataTruncated === true && Object.keys(f.data).length === 0 ? {} : { type: factTypeOf(f.data), ...(isOpenFact(f.data) ? { open: true as const } : {}) };
 
 const FIXED_FAILURE = 'the service could not complete the request';
 function failure(error: CaciError): string {
@@ -132,7 +136,7 @@ export function createAgentTools(view: AgentView): AgentTools {
       const limit = limitArg(a.limit, 50);
       const r = unwrap(await view.read.searchFacts(bearer, { text: textArg(a.text, 'text', 500), scope, ...(limit === undefined ? {} : { limit }) }));
       if (!r.ok) return r.result;
-      return done({ brain: brainOf(r.value.scope), facts: r.value.items.map((h) => compact({ id: h.id, title: h.title, summary: h.summary, key: h.key, entered_at: iso(h.at), entered_by: person(h.by) })) });
+      return done({ brain: brainOf(r.value.scope), facts: r.value.items.map((h) => compact({ id: h.id, title: h.title, summary: h.summary, key: h.key, type: h.type, open: h.open, entered_at: iso(h.at), entered_by: person(h.by) })) });
     },
 
     async get_fact(bearer, raw) {
@@ -147,7 +151,7 @@ export function createAgentTools(view: AgentView): AgentTools {
         : undefined;
       if (item.ok) {
         const d = item.value;
-        return done({ brain: brainOf(d.scope), fact: compact({ id: d.item.id, data: cleanData(d.item.data), data_truncated: d.item.dataTruncated, filed_under: d.categories.map((c) => compact({ id: c.id, name: c.name, weight: c.weight })), more_categories: d.moreCategories }), current: true, source: sourceData });
+        return done({ brain: brainOf(d.scope), fact: compact({ id: d.item.id, ...kindOf(d.item), data: cleanData(d.item.data), data_truncated: d.item.dataTruncated, filed_under: d.categories.map((c) => compact({ id: c.id, name: c.name, weight: c.weight })), more_categories: d.moreCategories }), current: true, source: sourceData });
       }
       if (!source.ok) return fail(failure(item.error));
       return done({ brain: brainOf(source.value.scope), fact: compact({ id, title: source.value.fact.title, summary: source.value.fact.summary }), current: false, source: sourceData });
@@ -166,7 +170,7 @@ export function createAgentTools(view: AgentView): AgentTools {
       }
       const r = unwrap(await view.read.categoryItems(bearer, textArg(a.category, 'category', 256), page, scope));
       if (!r.ok) return r.result;
-      return done({ brain: brainOf(r.value.scope), category: compact({ id: r.value.category.id, name: r.value.category.name }), facts: r.value.items.map((f) => compact({ id: f.id, data: cleanData(f.data), data_truncated: f.dataTruncated })), next_cursor: r.value.nextCursor });
+      return done({ brain: brainOf(r.value.scope), category: compact({ id: r.value.category.id, name: r.value.category.name }), facts: r.value.items.map((f) => compact({ id: f.id, ...kindOf(f), data: cleanData(f.data), data_truncated: f.dataTruncated })), next_cursor: r.value.nextCursor });
     },
 
     async changes(bearer, raw) {
@@ -215,7 +219,7 @@ export function createAgentTools(view: AgentView): AgentTools {
       const r = unwrap(await view.read.status(bearer, { check: a.check, ...(scope === undefined ? {} : { scope }), ...(a.time_zone === undefined ? {} : { timeZone: a.time_zone }) }));
       if (!r.ok) return r.result;
       const v = r.value;
-      return done({ headline: v.headline, nothing: v.nothing, points: v.points.map((p) => ({ text: p.text, from: p.sources.map(brainOf), facts: p.facts.map((f) => ({ brain: brainOf(f.scope), id: f.id })) })), generated_at: iso(v.generatedAt), notes_read: v.entriesUsed, notes_left_out: v.entriesLeftOut, notes_resolved: v.entriesResolved });
+      return done({ headline: v.headline, nothing: v.nothing, points: v.points.map((p) => ({ text: p.text, from: p.sources.map(brainOf), facts: p.facts.map((f) => compact({ brain: brainOf(f.scope), id: f.id, type: f.type, open: f.open })) })), generated_at: iso(v.generatedAt), notes_read: v.entriesUsed, notes_left_out: v.entriesLeftOut, notes_resolved: v.entriesResolved });
     },
   };
 

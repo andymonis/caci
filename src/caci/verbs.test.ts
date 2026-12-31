@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { defaultVerbs, parseVerbs } from './verbs.js';
+import { defaultVerbs, parseVerbs, QUICK_COMMANDS } from './verbs.js';
 
 const file = (verbs: unknown[], extra: Record<string, unknown> = {}): string => JSON.stringify({ verbs, ...extra });
-const good = { name: 'pay', effect: 'clear', help: 'Mark this as paid.' };
+const good = { name: 'paid', effect: 'clear', help: 'Mark this as paid.' };
 const problems = (text: string): readonly string[] => {
   const r = parseVerbs(text);
   if (r.ok) throw new Error('expected problems');
@@ -14,7 +14,7 @@ describe('parsing the verbs file (R-025 D9)', () => {
     const r = parseVerbs(file([good, { name: 'remove-all', effect: 'remove', help: ' Remove it. ' }]));
     expect(r.ok).toBe(true);
     if (!r.ok) return;
-    expect(r.value.list.map((v) => v.name)).toEqual(['pay', 'remove-all']);
+    expect(r.value.list.map((v) => v.name)).toEqual(['paid', 'remove-all']);
     expect(r.value.get('remove-all')).toEqual({ name: 'remove-all', effect: 'remove', help: 'Remove it.' });
     expect(r.value.get('nope')).toBeUndefined();
     expect(r.value.get('__proto__')).toBeUndefined();
@@ -25,7 +25,7 @@ describe('parsing the verbs file (R-025 D9)', () => {
     const { readFileSync } = await import('node:fs');
     const r = parseVerbs(readFileSync(new URL('../../controls/verbs.json', import.meta.url), 'utf8'));
     expect(r.ok && r.value.list).toEqual(defaultVerbs().list);
-    expect(defaultVerbs().list.map((v) => [v.name, v.effect])).toEqual([['clear', 'clear'], ['pay', 'clear'], ['remove', 'remove']]);
+    expect(defaultVerbs().list.map((v) => [v.name, v.effect])).toEqual([['clear', 'clear'], ['paid', 'clear'], ['remove', 'remove']]);
   });
 
   it('refuses text that is not JSON or not an object, naming the file', () => {
@@ -45,7 +45,7 @@ describe('parsing the verbs file (R-025 D9)', () => {
   });
 
   it('refuses a bad name, effect or help and reports every problem at once', () => {
-    for (const name of ['', 'Pay', 'pay now', 'a'.repeat(21), '/pay', 'pay_', 7, null]) {
+    for (const name of ['', 'Pay', 'pay now', 'a'.repeat(21), '/paid', 'pay_', 7, null]) {
       expect(problems(file([{ ...good, name }]))[0]).toContain('"name" must be 1 to 20 characters');
     }
     for (const effect of ['delete', 'Clear', '', 1, undefined]) {
@@ -57,9 +57,14 @@ describe('parsing the verbs file (R-025 D9)', () => {
     expect(problems(file([{ name: 'A', effect: 'x', help: '' }, 5])).length).toBe(4);
   });
 
+  it('refuses the name of a quick command, so a verb and a list cannot be mistaken (R-031 D20)', () => {
+    for (const name of QUICK_COMMANDS) expect(problems(file([good, { ...good, name }]))).toEqual([`verbs.json: verb 2: the name "${name}" is one of the quick commands (/tasks, /questions, /payments, /events, /help); choose another`]);
+    expect(parseVerbs(file([{ ...good, name: 'pay' }])).ok).toBe(true); // an operator's own file with the old name still loads
+  });
+
   it('refuses a name used twice and a verb that is not an object', () => {
-    expect(problems(file([good, good]))).toEqual(['verbs.json: verb 2: the name "pay" is used twice']);
-    expect(problems(file([good, 'pay']))).toEqual(['verbs.json: verb 2 must be an object']);
+    expect(problems(file([good, good]))).toEqual(['verbs.json: verb 2: the name "paid" is used twice']);
+    expect(problems(file([good, 'paid']))).toEqual(['verbs.json: verb 2 must be an object']);
   });
 
   it('takes an optional button label of one line, 1 to 30 characters; without one there is none (R-025 A7)', () => {
@@ -70,8 +75,14 @@ describe('parsing the verbs file (R-025 D9)', () => {
     for (const label of ['', '  ', 'x'.repeat(31), 'two\nlines', 5, null]) expect(problems(file([{ ...good, label }]))[0]).toContain('verbs.json: verb 1: "label" must be one line');
   });
 
-  it('the shipped labels: no button for pay (R-025 A1)', () => {
-    expect(defaultVerbs().list.map((v) => [v.name, v.label])).toEqual([['clear', 'Not for me'], ['pay', undefined], ['remove', 'Remove for everyone']]);
+  it('the shipped labels: a paid button for payments only (R-031 D17)', () => {
+    expect(defaultVerbs().list.map((v) => [v.name, v.label, v.for])).toEqual([['clear', 'Not for me', undefined], ['paid', "I've paid", 'payment'], ['remove', 'Remove for everyone', undefined]]);
+  });
+
+  it('takes "for" only as payment, and only on a verb that clears', () => {
+    const r = parseVerbs(file([{ ...good, for: 'payment' }, { ...good, name: 'plain' }]));
+    expect(r.ok && r.value.list.map((v) => v.for)).toEqual(['payment', undefined]);
+    for (const entry of [{ ...good, for: 'task' }, { ...good, for: '' }, { ...good, for: null }, { ...good, effect: 'remove', for: 'payment' }]) expect(problems(file([entry]))).toEqual(['verbs.json: verb 1: "for" may only be "payment", on a verb whose effect is "clear", or left out']);
   });
 
   it('accepts exactly 20 characters in a name and 80 in a help line', () => {

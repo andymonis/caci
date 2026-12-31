@@ -5,6 +5,7 @@ import { createSqliteCircleStore, createSqliteEditionStore, createSqliteEntryNot
 import { createSqliteAdapter, GRAPH_APPLICATION_ID } from '../graph_store/adapters/sqlite/index.js';
 import { query, type JsonObject, type NodesOutput, type SubgraphOutput } from '../graph_store/index.js';
 import { createSqliteLedgerStore } from '../ledger/sqlite/index.js';
+import { factTypeOf, isOpenFact, type FactType } from '../llm/index.js';
 import { circleGraphId } from '../scopes/index.js';
 import { snapshotDatabase } from '../sqlite/snapshot.js';
 import { userGraphId } from '../users/index.js';
@@ -29,6 +30,9 @@ export interface ExportFact {
   readonly title?: string;
   readonly summary?: string;
   readonly key?: string;
+  /** What kind of thing it is (R-031 D7), and whether it is still to be done, answered or paid. */
+  readonly type: FactType;
+  readonly open?: true;
   /** The username of who entered it, when a circle's fact is stamped and the account still exists. */
   readonly author?: string;
   readonly at?: number;
@@ -174,6 +178,8 @@ export async function exportBrain(options: { readonly dataDir: string; readonly 
         ...(text(data?.['title']) === undefined ? {} : { title: text(data?.['title']) as string }),
         ...(text(data?.['summary']) === undefined ? {} : { summary: text(data?.['summary']) as string }),
         ...(text(data?.['key']) === undefined ? {} : { key: text(data?.['key']) as string }),
+        type: factTypeOf(data),
+        ...(isOpenFact(data) ? { open: true as const } : {}),
         ...(by === undefined ? {} : { author: by }),
         ...(typeof at === 'number' && Number.isSafeInteger(at) ? { at } : {}),
         ...(data?.['state'] === 'superseded'

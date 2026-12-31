@@ -1,21 +1,22 @@
-import { isCurrentFact, isEditionOp, isMonthOp, type ControllerError, type Controller, type EditionFiling, type PendingProposal, type ProposalSummary, type FactAudienceChoice, type FactEditionChoice, type FilingPeople } from '../app/index.js';
+import { isCurrentFact, isEditionOp, isMonthOp, isTypeOp, type ControllerError, type Controller, type EditionFiling, type PendingProposal, type ProposalSummary, type FactAudienceChoice, type FactEditionChoice, type FactTypeChoice, type FilingPeople, type Retyped } from '../app/index.js';
 import { err, ok, type JsonValue, type Result, type StorageAdapter } from '../graph_store/index.js';
 import { createRegistrationThrottle as createWindowLimiter, type Authenticated, type UserController } from '../users/index.js';
 import { entryNameKey, isEntryHandle, newEntryHandle, parseEntryName, type EntryStore } from '../circles/index.js';
-import { parseScope, PERSONAL, WHOLE, type Provenance, type ResolvedScope, type ScopeResolver, type ScopesError, type Scope } from '../scopes/index.js';
+import { isOrganiser, parseScope, PERSONAL, WHOLE, type Provenance, type ResolvedScope, type ScopeResolver, type ScopesError, type Scope } from '../scopes/index.js';
 import { createBrain, type BrainLimits, type BrainScope, type MineCategoryItemsPage, type MineCategoryPage, type MineItemDetail, type MineSummary } from './brain.js';
 import { createBrowser, pageOf, type CategoryItemsPage, type CategoryPage, type GraphSummary, type ItemDetail, type ItemView, type PageInput, type Where } from './browse.js';
-import { readApproval, type AudienceInput, type EditionInput } from './audience-input.js';
+import { readApproval, type AudienceInput, type EditionInput, type TypeInput } from './audience-input.js';
 import { caciError, type CaciError } from './errors.js';
 import type { ResolutionScope, ResolutionStore } from '../resolutions/index.js';
-import { readResolutionsPage, readResolveInput } from './resolve.js';
+import { readResolutionsPage, readResolveInput, readTypeInput } from './resolve.js';
 import type { Verbs } from './verbs.js';
+import { isStandingPayment, listFacts, readFactListInput, type FactListView, type HiddenLookup, type RepeatsLookup } from './fact-list.js';
 import { DEFAULT_SEARCH_RESULTS, MAX_SEARCH_RESULTS, searchFacts, type FactHit } from './search.js';
-import { askedEditions, createStatusContext, whereOf, type CheckWindow, type ResolvedLookup, type ScopeEdition, type StatusContextLimits } from './status-context.js';
+import { askedEditions, createStatusContext, whereOf, type CheckWindow, type FactKind, type ResolvedLookup, type ScopeEdition, type StatusContextLimits } from './status-context.js';
 import type { UsageRecorder } from './usage-recorder.js';
 import type { UsageScope } from '../usage/index.js';
 import { capText, newLedgerId, SUMMARY_MAX, TITLE_MAX, type LedgerEntry, type LedgerScope, type LedgerStore } from '../ledger/index.js';
-import type { Horizon, Llm } from '../llm/index.js';
+import type { FactType, Horizon, Llm } from '../llm/index.js';
 import { horizonWindow, isDay, isIndexCategoryId, isTimeZone, localDay, type StatusEdition } from '../llm/index.js';
 
 /** The longest note accepted: the categoriser's own limit, so a refusal here is clear and costs no model call. */
@@ -115,6 +116,8 @@ export interface ProposalView {
    * the brain's value; `{ choices: [{ conflict, use: "new" }] }` writes the note's. Absent when there are none.
    */
   readonly conflicts?: readonly ConflictView[];
+  /** What kind of thing each new fact is (R-031 D16), numbered from 1 in the order of the note. Approving may change it. */
+  readonly types: readonly TypeView[];
   /** Who will see each new fact (R-030 D13), numbered from 1 in the order of the note. Only for a circle whose members see only their own entries. */
   readonly audiences?: readonly AudienceView[];
   /** Each new fact's level (R-029 D5, D7), numbered from 1 in the order of the note. Only for a circle that repeats. */
@@ -123,6 +126,16 @@ export interface ProposalView {
   readonly newEditions?: readonly string[];
   /** The editions a fact may be given instead, oldest first (R-029 D5). Only for a circle that repeats. */
   readonly editionOptions?: readonly string[];
+}
+
+/** One new fact's type, as a person sees it before approving. */
+export interface TypeView {
+  readonly fact: number;
+  readonly title: string;
+  readonly summary: string;
+  readonly type: FactType;
+  /** For a payment: the money is still to be paid. */
+  readonly open?: true;
 }
 
 /** One new fact's level, as the organiser sees it before approving. */
@@ -245,6 +258,11 @@ export interface StatusFact {
   readonly id: string;
   readonly title: string;
   readonly summary: string;
+  /** What kind of thing it is, and whether it is still to be done, answered or paid (R-031 D17). */
+  readonly type: FactType;
+  readonly open?: true;
+  /** For a payment in a circle that repeats: it is about every edition, not one, so hiding it would hide every later one too (R-031 D32). */
+  readonly standing?: true;
 }
 
 /** A status as a person is allowed to see it: the short answer, where each point came from, and nothing about the plumbing. */
@@ -290,6 +308,14 @@ export interface ResolvedView {
   readonly result: 'hidden' | 'deleted';
 }
 
+/** A filed fact's type after a correction (R-031 D16); `changed` is false when it was that already. */
+export interface TypedView {
+  readonly fact: FactRef;
+  readonly type: FactType;
+  readonly open?: true;
+  readonly changed: boolean;
+}
+
 /** One of the person's own resolutions: ids, the verb and the time, never the fact's words (R-025 VR-NFR-01). */
 export interface ResolutionView {
   readonly fact: FactRef;
@@ -321,7 +347,8 @@ export interface CaciController {
    */
   /**
    * Writes the owner's pending proposal. `input` may be `{ choices: [{ conflict, use }] }` for a proposal with conflicts (R-027 D15), and
-   * `{ audiences: [{ fact, audience, entry? or name? }] }` to say who a new fact is for (R-030 D13): a `name` no entry has makes one. When
+   * `{ audiences: [{ fact, audience, entry? or name? }] }` to say who a new fact is for (R-030 D13): a `name` no entry has makes one, and
+   * `{ types: [{ fact, type, open? }] }` to say what kind of thing it is (R-031 D16). When a change of who or of the edition means
    * that changes what the note replaces or conflicts with, nothing is written and the answer is `PREVIEW_CHANGED`: `get` gives the new one.
    */
   approve(token: unknown, proposalId: unknown, input?: unknown): Promise<Result<ApprovedView, CaciError>>;
@@ -382,6 +409,18 @@ export interface CaciController {
   resolveFact(token: unknown, input: unknown): Promise<Result<ResolvedView, CaciError>>;
   /** Takes back the person's own resolution of a fact (`{ scope?, id }`); with none it changes nothing and answers the same way. */
   unresolveFact(token: unknown, input: unknown): Promise<Result<{ readonly fact: FactRef }, CaciError>>;
+  /**
+   * Every fact of one type the person may read (R-031 D18): `{ type, scope?, all?, timeZone?, limit?, cursor? }`, for `task`, `question`,
+   * `event` or `payment`. The scope is their own brain when left out, a circle, or `mine` for everything they can read. Open ones, and events
+   * not over, unless `all`. Dated first, soonest first, then the newest. It asks no model and writes nothing.
+   */
+  factsByType(token: unknown, input: unknown): Promise<Result<FactListView, CaciError>>;
+  /**
+   * Corrects the type of a filed fact for everyone (R-031 D16): `{ scope?, id, type, open? }`. For an owner or a manager of the circle, or
+   * the person in their own brain: another member is refused, after the read right, so a stranger gets the made-up-circle answer. Recorded
+   * in the change log as `updated`.
+   */
+  setFactType(token: unknown, input: unknown): Promise<Result<TypedView, CaciError>>;
   /** The vocabulary of verbs (R-025 D9): name, effect and help line of each, with its button's label if it has one (A7), for a signed-in person, so a screen can offer them. No other file's text and no one's data. */
   verbs(token: unknown): Promise<Result<{ readonly items: readonly { readonly name: string; readonly effect: 'clear' | 'remove'; readonly help: string; readonly label?: string }[] }, CaciError>>;
   /** One page of the person's own resolutions (`{ limit?, after? }`), in a fixed order. Nobody else's are ever listed. */
@@ -415,17 +454,23 @@ export function viewOf(proposal: PendingProposal, mode: 'demo' | 'anthropic', sc
     text: proposal.text,
     summary: proposal.summary,
     // the month links (R-028 D12) and the edition links (R-029 D12) are the system's index: the person sees the date and the level instead
-    operations: proposal.mutation.ops.filter((op) => !isMonthOp(op) && !isEditionOp(op)) as unknown as readonly JsonValue[],
+    operations: proposal.mutation.ops.filter((op) => !isMonthOp(op) && !isEditionOp(op) && !isTypeOp(op)) as unknown as readonly JsonValue[],
     ...(proposal.rationale === undefined ? {} : { rationale: proposal.rationale }),
     ...(scope === undefined || scope.kind === 'personal' ? {} : { scope }),
     ...(proposal.conflicts === undefined || proposal.conflicts.length === 0
       ? {}
       : { conflicts: Object.freeze(proposal.conflicts.map((c, i) => Object.freeze({ conflict: i + 1, kind: c.kind, current: Object.freeze({ title: c.current.title, summary: c.current.summary }), proposed: Object.freeze({ title: c.proposed.title, summary: c.proposed.summary }) }))) }),
+    types: Object.freeze(proposal.types.map((c, i) => typeView(proposal, c, i + 1))),
     ...(proposal.audiences === undefined ? {} : { audiences: Object.freeze(proposal.audiences.map((c, i) => audienceView(proposal, c, i + 1))) }),
     ...(proposal.editions === undefined ? {} : { editions: Object.freeze(proposal.editions.map((c, i) => editionView(proposal, c, i + 1))) }),
     ...(proposal.newEditions === undefined || proposal.newEditions.length === 0 ? {} : { newEditions: proposal.newEditions }),
     ...(proposal.editionOptions === undefined ? {} : { editionOptions: proposal.editionOptions }),
   });
+}
+
+function typeView(proposal: PendingProposal, c: FactTypeChoice, fact: number): TypeView {
+  const added = [...proposal.summary.facts, ...(proposal.withNew?.summary.facts ?? [])].find((f) => f.id === c.item);
+  return Object.freeze({ fact, title: added?.title ?? '', summary: added?.summary ?? '', type: c.type, ...(c.open === true ? { open: true as const } : {}) });
 }
 
 function editionView(proposal: PendingProposal, c: FactEditionChoice, fact: number): EditionLevelView {
@@ -557,6 +602,19 @@ export function createCaciController(init: CaciControllerInit): CaciController {
         ...proposal.summary.newItems.map((id) => ({ action: 'added' as const, kind: 'item' as const, subject: id, ...textOf('item', id) })),
       ];
       const result = await ledger.append(parts.map((p, i) => ({ id: newLedgerId(), at: at + i, scope, actor: userId, proposalId: proposal.id, ...p })));
+      if (!result.ok) reportLedger();
+    } catch {
+      reportLedger();
+    }
+  }
+  /** Records a corrected type (R-031 D24) as `updated`, saying what it was and is. Like every record of a change, it never undoes the change. */
+  async function recordRetype(where: { readonly userId: string; readonly scope: ResolutionScope }, done: Retyped): Promise<void> {
+    const ledger = init.ledger;
+    if (ledger === undefined) return;
+    const words = (t: Retyped['to']): string => (t.type === 'payment' ? `payment (${t.open === true ? 'to be paid' : 'already paid'})` : t.type);
+    try {
+      const scope: LedgerScope = where.scope.kind === 'circle' ? { kind: 'circle', circleId: where.scope.circleId } : { kind: 'personal', userId: where.userId };
+      const result = await ledger.append([{ id: newLedgerId(), at: clock(), scope, actor: where.userId, proposalId: `type-${newLedgerId()}`, action: 'updated', kind: 'item', subject: done.item.id, ...(done.item.title === undefined ? {} : { title: capText(done.item.title, TITLE_MAX) }), summary: `Type changed from ${words(done.from)} to ${words(done.to)}` }]);
       if (!result.ok) reportLedger();
     } catch {
       reportLedger();
@@ -706,18 +764,18 @@ export function createCaciController(init: CaciControllerInit): CaciController {
    * The brain a verb operation is about: the person's own (when no scope is given, or the personal scope), or one circle they may read,
    * checked now. A stranger, a non-member and a made-up circle all get the one not-found.
    */
-  async function factScope(token: unknown, given: unknown): Promise<Result<Where & { userId: string; scope: ResolutionScope; owner: boolean }, CaciError>> {
+  async function factScope(token: unknown, given: unknown): Promise<Result<Where & { userId: string; scope: ResolutionScope; owner: boolean; organiser: boolean }, CaciError>> {
     const me = await whoIs(token);
     if (!me.ok) return me;
     const userId = me.value.user.id;
-    if (given === undefined) return ok({ userId, graphId: me.value.graphId, reader: WHOLE.reader, scope: Object.freeze({ kind: 'personal' as const }), owner: true });
+    if (given === undefined) return ok({ userId, graphId: me.value.graphId, reader: WHOLE.reader, scope: Object.freeze({ kind: 'personal' as const }), owner: true, organiser: true });
     const parsed = parseScope(given);
     if (!parsed.ok) return err(scopeProblem(parsed.error));
-    if (parsed.value.kind === 'personal') return ok({ userId, graphId: me.value.graphId, reader: WHOLE.reader, scope: Object.freeze({ kind: 'personal' as const }), owner: true });
+    if (parsed.value.kind === 'personal') return ok({ userId, graphId: me.value.graphId, reader: WHOLE.reader, scope: Object.freeze({ kind: 'personal' as const }), owner: true, organiser: true });
     if (scopes === undefined) return err(noCircle());
     const resolved = await scopes.resolve(token, parsed.value, 'read');
     if (!resolved.ok) return err(scopeProblem(resolved.error));
-    return ok({ userId, graphId: resolved.value.graphId, reader: resolved.value.reader, scope: Object.freeze({ kind: 'circle' as const, circleId: parsed.value.circleId }), owner: resolved.value.role === 'owner' });
+    return ok({ userId, graphId: resolved.value.graphId, reader: resolved.value.reader, scope: Object.freeze({ kind: 'circle' as const, circleId: parsed.value.circleId }), owner: resolved.value.role === 'owner', organiser: isOrganiser(resolved.value.role) });
   }
 
   /** A browse result with the circle it came from (nothing is added for the personal brain). */
@@ -744,6 +802,21 @@ export function createCaciController(init: CaciControllerInit): CaciController {
     const after = await capture.reviseEditions(id, next);
     if (!after.ok) return gone(after.error) ?? (after.error.source === 'app' && after.error.error.code === 'INVALID_INPUT' ? wrong(after.error.error.message) : after.error);
     return consequences(before) === consequences(after.value) ? undefined : caciError('PREVIEW_CHANGED', 'that changes what this note replaces or conflicts with: read the preview again, then approve');
+  }
+
+  /** A person's types for some new facts (R-031 D16): applied by the capture controller, which writes nothing. It never changes what the note replaces. */
+  async function changeTypes(id: string, changes: readonly TypeInput[]): Promise<CaciError | undefined> {
+    const facts = capture.get(id)?.types;
+    if (facts === undefined) return expired();
+    const wrong = (message: string): CaciError => caciError('INVALID_INPUT', message, { field: 'types' });
+    const next: FactTypeChoice[] = [];
+    for (const c of changes) {
+      const item = facts[c.fact - 1]?.item;
+      if (item === undefined) return wrong(`fact must be a number from 1 to ${facts.length}`);
+      next.push({ item, type: c.type, ...(c.open === true ? { open: true as const } : {}) });
+    }
+    const after = await capture.reviseTypes(id, next);
+    return after.ok ? undefined : (gone(after.error) ?? after.error);
   }
 
   async function changeAudiences(id: string, h: Held, changes: readonly AudienceInput[]): Promise<CaciError | undefined> {
@@ -970,10 +1043,11 @@ export function createCaciController(init: CaciControllerInit): CaciController {
           window = { fromDay: w.value.fromDay, toDay: w.value.toDay };
         }
         // R-029 D12: which scopes repeat, and the edition a request is about when it names none; one that cannot be read is answered as before
+        const unsure = new Set<ResolvedScope>(); // whether it repeats could not be read
         const editions = await Promise.all(
           all.value.map(async (r) => {
             if (r.scope.kind !== 'circle' || init.editions === undefined) return undefined;
-            const filing = await init.editions.filing(r.scope.circleId, clock(), timeZone).catch(() => undefined);
+            const filing = await init.editions.filing(r.scope.circleId, clock(), timeZone).catch(() => (unsure.add(r), undefined));
             return filing === undefined ? undefined : ({ current: filing.current, repeats: filing.repeats, today: localDay(clock(), timeZone) } satisfies ScopeEdition);
           }),
         );
@@ -996,6 +1070,7 @@ export function createCaciController(init: CaciControllerInit): CaciController {
         }
         if (!answered.ok) return err({ source: 'llm' as const, error: answered.error });
         const provenance = context.value.provenance;
+        const repeats = new Set(all.value.flatMap((r, i) => (r.scope.kind === 'circle' && (editions[i] !== undefined || unsure.has(r)) ? [r.scope.circleId] : [])));
         const points = answered.value.points.map((p) => {
           const seen = new Set<string>();
           const sources: Provenance[] = [];
@@ -1008,7 +1083,8 @@ export function createCaciController(init: CaciControllerInit): CaciController {
             const factKey = JSON.stringify([where.kind === 'personal' ? '' : where.circleId, factId]);
             if (!factSeen.has(factKey) && facts.length < 5) {
               factSeen.add(factKey);
-              facts.push(Object.freeze({ scope: Object.freeze(where.kind === 'personal' ? { kind: 'personal' as const } : { kind: 'circle' as const, circleId: where.circleId, circleName: where.circleName }), id: factId, title: context.value.words[ref - 1]?.title ?? '', summary: context.value.words[ref - 1]?.summary ?? '' }));
+              const kind = context.value.kinds[ref - 1] as FactKind;
+              facts.push(Object.freeze({ scope: Object.freeze(where.kind === 'personal' ? { kind: 'personal' as const } : { kind: 'circle' as const, circleId: where.circleId, circleName: where.circleName }), id: factId, title: context.value.words[ref - 1]?.title ?? '', summary: context.value.words[ref - 1]?.summary ?? '', type: kind.type, ...(kind.open === true ? { open: true as const } : {}), ...(where.kind === 'circle' && isStandingPayment(kind, repeats.has(where.circleId)) ? { standing: true as const } : {}) }));
             }
             const key = where.kind === 'personal' ? 'personal' : `circle:${where.circleId}`;
             if (seen.has(key)) continue;
@@ -1149,11 +1225,69 @@ export function createCaciController(init: CaciControllerInit): CaciController {
       return ok(Object.freeze({ fact, verb: verb.name, effect: verb.effect, result: 'deleted' as const }));
     },
 
+    async factsByType(token, input) {
+      const me = await whoIs(token);
+      if (!me.ok) return me;
+      const read = readFactListInput(input);
+      if (!read.ok) return read;
+      const userId = me.value.user.id;
+      const given = (input as { readonly scope?: unknown }).scope;
+      let over: readonly ResolvedScope[];
+      if (given === 'mine') {
+        const all = await readableScopes(token);
+        if (!all.ok) return all;
+        over = all.value;
+      } else {
+        const parsed = given === undefined ? ok(PERSONAL) : parseScope(given);
+        if (!parsed.ok) return err(scopeProblem(parsed.error));
+        if (parsed.value.kind === 'personal') over = [{ userId, scope: PERSONAL, graphId: me.value.graphId, provenance: Object.freeze({ kind: 'personal' as const }), ...WHOLE }];
+        else {
+          if (scopes === undefined) return err(noCircle());
+          const resolved = await scopes.resolve(token, parsed.value, 'read');
+          if (!resolved.ok) return err(scopeProblem(resolved.error));
+          over = [resolved.value];
+        }
+      }
+      const { resolutions } = init;
+      const hidden: HiddenLookup | undefined = resolutions === undefined ? undefined : async (r, ids) => {
+        try {
+          return new Set((await resolutions.listFor(userId, r.scope.kind === 'personal' ? { kind: 'personal' } : { kind: 'circle', circleId: r.scope.circleId }, ids)).map((x) => x.factId));
+        } catch {
+          return new Set(); // the list is still complete: it only cannot say which the person has hidden
+        }
+      };
+      // R-031 D32: which circles repeat; one that cannot be read counts as one that does, so nothing is offered that would hide too much
+      const repeats: RepeatsLookup | undefined = init.editions === undefined ? undefined : async (r) => {
+        if (r.scope.kind !== 'circle') return false;
+        return (init.editions as NonNullable<typeof init.editions>).filing(r.scope.circleId, clock(), read.value.timeZone).then((f) => f !== undefined, () => true);
+      };
+      return listFacts(graphAdapter, userId, over, read.value, clock(), hidden, repeats);
+    },
+
+    async setFactType(token, input) {
+      const me = await whoIs(token);
+      if (!me.ok) return me;
+      const read = readTypeInput(input);
+      if (!read.ok) return read;
+      const where = await factScope(token, read.value.scope);
+      if (!where.ok) return where;
+      // for everyone, so the organisers' call (R-031 D5, D16): after the read right, and before the fact is looked for, so a member learns nothing of one they may not see
+      if (!where.value.organiser) return err(caciError('FORBIDDEN', 'only an owner or a manager can change what kind of thing a fact is'));
+      const there = await browser.hasItem(where.value, read.value.id);
+      if (!there.ok) return there;
+      const { type, open } = read.value;
+      const done = there.value ? await capture.retype(where.value.graphId, read.value.id, { type, ...(open === true ? { open } : {}) }) : ok(null);
+      if (!done.ok) return done;
+      if (done.value === null) return err(caciError('NOT_FOUND', 'no such fact'));
+      if (done.value.changed) await recordRetype(where.value, done.value);
+      return ok(Object.freeze({ fact: factRefOf(where.value.scope, read.value.id), type, ...(open === true ? { open } : {}), changed: done.value.changed }));
+    },
+
     async verbs(token) {
       const me = await whoIs(token);
       if (!me.ok) return me;
       if (init.verbs === undefined || init.resolutions === undefined) return err(caciError('NOT_FOUND', 'verbs are not available'));
-      return ok(Object.freeze({ items: Object.freeze(init.verbs.list.map((v) => Object.freeze({ name: v.name, effect: v.effect, help: v.help, ...(v.label === undefined ? {} : { label: v.label }) }))) }));
+      return ok(Object.freeze({ items: Object.freeze(init.verbs.list.map((v) => Object.freeze({ name: v.name, effect: v.effect, help: v.help, ...(v.label === undefined ? {} : { label: v.label }), ...(v.for === undefined ? {} : { for: v.for }) }))) }));
     },
 
     async unresolveFact(token, input) {
@@ -1268,6 +1402,11 @@ export function createCaciController(init: CaciControllerInit): CaciController {
       if (!given.ok) return given;
       const refused = await stillAllowed(token, mine.value.id, mine.value.held);
       if (refused !== undefined) return err(refused);
+      // the types first (R-031 D16): if a change below makes the preview another one, it already shows them
+      if (given.value.types.length > 0) {
+        const changed = await changeTypes(mine.value.id, given.value.types);
+        if (changed !== undefined) return err(changed);
+      }
       if (given.value.audiences.length > 0) {
         const changed = await changeAudiences(mine.value.id, mine.value.held, given.value.audiences);
         if (changed !== undefined) return err(changed);

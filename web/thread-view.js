@@ -6,6 +6,7 @@
 // kept here, so a redraw changes neither that, nor the scrolling, nor where the focus is.
 
 import { messageClass } from './chat-view.js';
+import { fillTypeSelect, typeValue } from './type-view.js';
 
 /** The button in the person's own brain, where `clear` and `remove` both delete (R-025 A7). */
 export const DELETE_LABEL = 'Delete';
@@ -21,22 +22,30 @@ export const askWords = (fact) =>
 /** A fact in words: its summary, which names its subject, or its title. */
 export const factText = (fact) => fact.summary || fact.title || 'A fact with no words';
 
+/** Whether a verb that is `for` one type has its button on this fact: one still open, and not a standing payment, which one press would hide every time (R-031 D17, D32). */
+const fits = (verb, fact) => verb.for === fact.type && fact.open === true && fact.standing !== true;
+/** The types that are dealt with in their own way, so hiding one is under More (R-031 D17). A fact from before types reads as a note. */
+const OWN_WAY = Object.freeze(['task', 'question', 'payment']);
+
 /**
  * The buttons a fact has: `main`, or none, and `more`. Only verbs with a label have one (R-025 A7). Your own brain has the one button,
- * Delete; elsewhere the first verb that hides is the main one, and a verb that deletes is offered only to someone who may.
+ * Delete. Elsewhere they follow the type (R-031 D17): the verb for its type is the main one while it is open, and the first verb for any
+ * fact is the main one on a note and an event, and under More on the rest. A verb that deletes is offered only to someone who may.
  */
 export function factButtons(fact, items, mayRemove) {
   const labelled = items.filter((v) => typeof v.label === 'string');
-  const hides = labelled.filter((v) => v.effect === 'clear');
+  const hides = labelled.filter((v) => v.effect === 'clear' && v.for === undefined);
   const removes = labelled.filter((v) => v.effect === 'remove');
   if (fact.scope.kind === 'personal') {
     const verb = hides[0] ?? removes[0];
     return { main: verb === undefined ? undefined : { ...verb, label: DELETE_LABEL }, more: [] };
   }
-  return { main: hides[0], more: [...hides.slice(1), ...(mayRemove ? removes : [])] };
+  const own = labelled.filter((v) => v.effect === 'clear' && v.for !== undefined && fits(v, fact));
+  const [main, ...rest] = OWN_WAY.includes(fact.type) ? [own[0], ...own.slice(1), ...hides] : [hides[0], ...hides.slice(1)];
+  return { main, more: [...rest, ...(mayRemove ? removes : [])] };
 }
 
-export function createThreadDrawer({ thread, msgTemplate, lineTemplate, factTemplate, onShowSource, verbTemplate, onVerb, onConfirm, onCancel, onUndo }) {
+export function createThreadDrawer({ thread, msgTemplate, lineTemplate, factTemplate, onShowSource, verbTemplate, onVerb, onConfirm, onCancel, onUndo, optionTemplate, onRetype }) {
   const clone = (template) => template.content.firstElementChild.cloneNode(true);
   const slot = (row, name) => {
     const found = row.querySelector(`[data-slot="${name}"]`);
@@ -107,7 +116,23 @@ export function createThreadDrawer({ thread, msgTemplate, lineTemplate, factTemp
       source.addEventListener('click', () => onShowSource(message.id, index, factIndex));
     }
     slot(row, 'verbs').replaceChildren(...extras);
-    more.hidden = extras.length === 0 && source.hidden;
+    // R-031 D16: an owner or a manager corrects what kind of thing it is; a choice and a button, so moving through the choices changes nothing
+    const retype = slot(row, 'retype');
+    retype.hidden = outcome !== undefined || question !== undefined || typeof onRetype !== 'function' || verbs?.canRetype?.(fact) !== true;
+    if (!retype.hidden) {
+      const select = slot(row, 'type');
+      fillTypeSelect(select, optionTemplate, typeValue({ type: fact.type ?? 'note', open: fact.open }));
+      select.disabled = busy;
+      select.setAttribute('aria-label', `What kind of thing: ${said}`);
+      const set = slot(row, 'setType');
+      set.disabled = busy;
+      set.setAttribute('aria-label', `Change the type: ${said}`);
+      set.addEventListener('click', () => {
+        press(key, undefined);
+        onRetype(message.id, index, factIndex, select.value);
+      });
+    }
+    more.hidden = extras.length === 0 && source.hidden && retype.hidden;
     more.setAttribute('aria-label', `More: ${said}`);
     toggles(more, extra, key);
     if (more.hidden) extra.hidden = true;
@@ -142,7 +167,7 @@ export function createThreadDrawer({ thread, msgTemplate, lineTemplate, factTemp
         onCancel(question.typed);
       });
     }
-    const pressed = offered.main?.name === acted?.verb ? main : extras[offered.more.findIndex((v) => v.name === acted?.verb)];
+    const pressed = acted?.verb === undefined ? undefined : offered.main?.name === acted.verb ? main : extras[offered.more.findIndex((v) => v.name === acted.verb)];
     if (question !== undefined) landing = ask;
     else if (mine) landing = outcome !== undefined ? state : (pressed ?? (main.hidden ? more : main));
     return row;
@@ -151,26 +176,28 @@ export function createThreadDrawer({ thread, msgTemplate, lineTemplate, factTemp
   return {
     /**
      * Draws the messages; the same last message, count and busy state draws nothing again. `busy` disables the buttons that ask the service.
-     * `verbs` (R-025) is what to offer on a fact: `{ items, canRemove(fact), outcomeOf(messageId, line, fact), doneCount, asking }`, where `items`
-     * are the service's `{ name, effect, help, label? }` and a fact that has been dealt with says so instead of offering buttons. `asking` is the
+     * `verbs` (R-025) is what to offer on a fact: `{ items, canRemove(fact), canRetype(fact), outcomeOf(messageId, line, fact), doneCount, retyped, asking }`, where
+     * `retyped` counts the types changed here, `items` are the service's `{ name, effect, help, label?, for? }` and a fact that has been dealt with says so instead of offering buttons. `asking` is the
      * delete that waits for a second press: its Details is opened, and the question is on the fact's own row.
      */
     draw(messages, busy = false, verbs = undefined) {
       const last = messages.at(-1);
       const asking = verbs?.asking ?? undefined;
       const askKey = asking && `${asking.messageId}:${asking.lineIndex}:${asking.factIndex}`;
-      const key = `${messages.length}:${last ? last.id : 0}:${busy ? 'b' : ''}:${(verbs?.items ?? []).length}:${verbs?.doneCount ?? 0}:${askKey ?? ''}`;
+      const key = `${messages.length}:${last ? last.id : 0}:${busy ? 'b' : ''}:${(verbs?.items ?? []).length}:${verbs?.doneCount ?? 0}:${verbs?.retyped ?? 0}:${askKey ?? ''}`;
       if (key === drawn) return;
       drawn = key;
       landing = undefined;
       if (asking) open.add(`${asking.messageId}:${asking.lineIndex}`);
+      // a list opens the lines the person has hidden, so that "Hidden for you" and Undo are seen (R-031 D19)
+      for (const message of messages) if (message.id > lastMessage) for (const line of message.openLines ?? []) open.add(`${message.id}:${line}`);
       const rows = messages.map((message) => {
         const row = clone(msgTemplate);
         row.setAttribute('class', messageClass(message));
         if (message.kind === 'source') row.setAttribute('tabindex', '-1');
         slot(row, 'text').textContent = message.text;
         const lines = slot(row, 'lines');
-        // an answer's points are numbered when any of them has a fact behind it, so `/pay 2` and the page name the same point
+        // an answer's points are numbered when any of them has a fact behind it, so `/paid 2` and the page name the same point
         const numbered = message.kind === 'answer' && (message.lineFacts ?? []).some((facts) => facts.length > 0);
         lines.replaceChildren(
           ...message.lines.map((line, index) => {

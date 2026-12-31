@@ -57,9 +57,9 @@ const ref = (circle: string, id = 'yoga-1') => ({ scope: { kind: 'circle', circl
 describe('POST /api/facts/resolve', () => {
   it('records the verb for the caller, and answers with the fact, verb, effect and result only', async () => {
     const { a, t, circle } = await started();
-    const r = await send(a, 'POST', '/api/facts/resolve', t.bob, { ...ref(circle), verb: 'pay' });
+    const r = await send(a, 'POST', '/api/facts/resolve', t.bob, { ...ref(circle), verb: 'paid' });
     expect(r.status, r.text).toBe(200);
-    expect(r.json).toEqual({ resolved: { fact: { scope: { kind: 'circle', circleId: circle }, id: 'yoga-1' }, verb: 'pay', effect: 'clear', result: 'hidden' } });
+    expect(r.json).toEqual({ resolved: { fact: { scope: { kind: 'circle', circleId: circle }, id: 'yoga-1' }, verb: 'paid', effect: 'clear', result: 'hidden' } });
     const again = await send(a, 'POST', '/api/facts/resolve', t.bob, { ...ref(circle), verb: 'clear' });
     expect(again.status).toBe(200);
     const mine = await send(a, 'GET', '/api/facts/resolutions', t.bob);
@@ -92,9 +92,9 @@ describe('POST /api/facts/resolve', () => {
   it('a stranger, a non-member and a made-up circle get byte-identical 404s (VR-AC-04)', async () => {
     const { a, t, circle } = await started();
     const replies = [
-      await send(a, 'POST', '/api/facts/resolve', t.eve, { ...ref(circle), verb: 'pay' }),
-      await send(a, 'POST', '/api/facts/resolve', t.root, { ...ref(circle), verb: 'pay' }),
-      await send(a, 'POST', '/api/facts/resolve', t.bob, { ...ref('c9999999999999999'), verb: 'pay' }),
+      await send(a, 'POST', '/api/facts/resolve', t.eve, { ...ref(circle), verb: 'paid' }),
+      await send(a, 'POST', '/api/facts/resolve', t.root, { ...ref(circle), verb: 'paid' }),
+      await send(a, 'POST', '/api/facts/resolve', t.bob, { ...ref('c9999999999999999'), verb: 'paid' }),
     ];
     for (const r of replies) expect(r.status).toBe(404);
     expect(new Set(replies.map((r) => r.text)).size).toBe(1);
@@ -113,24 +113,24 @@ describe('POST /api/facts/resolve', () => {
       expect(r.status, JSON.stringify(body)).toBe(422);
       expect(r.json.error.field, JSON.stringify(body)).toBe(field);
     };
-    await expectField({ ...ref(circle), verb: 'pay', extra: 1 }, 'extra');
-    await expectField({ ...ref(circle), verb: 'pay', userId: 'u0000000000000002' }, 'userId');
+    await expectField({ ...ref(circle), verb: 'paid', extra: 1 }, 'extra');
+    await expectField({ ...ref(circle), verb: 'paid', userId: 'u0000000000000002' }, 'userId');
     await expectField({ ...ref(circle), verb: 'dance' }, 'verb');
     await expectField({ ...ref(circle) }, 'verb');
-    await expectField({ scope: ref(circle).scope, verb: 'pay' }, 'id');
-    await expectField({ ...ref(circle), id: 5, verb: 'pay' }, 'id');
-    await expectField({ scope: { kind: 'group' }, id: 'x', verb: 'pay' }, 'scope');
-    await expectField({ ...ref(circle), verb: 'pay' }, 'verb', '/api/facts/unresolve');
-    const q = await send(a, 'POST', '/api/facts/resolve?scope=personal', t.bob, { ...ref(circle), verb: 'pay' });
+    await expectField({ scope: ref(circle).scope, verb: 'paid' }, 'id');
+    await expectField({ ...ref(circle), id: 5, verb: 'paid' }, 'id');
+    await expectField({ scope: { kind: 'group' }, id: 'x', verb: 'paid' }, 'scope');
+    await expectField({ ...ref(circle), verb: 'paid' }, 'verb', '/api/facts/unresolve');
+    const q = await send(a, 'POST', '/api/facts/resolve?scope=personal', t.bob, { ...ref(circle), verb: 'paid' });
     expect(q.status).toBe(422);
     expect(q.json.error.field).toBe('scope');
   });
 
   it('needs the session cookie: a missing or stale one is 401, and the stale cookie is cleared', async () => {
     const { a, circle } = await started();
-    const none = await send(a, 'POST', '/api/facts/resolve', undefined, { ...ref(circle), verb: 'pay' });
+    const none = await send(a, 'POST', '/api/facts/resolve', undefined, { ...ref(circle), verb: 'paid' });
     expect(none.status).toBe(401);
-    const stale = await send(a, 'POST', '/api/facts/resolve', 'not-a-real-token', { ...ref(circle), verb: 'pay' });
+    const stale = await send(a, 'POST', '/api/facts/resolve', 'not-a-real-token', { ...ref(circle), verb: 'paid' });
     expect(stale.status).toBe(401);
     expect(String(stale.headers['set-cookie'])).toMatch(/Max-Age=0/);
     expect((await send(a, 'GET', '/api/facts/resolutions', undefined)).status).toBe(401);
@@ -148,7 +148,7 @@ describe('POST /api/facts/resolve', () => {
 describe('POST /api/facts/unresolve', () => {
   it('takes back your own, and answers the same when there was none', async () => {
     const { a, t, circle } = await started();
-    await send(a, 'POST', '/api/facts/resolve', t.bob, { ...ref(circle), verb: 'pay' });
+    await send(a, 'POST', '/api/facts/resolve', t.bob, { ...ref(circle), verb: 'paid' });
     await send(a, 'POST', '/api/facts/resolve', t.cat, { ...ref(circle), verb: 'clear' });
     const first = await send(a, 'POST', '/api/facts/unresolve', t.bob, ref(circle));
     const second = await send(a, 'POST', '/api/facts/unresolve', t.bob, ref(circle));
@@ -163,7 +163,7 @@ describe('POST /api/facts/unresolve', () => {
 describe('GET /api/facts/resolutions', () => {
   it('lists only your own, in pages that continue from after_scope and after_id, and no words', async () => {
     const { a, t, circle } = await started();
-    for (const id of ['yoga-3', 'yoga-1', 'yoga-2']) await send(a, 'POST', '/api/facts/resolve', t.bob, { ...ref(circle, id), verb: 'pay' });
+    for (const id of ['yoga-3', 'yoga-1', 'yoga-2']) await send(a, 'POST', '/api/facts/resolve', t.bob, { ...ref(circle, id), verb: 'paid' });
     await send(a, 'POST', '/api/facts/resolve', t.cat, { ...ref(circle, 'yoga-1'), verb: 'clear' });
     const first = await send(a, 'GET', '/api/facts/resolutions?limit=2', t.bob);
     expect(first.status).toBe(200);
@@ -201,12 +201,60 @@ describe('GET /api/facts/verbs', () => {
     const { a, t } = await started();
     const r = await send(a, 'GET', '/api/facts/verbs', t.bob);
     expect(r.status, r.text).toBe(200);
-    expect(r.json.items.map((v: { name: string }) => v.name)).toEqual(['clear', 'pay', 'remove']);
+    expect(r.json.items.map((v: { name: string }) => v.name)).toEqual(['clear', 'paid', 'remove']);
     expect(Object.keys(r.json.items[0]).sort()).toEqual(['effect', 'help', 'label', 'name']);
     const q = await send(a, 'GET', '/api/facts/verbs?x=1', t.bob);
     expect(q.status).toBe(422);
     expect(q.json.error.field).toBe('x');
     expect((await send(a, 'GET', '/api/facts/verbs', undefined)).status).toBe(401);
     expect((await send(a, 'POST', '/api/facts/verbs', t.bob, {})).status).toBe(405);
+  });
+});
+
+describe('POST /api/facts/type (R-031 D16)', () => {
+  it('the owner corrects it; a member gets 403, a stranger the 404 of a made-up circle, and unknown fields are refused', async () => {
+    const { a, t, circle } = await started();
+    const path = '/api/facts/type';
+    const r = await send(a, 'POST', path, t.ann, { ...ref(circle), type: 'payment', open: true });
+    expect(r.status, r.text).toBe(200);
+    expect(r.json).toEqual({ typed: { fact: { scope: { kind: 'circle', circleId: circle }, id: 'yoga-1' }, type: 'payment', open: true, changed: true } });
+    expect((await send(a, 'POST', path, t.bob, { ...ref(circle), type: 'note' })).status).toBe(403);
+    expect((await send(a, 'POST', path, t.cat, { ...ref(circle), type: 'note' })).status).toBe(403);
+    const stranger = await send(a, 'POST', path, t.eve, { ...ref(circle), type: 'note' });
+    const madeUp = await send(a, 'POST', path, t.eve, { ...ref('c9999999999999999'), type: 'note' });
+    expect([stranger.status, stranger.text]).toEqual([404, madeUp.text]);
+    expect((await send(a, 'POST', path, t.ann, { ...ref(circle), type: 'reminder' })).json.error).toMatchObject({ field: 'type' });
+    expect((await send(a, 'POST', path, t.ann, { ...ref(circle), type: 'note', force: true })).status).toBe(422);
+    expect((await send(a, 'POST', path, undefined, { ...ref(circle), type: 'note' })).status).toBe(401);
+  });
+});
+
+describe('GET /api/facts (R-031 D18)', () => {
+  it('lists one type in a circle, in your own brain or in all you can read, a page at a time', async () => {
+    const { a, t, circle } = await started();
+    for (const id of ['yoga-1', 'yoga-2']) expect((await send(a, 'POST', '/api/facts/type', t.ann, { ...ref(circle, id), type: 'task' })).status).toBe(200);
+    expect((await send(a, 'POST', '/api/facts/type', t.bob, { id: 'mine', type: 'task' })).status).toBe(200);
+    // the answers hold the facts' words, which the checks below keep out of the other routes' answers, so they are not collected
+    const get = (path: string, token?: string) => call(a.port, 'GET', path, { token });
+    const first = await get(`/api/facts?type=task&scope=circle:${circle}&limit=1`, t.bob);
+    expect(first.status, first.text).toBe(200);
+    expect(first.json).toMatchObject({ type: 'task', total: 2, items: [{ type: 'task', open: true, scope: { kind: 'circle', circleId: circle, circleName: 'Yoga' } }] });
+    const second = await get(`/api/facts?type=task&scope=circle:${circle}&limit=1&cursor=${encodeURIComponent(first.json.nextCursor)}`, t.bob);
+    expect([first, second].map((r) => r.json.items[0].id).sort()).toEqual(['yoga-1', 'yoga-2']);
+    expect(second.json.nextCursor).toBeNull();
+    expect((await get('/api/facts?type=task', t.bob)).json.items.map((f: { id: string }) => f.id)).toEqual(['mine']);
+    expect((await get('/api/facts?type=task&scope=mine&all=true&time_zone=Europe/London', t.bob)).json.total).toBe(3);
+    expect((await get('/api/facts?type=payment&scope=mine', t.bob)).json).toEqual({ type: 'payment', items: [], total: 0, nextCursor: null });
+  });
+  it('a stranger gets the 404 of a made-up circle; bad and unknown parameters are refused by name', async () => {
+    const { a, t, circle } = await started();
+    const stranger = await send(a, 'GET', `/api/facts?type=task&scope=circle:${circle}`, t.eve);
+    const madeUp = await send(a, 'GET', '/api/facts?type=task&scope=circle:c9999999999999999', t.eve);
+    expect([stranger.status, stranger.text]).toEqual([404, madeUp.text]);
+    for (const [query, field] of [['', 'type'], ['?type=note', 'type'], ['?type=task&all=maybe', 'all'], ['?type=task&limit=', 'limit'], ['?type=task&limit=999', 'limit'], ['?type=task&user=bob', 'user'], ['?type=task&scope=everyone', 'scope'], ['?type=task&cursor=x', 'cursor']]) {
+      const r = await send(a, 'GET', `/api/facts${query}`, t.ann);
+      expect([r.status, r.json.error.field], query).toEqual([422, field]);
+    }
+    expect((await send(a, 'GET', '/api/facts?type=task')).status).toBe(401);
   });
 });

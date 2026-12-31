@@ -53,6 +53,43 @@ describe('which tools a token is offered', () => {
   });
 });
 
+describe('what kind of thing each fact is (R-031 D26, TY-10)', () => {
+  const PULSE_TEXTS = { pulse: 'What needs my attention this week?' };
+  const cites = (n: number) => ({ status: async () => ({ ok: true as const, value: { headline: 'Things.', points: [{ text: 'All', refs: Array.from({ length: n }, (_, i) => i + 1) }], nothing: false, usage: { inputTokens: 1, outputTokens: 1 }, model: 'stub', attempts: 1 } }) });
+  async function kinds() {
+    const s = await setup({ llm: cites(5) as never, checkTexts: PULSE_TEXTS });
+    const graphId = userGraphId(s.ann.id);
+    const FACTS = { 'n-task': { type: 'task' }, 'n-event': { type: 'event' }, 'n-due': { type: 'payment', open: true }, 'n-paid': { type: 'payment', open: false } };
+    await write(s.w.graphs, { version: 1, kind: 'mutation', graphId, ops: Object.entries(FACTS).flatMap(([id, extra]) => [{ op: 'upsertNode', partition: 'item', id, data: { title: `Ride ${id}`, summary: `Ride ${id}`, ...extra } }, { op: 'link', item: id, category: 'health', weight: 1 }]) } as never);
+    return { ...s, t: await s.w.bearer(s.ann, ['personal'], true) };
+  }
+  const WANT = { 'n-task': ['task', true], 'n-event': ['event', undefined], 'n-due': ['payment', true], 'n-paid': ['payment', undefined], 'n-own': ['note', undefined] };
+  const said = (facts: Array<{ id: string; type: string; open?: true }>) => Object.fromEntries(facts.map((f) => [f.id, [f.type, f.open]]));
+
+  it('is said by every tool that gives facts, with open only while it is, and not repeated in the data', async () => {
+    const { tools, t } = await kinds();
+    const browsed = data(await tools.call(t, 'browse', { scope: 'personal', category: 'health' })).facts;
+    expect(said(browsed)).toEqual(WANT);
+    expect(browsed.every((f: { data: object }) => !('type' in f.data) && !('open' in f.data))).toBe(true);
+    expect(said(data(await tools.call(t, 'search_facts', { scope: 'personal', text: 'ride' })).facts)).toEqual(Object.fromEntries(Object.entries(WANT).filter(([id]) => id !== 'n-own')));
+    for (const [id, want] of Object.entries(WANT)) expect(said([data(await tools.call(t, 'get_fact', { scope: 'personal', id })).fact])).toEqual({ [id]: want });
+    expect(said(data(await tools.call(t, 'pulse', { check: 'pulse' })).points[0].facts)).toEqual(WANT);
+  });
+
+  it('cannot be changed by an agent: no tool offers it, even to a key that may resolve, and a type sent with one is refused by name', async () => {
+    const { w, ann, tools } = await kinds();
+    const t = await w.bearer(ann, ['personal'], true, 90, true);
+    const all = (await tools.list(t)) ?? [];
+    expect(all.map((x) => x.name)).toContain('resolve_fact');
+    for (const tool of all) expect(Object.keys((tool.inputSchema as { properties: object }).properties), tool.name).not.toContain('type');
+    for (const name of ['set_type', 'set_fact_type', 'setFactType', 'retype']) expect(await tools.call(t, name, { scope: 'personal', id: 'n-task', type: 'note' })).toEqual({ kind: 'unknown-tool' });
+    const tried = asResult(await tools.call(t, 'resolve_fact', { scope: 'personal', id: 'n-task', verb: 'clear', type: 'note' }));
+    expect([tried.isError, tried.data]).toEqual([true, { error: 'type is not an argument of this tool' }]);
+    expect(data(await tools.call(t, 'get_fact', { scope: 'personal', id: 'n-task' })).fact.type).toBe('task');
+    expect(Object.keys({ ...w.view.read, ...w.view.resolve }).filter((k) => /type/i.test(k))).toEqual([]);
+  });
+});
+
 describe('list_brains', () => {
   it('names the brains the token covers, with the person\'s role, and nothing it does not cover', async () => {
     const { w, ann, bob, club, tools } = await setup();
@@ -73,7 +110,7 @@ describe('search_facts', () => {
     const t = await w.bearer(ann, ['personal', `circle:${club}`]);
     const out = data(await tools.call(t, 'search_facts', { scope: `circle:${club}`, text: 'picnic saturday' }));
     expect(out.brain).toEqual({ scope: `circle:${club}`, name: 'Circle 1' });
-    expect(out.facts).toEqual([{ id: 'n-stamped', title: 'Picnic on Saturday', summary: 'Bring food', entered_at: new Date(T0 + 3000).toISOString(), entered_by: { username: 'bob', display_name: 'Display bob' } }]);
+    expect(out.facts).toEqual([{ id: 'n-stamped', title: 'Picnic on Saturday', summary: 'Bring food', type: 'note', entered_at: new Date(T0 + 3000).toISOString(), entered_by: { username: 'bob', display_name: 'Display bob' } }]);
     expect(data(await tools.call(t, 'search_facts', { scope: 'personal', text: 'dentist' })).facts).toMatchObject([{ id: 'n-own' }]);
     expect(data(await tools.call(t, 'search_facts', { scope: 'personal', text: 'volcano' })).facts).toEqual([]);
   });
@@ -124,7 +161,7 @@ describe('get_fact', () => {
     const out = data(await tools.call(t, 'get_fact', { scope: `circle:${club}`, id: 'n-stamped' }));
     expect(out).toEqual({
       brain: { scope: `circle:${club}`, name: 'Circle 1' },
-      fact: { id: 'n-stamped', data: { title: 'Picnic', summary: 'Bring food' }, filed_under: [{ id: 'meetings', name: 'Meetings', weight: 0.8 }] },
+      fact: { id: 'n-stamped', type: 'note', data: { title: 'Picnic', summary: 'Bring food' }, filed_under: [{ id: 'meetings', name: 'Meetings', weight: 0.8 }] },
       current: true,
       source: { entered_by: { username: 'bob', display_name: 'Display bob' }, entered_at: new Date(T0 + 3000).toISOString(), words: 'Picnic on Saturday, bring food', words_kept: true, replaced_later: false },
     });
@@ -172,7 +209,7 @@ describe('browse', () => {
     expect(seen.map((c: { id: string }) => c.id).sort()).toEqual(['cat-0', 'cat-1', 'cat-2', 'cat-3', 'health']);
     expect(seen.every((c: { fact_count: number }) => c.fact_count === 1)).toBe(true);
     const facts = data(await tools.call(t, 'browse', { scope: 'personal', category: 'health' }));
-    expect(facts).toEqual({ brain: { scope: 'personal', name: 'Your own notes' }, category: { id: 'health', name: 'Health' }, facts: [{ id: 'n-own', data: { title: 'Dentist on Tuesday', summary: 'Dentist on Tuesday summary' } }], next_cursor: null });
+    expect(facts).toEqual({ brain: { scope: 'personal', name: 'Your own notes' }, category: { id: 'health', name: 'Health' }, facts: [{ id: 'n-own', type: 'note', data: { title: 'Dentist on Tuesday', summary: 'Dentist on Tuesday summary' } }], next_cursor: null });
     expect(asResult(await tools.call(t, 'browse', { scope: 'personal', category: 'nope' })).isError).toBe(true);
     expect(asResult(await tools.call(t, 'browse', { scope: 'personal', cursor: 'garbage' })).isError).toBe(true);
   });
@@ -248,7 +285,7 @@ describe('pulse', () => {
     const out = data(await tools.call(t, 'pulse', { check: 'pulse' }));
     expect(out).toMatchObject({ headline: 'Dentist is on Tuesday.', nothing: false, points: [{ text: 'Dentist on Tuesday', from: [{ scope: 'personal', name: 'Your own notes' }], facts: [{ brain: { scope: 'personal' }, id: 'n-own' }] }], notes_read: 1, notes_left_out: 0 });
     // the page's extra words (R-025 A6) are not in the agent's answer
-    expect((out as { points: Array<{ facts: unknown }> }).points[0]?.facts).toEqual([{ brain: { scope: 'personal', name: 'Your own notes' }, id: 'n-own' }]);
+    expect((out as { points: Array<{ facts: unknown }> }).points[0]?.facts).toEqual([{ brain: { scope: 'personal', name: 'Your own notes' }, id: 'n-own', type: 'note' }]);
     expect(JSON.stringify(out)).not.toMatch(/model|usage|stub|mode"/);
     const bad = asResult(await tools.call(t, 'pulse', { check: 'daily' }));
     expect(bad.isError).toBe(true);

@@ -169,9 +169,9 @@ export function createCaptureRoutes(options: CaptureRoutesOptions): readonly Rou
     {
       method: 'POST',
       path: '/api/capture/proposals/:id/approve',
-      handler: signedIn(['choices', 'audiences', 'editions', 'newEditions'], async (ctx, token) => {
+      handler: signedIn(['choices', 'audiences', 'editions', 'types', 'newEditions'], async (ctx, token) => {
         // only the fields given are passed on, so an approval with no body stays the plain one
-        const given = Object.fromEntries((['choices', 'audiences', 'editions', 'newEditions'] as const).filter((k) => ctx.body?.[k] !== undefined).map((k) => [k, ctx.body?.[k]]));
+        const given = Object.fromEntries((['choices', 'audiences', 'editions', 'types', 'newEditions'] as const).filter((k) => ctx.body?.[k] !== undefined).map((k) => [k, ctx.body?.[k]]));
         const done = await caci.approve(token, ctx.params.id, Object.keys(given).length === 0 ? undefined : given);
         return done.ok ? ok({ status: 200, body: { written: asJson(done.value) } }) : done;
       }),

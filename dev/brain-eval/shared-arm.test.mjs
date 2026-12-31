@@ -153,6 +153,7 @@ describe('the format', () => {
     expect(r.scenarios.filter((s) => s.brains !== undefined).map((s) => [s.id, s.brains.map((b) => [b.repeats, b.weekday ?? b.firstEdition, b.firstDate])])).toEqual([
       ['correction-keeps-the-rest', [['weekly', 'thursday', undefined], [undefined, undefined, undefined], [undefined, undefined, undefined], [undefined, undefined, undefined], ['weekly', 'thursday', undefined]]],
       ['hydra-ride-three-years', [['yearly', '2027', '2027-06-06'], ['yearly', '2027', '2027-06-06']]],
+      ['kinds-of-fact', [[undefined, undefined, undefined], [undefined, undefined, undefined]]],
       ['thursday-yoga-term', [['weekly', 'thursday', undefined]]],
     ]);
   });

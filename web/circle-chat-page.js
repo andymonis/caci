@@ -6,6 +6,7 @@
 import { createChatSession } from './chat-session.js';
 import { AUDIENCE_HINT, audienceRows, changedAudiences, PREVIEW_CHANGED } from './audience-view.js';
 import { changedEditions, EDITION_HINT, latestKnown, levelRows, newEditionRows } from './edition-view.js';
+import { changedTypes, TYPE_HINT, typeRows } from './type-view.js';
 import { chatPreviewLines } from './capture-view.js';
 import { chatModeNotice, CIRCLE_ORGANISERS_ADD, CIRCLE_READ_ONLY, CIRCLE_VISIBLE, CIRCLE_VISIBLE_MEMBER, CIRCLE_VISIBLE_ORGANISER } from './chat-view.js';
 import { createThreadDrawer } from './thread-view.js';
@@ -33,6 +34,9 @@ export function mountCircleChat(document, notes, onSignedOut, ledger, facts, ent
   const audienceTemplate = $('audience-row-template');
   // R-029: which time each fact is about, and an edition the note would start
   const editionsUi = { hint: $('circle-preview-editions-hint'), list: $('circle-preview-editions'), starts: $('circle-preview-new-editions'), level: $('level-row-template'), start: $('new-edition-template') };
+  // R-031 D16: what kind of thing each fact is
+  const typesUi = { hint: $('circle-preview-types-hint'), list: $('circle-preview-types'), row: $('type-row-template') };
+  let types = new Map();
   let levels = new Map();
   let declined = new Set();
   let dates = new Map();
@@ -59,7 +63,9 @@ export function mountCircleChat(document, notes, onSignedOut, ledger, facts, ent
       preview.lines.replaceChildren();
       editionsUi.list.replaceChildren();
       editionsUi.starts.replaceChildren();
+      typesUi.list.replaceChildren();
       levels = new Map();
+      types = new Map();
       declined = new Set();
       dates = new Map();
       setPreviewError('');
@@ -69,6 +75,7 @@ export function mountCircleChat(document, notes, onSignedOut, ledger, facts, ent
       shown = p;
       chosen = new Map();
       levels = new Map();
+      types = new Map();
       declined = new Set();
       dates = new Map();
     }
@@ -102,6 +109,11 @@ export function mountCircleChat(document, notes, onSignedOut, ledger, facts, ent
         onDate: (label, value) => void dates.set(label, value),
       }),
     );
+    const typed = p.types ?? [];
+    typesUi.hint.textContent = typed.length === 0 ? '' : TYPE_HINT;
+    typesUi.hint.hidden = typed.length === 0;
+    typesUi.list.hidden = typed.length === 0;
+    typesUi.list.replaceChildren(...typeRows({ rowTemplate: typesUi.row, optionTemplate, types: typed, chosen: types, busy: state.busy, onChange: (fact, value) => void types.set(fact, value) }));
     const lines = chatPreviewLines(p);
     preview.lines.replaceChildren(
       ...lines.map((line) => {
@@ -131,9 +143,9 @@ export function mountCircleChat(document, notes, onSignedOut, ledger, facts, ent
     active?.cancelDelete();
     if (typed) text.focus();
   };
-  const drawer = createThreadDrawer({ thread: $('circle-thread'), msgTemplate: $('msg-template'), lineTemplate: $('msg-line-template'), factTemplate: $('fact-template'), onShowSource: ledger === undefined ? undefined : showSource, verbTemplate: facts === undefined ? undefined : $('verb-button-template'), onVerb: facts === undefined ? undefined : applyVerb, onConfirm: () => void active?.confirmDelete(), onCancel: cancelDelete, onUndo: (id, line, factIndex) => void active?.undo(id, line, factIndex) });
-  // only the circle's owner may remove a fact for everyone (the service decides in the end)
-  const verbsFor = (state) => ({ items: state.verbs.items, doneCount: state.resolved.length, asking: state.asking, canRemove: () => activeRole === 'owner', outcomeOf: (id, line, factIndex) => active?.outcomeOf(id, line, factIndex) });
+  const drawer = createThreadDrawer({ thread: $('circle-thread'), msgTemplate: $('msg-template'), lineTemplate: $('msg-line-template'), factTemplate: $('fact-template'), onShowSource: ledger === undefined ? undefined : showSource, verbTemplate: facts === undefined ? undefined : $('verb-button-template'), onVerb: facts === undefined ? undefined : applyVerb, onConfirm: () => void active?.confirmDelete(), onCancel: cancelDelete, onUndo: (id, line, factIndex) => void active?.undo(id, line, factIndex), optionTemplate: $('option-template'), onRetype: facts === undefined ? undefined : (id, line, factIndex, value) => void active?.setType(id, line, factIndex, value) });
+  // only the circle's owner may remove a fact for everyone, and an owner or a manager change its type (the service decides in the end)
+  const verbsFor = (state) => ({ items: state.verbs.items, doneCount: state.resolved.length, retyped: state.retyped, asking: state.asking, canRemove: () => activeRole === 'owner', canRetype: () => activeRole === 'owner' || activeRole === 'manager', outcomeOf: (id, line, factIndex) => active?.outcomeOf(id, line, factIndex) });
 
   const sessions = new Map(); // circle id -> { session, name, canCapture, role }
   let active;
@@ -166,8 +178,9 @@ export function mountCircleChat(document, notes, onSignedOut, ledger, facts, ent
     retry.hidden = state.mode.status !== 'error';
     drawer.draw(state.messages, state.busy, verbsFor(state));
     renderPreview(state);
-    text.disabled = !canAdd || state.pending !== null;
-    send.disabled = !state.canSend;
+    // someone who may not add here can still type a command, such as /payments (R-031 D18); a note is refused in words
+    text.disabled = state.pending !== null;
+    send.disabled = !state.canAsk || state.pending !== null;
     pulse.disabled = !state.canAsk;
     comingUp.disabled = !state.canAsk;
     longRange.disabled = !state.canAsk;
@@ -192,7 +205,7 @@ export function mountCircleChat(document, notes, onSignedOut, ledger, facts, ent
     if (active === undefined) return;
     setPreviewError('');
     const level = changedEditions(shown?.editions ?? [], levels, declined, dates, shown?.newEditions ?? [], latestKnown(shown?.editionOptions ?? [], shown?.newEditions ?? []));
-    const result = await active.approvePending(changedAudiences(shown?.audiences ?? [], chosen), level.editions, level.newEditions);
+    const result = await active.approvePending(changedAudiences(shown?.audiences ?? [], chosen), level.editions, level.newEditions, changedTypes(shown?.types ?? [], types));
     if (result.ok) {
       text.focus();
       onRecorded?.();

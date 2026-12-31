@@ -149,7 +149,7 @@ describe('a check on a brain of 10,000 facts (R-028 D15, DF-AC-01)', () => {
 });
 
 describe('through the CaCi controller (DF-AC-03)', () => {
-  it('an unpaid bill is overdue in the Pulse and one past the lookback is not; after /pay it is gone; the answer counts what was outside', async () => {
+  it('an unpaid bill is overdue in the Pulse and one past the lookback is not; after /paid it is gone; the answer counts what was outside', async () => {
     // the test world's clock is 14 Nov 2023 (its sessions go idle after 30 minutes, so the day stays); a 1-day lookback
     const w = await world({ people: ['ann'], checkTexts: { pulse: 'What needs attention this week?' }, limits: { status: { dueLookbackDays: 1 } } });
     for (const text of ['Water bill of £86 is due by 13 November 2023.', 'Gas bill of £40 is due by 10 November 2023.', 'Summer fete on 20 July 2024.']) {
@@ -168,7 +168,7 @@ describe('through the CaCi controller (DF-AC-03)', () => {
     const listed = await query(w.graphs, { version: 1, graphId: w.graphIds.ann as string, from: { all: true }, filter: { partition: 'item' }, return: { shape: 'nodes', includeData: true }, page: { limit: 100 } });
     const bill = listed.ok ? (listed.value as { nodes: Array<{ id: string; data?: Record<string, unknown> }> }).nodes.find((n) => String(n.data?.['summary']).startsWith('Water bill')) : undefined;
     expect(bill).toBeDefined();
-    expect((await w.caci.resolveFact(w.tokens.ann, { id: bill?.id, verb: 'pay' })).ok).toBe(true);
+    expect((await w.caci.resolveFact(w.tokens.ann, { id: bill?.id, verb: 'paid' })).ok).toBe(true);
     w.now.value += 60_000;
     expect((await w.caci.status(w.tokens.ann, { check: 'pulse', timeZone: 'UTC' })).ok).toBe(true);
     expect(entries()).not.toContain('Water bill');

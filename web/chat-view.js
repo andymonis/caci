@@ -10,8 +10,8 @@ export const CIRCLE_VISIBLE = 'Everyone in this circle can read what is added he
 /** The same two lines for a circle whose members see only their own entries (R-030): to whoever runs it, and to a member. */
 export const CIRCLE_VISIBLE_ORGANISER = 'Members of this circle see only what is for everyone and what is about them. After Send you check who will see each fact, and then it is recorded.';
 export const CIRCLE_VISIBLE_MEMBER = 'You see what the organisers share with everyone and what is about your own entry. Other members do not see yours.';
-export const CIRCLE_ORGANISERS_ADD = 'Only the organisers add updates here.';
-export const CIRCLE_READ_ONLY = 'You can read this circle but not add to it.';
+export const CIRCLE_ORGANISERS_ADD = 'Only the organisers add updates here. You can type /help for your lists, such as /payments.';
+export const CIRCLE_READ_ONLY = 'You can read this circle but not add to it. You can type /help for its lists, such as /tasks.';
 export const CHAT_EMPTY_HINT = 'Type an update to record it, or a question to ask CaCi.';
 
 /** The notice about which model is used, from the chat session's mode state. */

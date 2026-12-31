@@ -35,7 +35,7 @@ describe('the status context leaves out what you have resolved (VR-AC-06)', () =
   it('a resolved fact is gone from the resolver\'s pulse and still in everyone else\'s', async () => {
     const { w, c, yoga } = await story();
     expect(must(await pulse(w, 'bob', c)).entriesUsed).toBe(2);
-    must(await w.caci.resolveFact(w.tokens.bob, { scope: circleScope(c), id: yoga, verb: 'pay' }));
+    must(await w.caci.resolveFact(w.tokens.bob, { scope: circleScope(c), id: yoga, verb: 'paid' }));
     const mine = must(await pulse(w, 'bob', c));
     expect(mine).toMatchObject({ entriesUsed: 1, entriesLeftOut: 0, entriesResolved: 1 });
     expect(lastPrompt(w)).toContain('Bins go out');
@@ -45,6 +45,18 @@ describe('the status context leaves out what you have resolved (VR-AC-06)', () =
       expect(theirs, who).toMatchObject({ entriesUsed: 2, entriesResolved: 0 });
       expect(lastPrompt(w), who).toContain('yoga');
     }
+  });
+
+  it('a record made with the old name `pay` still hides its fact, says so, and can be taken back (R-031 D20)', async () => {
+    const { w, c, yoga } = await story();
+    const userId = (w.graphIds.bob as string).slice('user-'.length);
+    expect((await w.resolutions.set({ userId, scope: { kind: 'circle', circleId: c }, factId: yoga, verb: 'pay', at: w.now.value })).ok).toBe(true);
+    expect(must(await pulse(w, 'bob', c))).toMatchObject({ entriesUsed: 1, entriesResolved: 1 });
+    expect(must(await w.caci.resolutions(w.tokens.bob)).items.map((r) => r.verb)).toEqual(['pay']);
+    must(await w.caci.unresolveFact(w.tokens.bob, { scope: circleScope(c), id: yoga }));
+    expect(must(await pulse(w, 'bob', c)).entriesUsed).toBe(2);
+    const typed = await w.caci.resolveFact(w.tokens.bob, { scope: circleScope(c), id: yoga, verb: 'pay' });
+    expect(!typed.ok && typed.error.source === 'caci' && typed.error.error.message).toBe('no such verb: the verbs are clear, paid, remove');
   });
 
   it('works for the other checks and a typed request too, and for the combined view', async () => {
@@ -59,7 +71,7 @@ describe('the status context leaves out what you have resolved (VR-AC-06)', () =
 
   it('taking the resolution back brings the fact into the checks again (VR-AC-05)', async () => {
     const { w, c, yoga } = await story();
-    must(await w.caci.resolveFact(w.tokens.bob, { scope: circleScope(c), id: yoga, verb: 'pay' }));
+    must(await w.caci.resolveFact(w.tokens.bob, { scope: circleScope(c), id: yoga, verb: 'paid' }));
     must(await w.caci.unresolveFact(w.tokens.bob, { scope: circleScope(c), id: yoga }));
     expect(must(await pulse(w, 'bob', c))).toMatchObject({ entriesUsed: 2, entriesResolved: 0 });
     expect(lastPrompt(w)).toContain('yoga');
@@ -88,7 +100,7 @@ describe('the status context leaves out what you have resolved (VR-AC-06)', () =
     const sets: number[] = [];
     const watched: ResolutionStore = { ...store, set: async (r) => (sets.push(1), store.set(r)), removeFact: async (...a) => (sets.push(1), store.removeFact(...a)) };
     const { w, c, yoga } = await story({ resolutions: watched, browseAdapter: (a) => { const r = recordAdapter(a); recorded.push(r); return r.adapter; } });
-    must(await w.caci.resolveFact(w.tokens.bob, { scope: circleScope(c), id: yoga, verb: 'pay' }));
+    must(await w.caci.resolveFact(w.tokens.bob, { scope: circleScope(c), id: yoga, verb: 'paid' }));
     const before = sets.length;
     for (const r of recorded) r.writes.length = 0;
     must(await pulse(w, 'bob', c));
@@ -105,7 +117,7 @@ describe('a store that cannot be read never fails a status (VR-NFR-03, VR-AC-11)
     const flaky: ResolutionStore = { ...store, listFor: async (...a) => { if (down) throw new Error('SECRET disk'); return store.listFor(...a); } };
     const said: string[] = [];
     const { w, c, yoga } = await story({ resolutions: flaky, onResolutionFailure: (m) => said.push(m) });
-    must(await w.caci.resolveFact(w.tokens.bob, { scope: circleScope(c), id: yoga, verb: 'pay' }));
+    must(await w.caci.resolveFact(w.tokens.bob, { scope: circleScope(c), id: yoga, verb: 'paid' }));
     for (let i = 0; i < 3; i++) expect(must(await pulse(w, 'bob', c))).toMatchObject({ entriesUsed: 2, entriesResolved: 0 });
     expect(said).toEqual(['resolved facts could not be read, so this answer may include facts you have resolved']);
     expect(said.join()).not.toContain('SECRET');
@@ -129,9 +141,9 @@ describe('the source view marks a fact you have resolved, for you only (D11)', (
     const w = await world({ people: ['ann', 'bob', 'cat'], ledger: (await import('../ledger/index.js')).createMemoryLedgerStore() });
     const c = await w.circle(1, 'ann', [['bob', 'member'], ['cat', 'member']]);
     const yoga = await note(w, 'ann', 'Pay for this week yoga class by Friday', c);
-    must(await w.caci.resolveFact(w.tokens.bob, { scope: circleScope(c), id: yoga, verb: 'pay' }));
+    must(await w.caci.resolveFact(w.tokens.bob, { scope: circleScope(c), id: yoga, verb: 'paid' }));
     const mine = must(await w.caci.source(w.tokens.bob, { scope: circleScope(c), id: yoga }));
-    expect(mine.resolvedByYou).toEqual({ verb: 'pay', at: w.now.value });
+    expect(mine.resolvedByYou).toEqual({ verb: 'paid', at: w.now.value });
     expect(mine.current).toBe(true);
     for (const who of ['ann', 'cat']) expect(must(await w.caci.source(w.tokens[who], { scope: circleScope(c), id: yoga })).resolvedByYou, who).toBeUndefined();
     const found = must(await w.caci.searchFacts(w.tokens.bob, { text: 'yoga', scope: circleScope(c) }));

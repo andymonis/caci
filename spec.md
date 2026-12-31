@@ -76,6 +76,7 @@ _Each requirement gets an id and a testable acceptance criterion._
 | R-031 | [Types: What Kind of Thing a Fact Is, and Done — Specification](specs/R-031-types.md) (**confirmed 2026-12-30**; planned as Y1 and Y2) |
 | R-032 | [V2 Architecture: One Project, Separate Services — Requirement for the Future](specs/R-032-v2-architecture.md) (**recorded 2026-12-26**, not planned) |
 | R-033 | [Hiding Names: Each Circle Holds Its Own Key — Requirement for the Future](specs/R-033-hiding-names.md) (**recorded 2026-12-26**, to explore; the pseudonymisation release gate) |
+| R-034 | [The Communication Log and Saved Chats — Specification](specs/R-034-communication-log-and-saved-chats.md) (questions settled 2026-12-31; planned as O1, T-485 to T-498) |
 
 ## 6. Constraints & decisions
 - **Stack:** TypeScript (strict, ESM), Node 22+, npm. Platform constraints are NFR-01 to NFR-03 in the R-001 spec.

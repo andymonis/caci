@@ -50,7 +50,10 @@ export interface ServiceOptions {
    * change log, or tidying a category. `serve` prints these as warnings.
    */
   readonly onWarning?: (message: string) => void;
-  /** For tests: the clock, in milliseconds, used for the change log's time and its retention. */
+  /**
+   * For tests and local tools: the one clock of the whole service, in milliseconds, also "now" for the model (R-029). Default the
+   * system's. It must keep running, as model timeouts are measured by it. Nothing outside the process can set it: there is no setting or route.
+   */
   readonly clock?: () => number;
   /** Told the outcome of every reconcile of circle records and circle graphs: at start-up and after each account deletion. */
   readonly onReconcile?: (result: ScopesResult<ReconcileReport>) => void;
@@ -163,7 +166,7 @@ export async function startService(config: ServiceConfig, options: ServiceOption
     };
     const baseUsers = createUserController({ users, sessions, graphAdapter: graphs, config: { allowRegistration: config.allowRegistration }, clock, ...(agentTokens === undefined ? {} : { agentTokens }) });
     const controller = afterAccountDeletion(baseUsers, reconcile); // deleting an account can dissolve a circle, which leaves its graph behind
-    const llm = createLlm({ client, controls: controls.value }); // one model component for filing notes and for status updates
+    const llm = createLlm({ client, controls: controls.value, now: clock }); // one model component for filing notes and for status updates
     const capture = createController({ adapter: graphs, llm, now: clock, onWarning: warn, candidates: controls.value.categorise.settings.maxReplaces > 0 ? {} : false });
     const caci = createCaciController({
       users: controller,
@@ -218,7 +221,7 @@ export async function startService(config: ServiceConfig, options: ServiceOption
     cleaning.unref();
     closers.push(() => clearInterval(cleaning));
     const entries = createEntryController({ users: controller, directory: users, circles: circleStore, entries: entryStore, notes: entryNotes, clock });
-    const sharing = createSharing({ users: controller, directory: users, store: circleStore, graphAdapter: graphs });
+    const sharing = createSharing({ users: controller, directory: users, store: circleStore, graphAdapter: graphs, clock });
     const routes = [
       ...createAccountRoutes({ controller, secureCookies: config.cookieSecure, cookieMaxAgeSeconds: config.sessionDays * 86_400 }),
       ...(config.agentAccess ? createAgentTokenRoutes({ controller, secureCookies: config.cookieSecure }) : []),

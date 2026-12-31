@@ -741,3 +741,40 @@ describe('which time each fact is about, in the preview (R-029 D5, D7)', () => {
     expect(rows(page, 'capture-lines').map(text)).toContain('Date: Water bill, 1 Feb 2027 (due)');
   });
 });
+
+describe('what kind of thing each fact is, in the preview (R-031 D16)', () => {
+  const types = [{ fact: 1, title: 'A', summary: 'Toilets need sorting', type: 'task' }, { fact: 2, title: 'B', summary: 'Subs are £45', type: 'payment', open: true }];
+  const kind = (page, i) => rows(page, 'capture-types')[i].querySelector('[data-slot="type"]');
+  const approved = async (page, svc) => {
+    page.el('capture-approve').fire('click');
+    await settle();
+    return svc.calls.find((c) => c.key.endsWith('/approve')).body;
+  };
+
+  it('shows each fact with its type, and sends nothing when none was changed', async () => {
+    const { page, svc } = await start({ 'POST /api/capture/propose': proposed({ types }), [`POST /api/capture/proposals/${P}/approve`]: written });
+    await propose(page);
+    expect(page.el('capture-types-hint').hidden).toBe(false);
+    expect(rows(page, 'capture-types').map(text)).toEqual(['Toilets need sorting', 'Subs are £45']);
+    expect([kind(page, 0).value, kind(page, 1).value]).toEqual(['task', 'payment-open']);
+    expect(kind(page, 0).getAttribute('aria-label')).toBe('What kind of thing: Toilets need sorting');
+    expect(await approved(page, svc)).toBeUndefined();
+    expect(rows(page, 'capture-types')).toEqual([]);
+  });
+
+  it('sends a corrected type', async () => {
+    const { page, svc } = await start({ 'POST /api/capture/propose': proposed({ types }), [`POST /api/capture/proposals/${P}/approve`]: written });
+    await propose(page);
+    kind(page, 0).value = 'question';
+    kind(page, 0).fire('change');
+    kind(page, 1).value = 'payment';
+    kind(page, 1).fire('change');
+    expect(await approved(page, svc)).toEqual({ types: [{ fact: 1, type: 'question' }, { fact: 2, type: 'payment' }] });
+  });
+
+  it('an answer whose types are not on the list is not shown as a proposal', async () => {
+    const { page } = await start({ 'POST /api/capture/propose': proposed({ types: [{ ...types[0], type: 'reminder' }] }) });
+    await propose(page);
+    expect(page.el('capture-preview').hidden).toBe(true);
+  });
+});

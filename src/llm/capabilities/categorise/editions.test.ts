@@ -47,7 +47,7 @@ describe('what the model is asked', () => {
     expect(content(yearly)).toBe(content(plain).replace('</today>\n', `</today>\n<edition>\n${editionLine(YEARLY)}\n</edition>\n`));
     expect(content(yearly)).toContain('This brain repeats every year. This note\'s edition is 2028.');
     expect(dataOf(yearly, 'item')?.properties).toMatchObject({ standing: { type: 'boolean', enum: [true] }, occurrence: { pattern: '^\\d{4}$' }, from: { type: 'string' } });
-    expect(dataOf(yearly, 'item')?.required).toEqual(['title', 'summary']); // a fact that says neither is about this note's edition
+    expect(dataOf(yearly, 'item')?.required).toEqual(['title', 'summary', 'key', 'type', 'when']); // a fact that says neither is about this note's edition
     expect(dataOf(yearly, 'category')?.properties).not.toHaveProperty('standing');
     expect(dataOf(await asked({ ...INPUT, edition: WEEKLY }), 'item')?.properties.occurrence?.pattern).toBe('^\\d{4}-\\d{2}-\\d{2}$');
     expect(dataOf(await asked({ ...INPUT, edition: MONTHLY }), 'item')?.properties.occurrence?.pattern).toBe('^\\d{4}-\\d{2}$');
@@ -56,7 +56,7 @@ describe('what the model is asked', () => {
   it('with audiences too, both sets of rules, audiences first', async () => {
     const both = await asked({ ...INPUT, audiences: true, edition: YEARLY });
     expect(both.system).toMatch(/\n\nWho each fact is for\n[^]*\n\nStanding facts and editions\n/);
-    expect(dataOf(both, 'item')?.required).toEqual(['title', 'summary', 'for']);
+    expect(dataOf(both, 'item')?.required).toEqual(['title', 'summary', 'key', 'for', 'type', 'when']);
   });
 
   it('the block says each kind in words, with the weekday for a weekly brain', () => {

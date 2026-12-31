@@ -77,6 +77,7 @@ export interface CaciController {
     }): Promise<Result<{
         readonly items: readonly ItemView[];
     }, CaciError>>;
+    factsByType(token: unknown, input: unknown): Promise<Result<FactListView, CaciError>>;
     get(token: unknown, proposalId: unknown): Promise<Result<ProposalView, CaciError>>;
     item(token: unknown, itemId: unknown, scope?: unknown): Promise<Result<ItemDetail, CaciError>>;
     ledger(token: unknown, scope?: unknown, page?: PageInput): Promise<Result<LedgerView, CaciError>>;
@@ -99,6 +100,7 @@ export interface CaciController {
     resolutions(token: unknown, input?: unknown): Promise<Result<ResolutionsView, CaciError>>;
     resolveFact(token: unknown, input: unknown): Promise<Result<ResolvedView, CaciError>>;
     searchFacts(token: unknown, input: unknown): Promise<Result<SearchView, CaciError>>;
+    setFactType(token: unknown, input: unknown): Promise<Result<TypedView, CaciError>>;
     source(token: unknown, ref: unknown): Promise<Result<SourceView, CaciError>>;
     status(token: unknown, input: {
         readonly text?: unknown;
@@ -345,9 +347,25 @@ export interface FactHit {
     readonly id: string;
     readonly key?: string;
     // (undocumented)
+    readonly open?: true;
+    // (undocumented)
     readonly summary: string;
     // (undocumented)
     readonly title: string;
+    // Warning: (ae-forgotten-export) The symbol "FactType" needs to be exported by the entry point index.d.ts
+    readonly type: FactType;
+}
+
+// @public (undocumented)
+export interface FactListView {
+    readonly cut?: true;
+    // (undocumented)
+    readonly items: readonly ListedFact[];
+    // (undocumented)
+    readonly nextCursor: string | null;
+    readonly total: number;
+    // (undocumented)
+    readonly type: ListedType;
 }
 
 // @public
@@ -428,6 +446,32 @@ export interface LedgerView {
     readonly nextCursor: string | null;
     readonly scope?: Provenance;
 }
+
+// @public (undocumented)
+export interface ListedFact {
+    readonly date?: string;
+    readonly details?: ReadonlyArray<{
+        readonly id: string;
+        readonly summary: string;
+    }>;
+    readonly edition?: string;
+    readonly hidden?: true;
+    // (undocumented)
+    readonly id: string;
+    readonly open?: true;
+    // (undocumented)
+    readonly scope: Provenance;
+    readonly standing?: true;
+    // (undocumented)
+    readonly summary: string;
+    // (undocumented)
+    readonly title: string;
+    // (undocumented)
+    readonly type: ListedType;
+}
+
+// @public
+export type ListedType = Exclude<FactType, 'note'>;
 
 // @public
 export const MAX_DATA_CHARS = 4096;
@@ -529,7 +573,11 @@ export interface ProposalView {
     // (undocumented)
     readonly summary: ProposalSummary;
     readonly text: string;
+    readonly types: readonly TypeView[];
 }
+
+// @public
+export const QUICK_COMMANDS: readonly ["tasks", "questions", "payments", "events", "help"];
 
 // Warning: (ae-forgotten-export) The symbol "TraceEvent" needs to be exported by the entry point index.d.ts
 // Warning: (ae-forgotten-export) The symbol "UsageRecord" needs to be exported by the entry point index.d.ts
@@ -633,11 +681,15 @@ export interface StatusFact {
     // (undocumented)
     readonly id: string;
     // (undocumented)
+    readonly open?: true;
+    // (undocumented)
     readonly scope: Provenance;
+    readonly standing?: true;
     // (undocumented)
     readonly summary: string;
     // (undocumented)
     readonly title: string;
+    readonly type: FactType;
 }
 
 // @public
@@ -660,6 +712,31 @@ export interface StatusView {
         readonly sources: readonly Provenance[];
         readonly facts: ReadonlyArray<StatusFact>;
     }>;
+}
+
+// @public
+export interface TypedView {
+    // (undocumented)
+    readonly changed: boolean;
+    // (undocumented)
+    readonly fact: FactRef;
+    // (undocumented)
+    readonly open?: true;
+    // (undocumented)
+    readonly type: FactType;
+}
+
+// @public
+export interface TypeView {
+    // (undocumented)
+    readonly fact: number;
+    readonly open?: true;
+    // (undocumented)
+    readonly summary: string;
+    // (undocumented)
+    readonly title: string;
+    // (undocumented)
+    readonly type: FactType;
 }
 
 // @public (undocumented)
@@ -708,6 +785,7 @@ export interface UsageRecorderInit {
 export interface Verb {
     // (undocumented)
     readonly effect: VerbEffect;
+    readonly for?: 'payment';
     readonly help: string;
     readonly label?: string;
     // (undocumented)
@@ -734,7 +812,7 @@ export function viewOf(proposal: PendingProposal, mode: 'demo' | 'anthropic', sc
 
 // Warnings were encountered during analysis:
 //
-// dist/caci/controller.d.ts:84:9 - (ae-forgotten-export) The symbol "EditionFiling" needs to be exported by the entry point index.d.ts
+// dist/caci/controller.d.ts:85:9 - (ae-forgotten-export) The symbol "EditionFiling" needs to be exported by the entry point index.d.ts
 
 // (No @packageDocumentation comment for this package)
 

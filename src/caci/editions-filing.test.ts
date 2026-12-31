@@ -382,3 +382,41 @@ describe('the status request names the edition (T-438)', () => {
     expect(JSON.stringify(plain.w.modelCalls.at(-1))).not.toContain('<editions>');
   });
 });
+
+describe('which payments may be marked as paid with a button (R-031 D17, D32)', () => {
+  const pay = async (s: Setup, text: string, standing = false) => {
+    const made = must(await s.w.caci.propose(s.w.tokens.ann, { text, scope: { kind: 'circle', circleId: s.id } }));
+    must(await s.w.caci.approve(s.w.tokens.ann, made.id, { types: [{ fact: 1, type: 'payment', open: true }], ...(standing ? { editions: [{ fact: 1, standing: true }] } : {}) }));
+  };
+  const listed = async (s: Setup) => {
+    const r = must(await s.w.caci.factsByType(s.w.tokens.bob, { type: 'payment', scope: { kind: 'circle', circleId: s.id } }));
+    return Object.fromEntries(r.items.map((f) => [/mats/i.test(f.summary) ? 'mats' : 'hall', f.standing ?? false]));
+  };
+  const cited = async (s: Setup) => {
+    const r = must(await s.w.caci.status(s.w.tokens.bob, { text: 'Which mats and hall money is to be paid?' }));
+    const facts = r.points.flatMap((p) => p.facts);
+    expect(facts.every((f) => f.type === 'payment' && f.open === true)).toBe(true);
+    return Object.fromEntries(facts.map((f) => [/mats/i.test(f.summary) ? 'mats' : 'hall', f.standing ?? false]));
+  };
+
+  it('in a circle that repeats, a payment for every edition is said to be standing, in a list and in an answer; one of an edition is not', async () => {
+    const s = await setup();
+    await pay(s, 'Please pay £12 for the mats.');
+    await pay(s, 'Please pay £40 for the hall.', true);
+    expect(await listed(s)).toEqual({ mats: false, hall: true });
+    expect(await cited(s)).toEqual({ mats: false, hall: true });
+  });
+
+  it('in a circle that does not repeat none is standing', async () => {
+    const s = await setup('no');
+    await pay(s, 'Please pay £12 for the mats.');
+    expect([await listed(s), await cited(s)]).toEqual([{ mats: false }, { mats: false }]);
+  });
+
+  it('when it cannot be read whether the circle repeats, a payment with no edition counts as standing', async () => {
+    const s = await setup('no');
+    await pay(s, 'Please pay £12 for the mats.');
+    s.failFiling.value = true;
+    expect([await listed(s), await cited(s)]).toEqual([{ mats: true }, { mats: true }]);
+  });
+});

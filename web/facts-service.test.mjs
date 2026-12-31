@@ -19,20 +19,20 @@ describe('the facts client against the real service', () => {
     expect(typeof id).toBe('string');
     const fact = { scope, id };
 
-    const paid = await w.bob.facts.resolve(fact, 'pay');
-    expect(paid, JSON.stringify(paid)).toEqual({ ok: true, value: { fact, verb: 'pay', effect: 'clear', result: 'hidden' } });
-    expect((await w.bob.facts.list()).value.items).toEqual([expect.objectContaining({ fact, verb: 'pay' })]);
+    const paid = await w.bob.facts.resolve(fact, 'paid');
+    expect(paid, JSON.stringify(paid)).toEqual({ ok: true, value: { fact, verb: 'paid', effect: 'clear', result: 'hidden' } });
+    expect((await w.bob.facts.list()).value.items).toEqual([expect.objectContaining({ fact, verb: 'paid' })]);
     for (const other of [w.ann, w.cat, w.dan]) expect((await other.facts.list()).value.items, other.id).toEqual([]);
 
     expect((await w.bob.facts.unresolve(fact)).ok).toBe(true);
     expect((await w.bob.facts.unresolve(fact)).ok).toBe(true);
     expect((await w.bob.facts.list()).value.items).toEqual([]);
 
-    const stranger = await w.dan.facts.resolve(fact, 'pay');
-    const madeUp = await w.dan.facts.resolve({ scope: { kind: 'circle', circleId: 'c0000000000000000' }, id }, 'pay');
+    const stranger = await w.dan.facts.resolve(fact, 'paid');
+    const madeUp = await w.dan.facts.resolve({ scope: { kind: 'circle', circleId: 'c0000000000000000' }, id }, 'paid');
     expect(stranger).toEqual(madeUp);
     expect(stranger.error).toMatchObject({ kind: 'not-found', what: 'circle' });
-    expect((await w.bob.facts.resolve({ scope, id: 'nope' }, 'pay')).error).toMatchObject({ kind: 'not-found', what: 'fact' });
+    expect((await w.bob.facts.resolve({ scope, id: 'nope' }, 'paid')).error).toMatchObject({ kind: 'not-found', what: 'fact' });
     expect((await w.bob.facts.resolve(fact, 'dance')).ok).toBe(false);
   });
 

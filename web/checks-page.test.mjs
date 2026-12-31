@@ -138,7 +138,7 @@ describe('the three checks on a circle screen (R-018 D12)', () => {
 
   it('an observer can ask all three of the circle, though not add to it', async () => {
     const { page, svc } = await start({ 'POST /api/status': ONE }, `#/circle/${C2}`);
-    expect(page.el('circle-update-send').disabled).toBe(true);
+    expect(page.el('circle-readonly').hidden).toBe(false);
     for (const id of ['circle-pulse', 'circle-coming-up', 'circle-long-range']) expect(page.el(id).disabled, id).toBe(false);
     await click(page, 'circle-long-range');
     expect(checkBody(svc)[0]).toMatchObject({ check: 'long-range', scope: { kind: 'circle', circleId: C2 } });

@@ -307,7 +307,7 @@ describe('the verb tools through the running service (R-025 D13, VR-AC-08)', () 
     const names = (await plain.rpc('tools/list')).json.result.tools.map((t: { name: string }) => t.name);
     expect(names).not.toContain('resolve_fact');
     for (const name of ['resolve_fact', 'unresolve_fact', 'resolutions']) {
-      const r = await plain.rpc('tools/call', { name, arguments: { scope: `circle:${w.club}`, id: found, verb: 'pay' } });
+      const r = await plain.rpc('tools/call', { name, arguments: { scope: `circle:${w.club}`, id: found, verb: 'paid' } });
       expect(r.json.error ?? r.json.result?.isError, name).toBeTruthy();
     }
     expect((await w.bob.call('GET', '/api/facts/resolutions')).json.items).toEqual([]);
@@ -315,14 +315,14 @@ describe('the verb tools through the running service (R-025 D13, VR-AC-08)', () 
     const resolving = agent(w.port, await w.bob.token({ name: 'Helper', scopes: ['personal', `circle:${w.club}`], resolve: true }));
     const offered = (await resolving.rpc('tools/list')).json.result.tools.map((t: { name: string }) => t.name);
     expect(offered).toEqual(['list_brains', 'search_facts', 'get_fact', 'browse', 'changes', 'resolve_fact', 'unresolve_fact', 'resolutions']);
-    const paid = await resolving.tool('resolve_fact', { scope: `circle:${w.club}`, id: found, verb: 'pay' });
+    const paid = await resolving.tool('resolve_fact', { scope: `circle:${w.club}`, id: found, verb: 'paid' });
     expect(paid.ok, paid.text).toBe(true);
-    expect(paid.data).toMatchObject({ scope: `circle:${w.club}`, id: found, verb: 'pay' });
+    expect(paid.data).toMatchObject({ scope: `circle:${w.club}`, id: found, verb: 'paid' });
     // the same record the app's own list shows, for bob only
-    expect((await w.bob.call('GET', '/api/facts/resolutions')).json.items).toEqual([expect.objectContaining({ verb: 'pay', fact: { scope: { kind: 'circle', circleId: w.club }, id: found } })]);
+    expect((await w.bob.call('GET', '/api/facts/resolutions')).json.items).toEqual([expect.objectContaining({ verb: 'paid', fact: { scope: { kind: 'circle', circleId: w.club }, id: found } })]);
     expect((await w.ann.call('GET', '/api/facts/resolutions')).json.items).toEqual([]);
     const listed = await resolving.tool('resolutions');
-    expect(listed.data.resolutions).toEqual([expect.objectContaining({ scope: `circle:${w.club}`, id: found, verb: 'pay' })]);
+    expect(listed.data.resolutions).toEqual([expect.objectContaining({ scope: `circle:${w.club}`, id: found, verb: 'paid' })]);
     // the circle's notes are untouched, and the verb that deletes for everyone is not an agent's
     expect((await w.ann.call('GET', `/api/graph/item?scope=circle:${w.club}&id=${encodeURIComponent(found)}`)).status).toBeLessThan(500);
     const removed = await resolving.tool('resolve_fact', { scope: `circle:${w.club}`, id: found, verb: 'remove' });
@@ -330,7 +330,7 @@ describe('the verb tools through the running service (R-025 D13, VR-AC-08)', () 
     expect(removed.text).toContain('cannot remove');
     expect((await w.ann.call('POST', '/api/facts/resolve', { scope: { kind: 'circle', circleId: w.club }, id: found, verb: 'clear' })).status).toBe(200);
     // a brain the key does not list is the same answer a stranger gets
-    const outside = await resolving.tool('resolve_fact', { scope: `circle:${w.secret}`, id: found, verb: 'pay' });
+    const outside = await resolving.tool('resolve_fact', { scope: `circle:${w.secret}`, id: found, verb: 'paid' });
     expect(outside.ok).toBe(false);
     expect(outside.text).toContain('no such circle');
     expect((await resolving.tool('unresolve_fact', { scope: `circle:${w.club}`, id: found })).ok).toBe(true);

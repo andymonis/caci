@@ -139,6 +139,7 @@ const CASES: Readonly<Record<string, { readonly at: () => string[]; readonly org
   '/api/brain/item': { at: () => Object.values(w.fact).flatMap((f) => [`/api/brain/item?scope=circle:${w.id}&id=${f}`, `/api/brain/item?scope=mine&source=circle:${w.id}&id=${f}`]), organisersSee: true },
   '/api/ledger': { at: () => [`/api/ledger?scope=circle:${w.id}`, '/api/ledger'], organisersSee: true },
   '/api/ledger/source': { at: () => Object.values(w.fact).map((f) => `/api/ledger/source?scope=circle:${w.id}&id=${f}`), organisersSee: true },
+  '/api/facts': { at: () => ['task', 'question', 'event', 'payment'].flatMap((type) => [`circle:${w.id}`, 'mine'].flatMap((scope) => [`/api/facts?type=${type}&scope=${scope}&all=true`, `/api/facts?type=${type}&scope=${scope}&limit=1`])), organisersSee: true },
   '/api/facts/verbs': { at: () => ['/api/facts/verbs'], organisersSee: false },
   '/api/facts/resolutions': { at: () => ['/api/facts/resolutions'], organisersSee: false },
   '/api/circles': { at: () => ['/api/circles'], organisersSee: false },
@@ -237,6 +238,9 @@ describe('nothing of another rider reaches a rider or an observer, on any path (
       for (const part of ['facts', 'notes']) await same(who, `/api/circles/${w.id}/entries/${w.theirs}/${part}`, `/api/circles/${w.id}/entries/entry_zzzzzz/${part}`);
       const verb = async (id: string): Promise<string> => { const r = await w.ask(who, 'POST', '/api/facts/resolve', { scope: { kind: 'circle', circleId: w.id }, id, verb: 'clear' }); return `${r.status} ${r.text}`; };
       expect(await verb(w.fact.theirs)).toBe(await verb('made-up'));
+      const type = async (id: string): Promise<string> => { const r = await w.ask(who, 'POST', '/api/facts/type', { scope: { kind: 'circle', circleId: w.id }, id, type: 'task' }); return `${r.status} ${r.text}`; };
+      expect(await type(w.fact.theirs)).toBe(await type('made-up'));
+      expect(await type(w.fact.all)).toMatch(/^403 /);
     }
   });
 

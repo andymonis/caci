@@ -321,7 +321,7 @@ describe('against the real service (demo model)', () => {
     const solo = await real(w.dan);
     expect(await solo.send('Mum: born 4 June 1950, phone 07700 900123, email mum@example.test.')).toEqual({ ok: true });
     const first = solo.getState().messages.at(-1);
-    expect(first.text).toBe(RECORDED_PERSONAL);
+    expect(first.text).toBe(`${RECORDED_PERSONAL}: 1 event and 2 notes`); // the stand-in reads a day as an event (R-031)
     expect(first.lines).toHaveLength(3);
     expect(await solo.send("Mum's new phone number: 07700 900456.")).toEqual({ ok: true });
     const second = solo.getState().messages.at(-1);

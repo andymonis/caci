@@ -17,6 +17,7 @@ bench-results/
 
 # SQLite databases hold notes in plain text: never commit them
 data/
+data-time*/
 *.db
 *.db-wal
 *.db-shm

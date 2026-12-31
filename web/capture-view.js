@@ -104,11 +104,11 @@ export function replaceLines(summary) {
 }
 
 /**
- * The lines of the everyday chat's preview: the facts it would record (unless they are listed above it, with who will see them or which
- * time they are about), their dates, what it replaces and would drop, and any conflict, with how to use the note's value instead.
+ * The lines of the everyday chat's preview: the facts it would record (unless they are listed above it, with who will see them, which
+ * time they are about or what kind of thing they are), their dates, what it replaces and would drop, and any conflict, with how to use the note's value instead.
  */
 export function chatPreviewLines(proposal) {
-  const listed = (proposal.audiences ?? []).length > 0 || (proposal.editions ?? []).length > 0;
+  const listed = (proposal.audiences ?? []).length > 0 || (proposal.editions ?? []).length > 0 || (proposal.types ?? []).length > 0;
   const facts = listed ? [] : (proposal.summary.facts ?? []).map((f) => `This note records: ${f.summary !== '' ? f.summary : f.title !== '' ? f.title : f.id}`);
   const conflicts = (proposal.conflicts ?? []).map((c) => `${conflictText(c)} Approving keeps what the brain holds; to use this note's, discard it and send it again starting with !`);
   return [...facts, ...dateLines(proposal.summary), ...replaceLines(proposal.summary), ...conflicts];

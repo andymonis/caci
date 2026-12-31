@@ -85,6 +85,8 @@ export interface CategoriseSettings {
         readonly when: string;
         readonly until: string;
         readonly due: string;
+        readonly type: string;
+        readonly open: string;
         readonly for: string;
         readonly standing: string;
         readonly occurrence: string;
@@ -224,6 +226,9 @@ export interface ExistingNote {
 }
 
 // @public
+export const FACT_TYPES: readonly ["note", "task", "question", "event", "payment"];
+
+// @public
 export function factDateProblems(where: string, data: Readonly<Record<string, unknown>>): string[];
 
 // @public
@@ -234,6 +239,12 @@ export function factEditionProblems(where: string, partition: unknown, data: Rea
 
 // @public
 export function factRange(data: Readonly<Record<string, unknown>> | undefined): DateRange | undefined;
+
+// @public (undocumented)
+export type FactType = (typeof FACT_TYPES)[number];
+
+// @public
+export const factTypeOf: (data: unknown) => FactType;
 
 // @public (undocumented)
 export type Horizon = (typeof HORIZONS)[number];
@@ -266,6 +277,9 @@ export const isDue: (data: Readonly<Record<string, unknown>> | undefined) => boo
 export const isEditionCategoryId: (id: string) => boolean;
 
 // @public (undocumented)
+export const isFactType: (v: unknown) => v is FactType;
+
+// @public (undocumented)
 export const isHorizon: (value: unknown) => value is Horizon;
 
 // @public
@@ -275,7 +289,13 @@ export const isIndexCategoryId: (id: string) => boolean;
 export const isMonthCategoryId: (id: string) => boolean;
 
 // @public
+export function isOpenFact(data: unknown): boolean;
+
+// @public
 export function isTimeZone(name: unknown): name is string;
+
+// @public (undocumented)
+export const isTypeCategoryId: (id: string) => boolean;
 
 // @public
 export function isValidUsage(usage: TokenUsage): boolean;
@@ -684,11 +704,25 @@ export type TraceEvent =
 };
 
 // @public
+export const TYPE_CATEGORY_PREFIX = "fact-type-";
+
+// @public
+export function typeCategoriesOf(data: unknown): ReadonlyArray<readonly [id: string, name: string]>;
+
+// Warning: (ae-forgotten-export) The symbol "INDEX_NAMES" needs to be exported by the entry point index.d.ts
+//
+// @public
+export const typeCategoryId: (of: keyof typeof INDEX_NAMES) => string;
+
+// @public
 export const weekdayOf: (day: string) => string;
+
+// @public
+export function withTidyType<T extends Record<string, unknown>>(data: T): T;
 
 // Warnings were encountered during analysis:
 //
-// dist/llm/controls/settings.d.ts:76:5 - (ae-forgotten-export) The symbol "Range" needs to be exported by the entry point index.d.ts
+// dist/llm/controls/settings.d.ts:78:5 - (ae-forgotten-export) The symbol "Range" needs to be exported by the entry point index.d.ts
 // dist/llm/model-client.d.ts:55:5 - (ae-forgotten-export) The symbol "JsonValue" needs to be exported by the entry point index.d.ts
 // dist/llm/trace.d.ts:26:5 - (ae-forgotten-export) The symbol "PromptParts" needs to be exported by the entry point index.d.ts
 

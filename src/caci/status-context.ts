@@ -1,8 +1,9 @@
+import { readCompanions } from './companions.js';
 import type { JsonObject, StorageAdapter } from '../graph_store/index.js';
 import { err, ok, query, type Result } from '../graph_store/index.js';
 import { isCurrentFact, levelKey, sameLevel, wordsOf } from '../app/index.js';
-import type { StatusEntry } from '../llm/index.js';
-import { editionCategoryId, factDateText, factRange, isDue, isIndexCategoryId, monthCategoryId, monthsOf, overlaps, type DateRange, type RepeatKind } from '../llm/index.js';
+import type { FactType, StatusEntry } from '../llm/index.js';
+import { editionCategoryId, factDateText, factRange, factTypeOf, isDue, isIndexCategoryId, isOpenFact, monthCategoryId, monthsOf, overlaps, type DateRange, type RepeatKind } from '../llm/index.js';
 import type { Provenance, ResolvedScope } from '../scopes/index.js';
 import type { CaciError } from './errors.js';
 
@@ -40,6 +41,19 @@ export interface FactWords {
   readonly summary: string;
 }
 
+/** What kind of thing a cited fact is (R-031 D17), so a screen offers only the buttons that mean something. */
+export interface FactKind {
+  readonly type: FactType;
+  /** Still to be done, answered or paid. */
+  readonly open?: true;
+  /** The edition it is about, in a circle that repeats. */
+  readonly edition?: string;
+}
+
+/** A fact's kind, from its data. */
+export const factKindOf = (data: JsonObject | undefined): FactKind =>
+  Object.freeze({ type: factTypeOf(data), ...(isOpenFact(data) ? { open: true as const } : {}), ...(typeof data?.['edition'] === 'string' ? { edition: data['edition'] } : {}) });
+
 /** The longest title and summary an answer carries for a cited fact (R-025 A6): the same as the change log keeps. */
 export const FACT_TITLE_MAX = 200;
 export const FACT_SUMMARY_MAX = 400;
@@ -53,6 +67,8 @@ export interface StatusContext {
   readonly ids: readonly string[];
   /** Each entry's title and summary as a person reads them, in the same order (R-025 A6): for the page, beside the fact's reference. */
   readonly words: readonly FactWords[];
+  /** What kind of thing each entry is, in the same order (R-031 D17). */
+  readonly kinds: readonly FactKind[];
   /** Items read and not used (too old for the budget or beyond the per-scope cap). Facts the asker has resolved are not counted here. */
   readonly entriesLeftOut: number;
   /** Facts left out because the asker has resolved them (R-025 D11), counted apart from `entriesLeftOut`. */
@@ -577,8 +593,35 @@ export function createStatusContext(adapter: StorageAdapter, limits: StatusConte
           outsideWindow += new Set([...got.value.outside, ...[...scope.datedSkipped].filter((id) => !got.value.found.has(id))]).size;
         }
         const byDate = (a: Candidate & { range: DateRange }, b: Candidate & { range: DateRange }): number => byText(a.range.start, b.range.start) || a.scopeIndex - b.scopeIndex || byText(a.id, b.id);
-        dated = [...overdue.sort(byDate), ...within.sort(byDate)];
-        datedRead = dated.length;
+        // an event brings its time and place (R-031 D33), right after it and within the window's own budget, as they have no date to be read by
+        const companions = new Map<string, Candidate[]>();
+        for (const [index, r] of readable.entries()) {
+          const events = within.filter((c) => c.scopeIndex === index).sort(byDate);
+          if (events.length === 0) continue;
+          const got = await readCompanions(adapter, r, events, window.fromDay);
+          if (!got.ok) return got;
+          const wanted = [...new Set([...got.value.values()].flatMap((list) => list.map((f) => f.id)))];
+          let hidden: ReadonlySet<string> = new Set();
+          if (resolvedLookup !== undefined && wanted.length > 0) {
+            try {
+              hidden = await resolvedLookup(r, wanted.slice(0, RESOLVED_BATCH));
+            } catch {
+              // as for the newest facts: without the lookup nothing is left out for that reason
+            }
+          }
+          for (const [id, list] of got.value) companions.set(`${index}:${id}`, list.filter((f) => !hidden.has(f.id)).map((f) => ({ scopeIndex: index, id: f.id, when: timeOf(f.id, f.data, now), data: f.data })));
+        }
+        const placed = new Set([...overdue, ...within].map((c) => `${c.scopeIndex}:${c.id}`));
+        dated = [...overdue.sort(byDate)];
+        for (const c of within.sort(byDate)) {
+          dated.push(c);
+          for (const f of companions.get(`${c.scopeIndex}:${c.id}`) ?? []) {
+            if (placed.has(`${f.scopeIndex}:${f.id}`)) continue; // said once, with the first event it goes with
+            placed.add(`${f.scopeIndex}:${f.id}`);
+            dated.push(f);
+          }
+        }
+        datedRead = overdue.length + within.length;
       }
       const first = new Set([...dated, ...found].map((c) => `${c.scopeIndex}:${c.id}`));
       // a check takes its dated facts from the months only: an index fact with a date outside the window stays out, as before
@@ -608,6 +651,7 @@ export function createStatusContext(adapter: StorageAdapter, limits: StatusConte
       const provenance: Provenance[] = [];
       const ids: string[] = [];
       const words: FactWords[] = [];
+      const kinds: FactKind[] = [];
       const names = new Map<number, Map<string, string[]>>();
       for (const index of new Set(chosen.map((c) => c.scopeIndex))) {
         const got = await categoriesOf(readable[index] as ResolvedScope, chosen.filter((c) => c.scopeIndex === index).map((c) => c.id));
@@ -632,8 +676,9 @@ export function createStatusContext(adapter: StorageAdapter, limits: StatusConte
         provenance.push(scope.provenance);
         ids.push(c.id);
         words.push(wordsFor(c.data));
+        kinds.push(factKindOf(c.data));
       }
-      return ok(Object.freeze({ entries: Object.freeze(entries), provenance: Object.freeze(provenance), ids: Object.freeze(ids), words: Object.freeze(words), entriesLeftOut: Math.max(0, totalRead + datedRead - chosen.length), entriesResolved: perScope.reduce((n, s) => n + (s?.resolved ?? 0), 0), resolutionsUnavailable: perScope.some((s) => s?.unavailable === true), entriesOutsideWindow: outsideWindow, monthsCapped }));
+      return ok(Object.freeze({ entries: Object.freeze(entries), provenance: Object.freeze(provenance), ids: Object.freeze(ids), words: Object.freeze(words), kinds: Object.freeze(kinds), entriesLeftOut: Math.max(0, totalRead + datedRead - chosen.length), entriesResolved: perScope.reduce((n, s) => n + (s?.resolved ?? 0), 0), resolutionsUnavailable: perScope.some((s) => s?.unavailable === true), entriesOutsideWindow: outsideWindow, monthsCapped }));
     },
   };
 }

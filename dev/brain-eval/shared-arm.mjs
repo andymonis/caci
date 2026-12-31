@@ -7,6 +7,7 @@ import { applyDelta, graphDelta } from './saved-brain.mjs';
 import { askedAt, entryNameOf, organisersOnly, timeOf } from './scenario.mjs';
 import { scoreAnswer } from './score.mjs';
 import { containsPhrase, tokens } from './text.mjs';
+import { judgeFiling } from './types.mjs';
 
 const HUGE = 1_000_000;
 const DAY = 86_400_000;
@@ -213,15 +214,18 @@ export async function runSharedArm({ lib, controls, scenario, fileWith, answerWi
         const made = await entries.create({ circleId, handle: e.handle, name: e.name, ...(e.person === undefined ? {} : { userId: people.get(e.person).userId }), createdAt: now() });
         if (!made.ok) throw new Error(`could not rebuild the entries of the saved brain: ${made.error.message}`);
       }
+      const known = new Set((await snapshotOf(lib, adapter, graphId)).categories.map((c) => c.id));
       await applyDelta(lib, adapter, graphId, step.delta);
-      filing.push(saved.filing[index]);
+      // the types are judged again, so a scenario's expectations can change without paying to file it again
+      filing.push({ ...saved.filing[index], ...(note.expect === undefined ? {} : judgeFiling(note, step.delta, known)) });
       for (const r of saved.filing[index].replaced ?? []) removedTexts.push(tokens(`${r.title} ${r.summary}`));
     } else {
       const filed = await file(note);
+      const known = new Set(brains.get(note.brain).shot.categories.map((c) => c.id));
       const { delta, entries: made, names } = await changeTo(note);
       // who each new fact was marked for, so it can be checked against the note by eye (T-427)
       const facts = delta.upsert.filter((n) => n.partition === 'item' && n.data?.state !== 'superseded' && n.data?.audience !== undefined).map((n) => ({ text: n.data.summary ?? n.data.title ?? '', for: n.data.audience === 'entry' ? (names.get(n.data.entry) ?? 'an unknown entry') : n.data.audience }));
-      filing.push({ ...filed, ...(brains.get(note.brain).individual ? { audiences: facts } : {}) });
+      filing.push({ ...filed, ...(brains.get(note.brain).individual ? { audiences: facts } : {}), ...(note.expect === undefined ? {} : judgeFiling(note, delta, known)) });
       if (record) steps.push({ note: note.id, delta, entries: made });
     }
     for (const q of scenario.questions.filter((x) => x.after === note.id)) if (!(await ask(q))) return finish(true);

@@ -71,17 +71,30 @@ describe('the everyday app, through the pages, against the real service', () => 
     const held = () => !el(eve, 'chat-preview').hidden && !el(eve, 'chat-preview-approve').disabled;
     await send(eve, 'Swimming club day is every Monday at 6pm', lastIs(eve, 'Recorded'));
     await send(eve, 'Swimming club day is now every Tuesday', held);
+    // what kind of thing it is, which can be changed here (R-031 D16)
+    const kind = () => el(eve, 'chat-preview-types').children[0].querySelector('[data-slot="type"]');
+    expect(el(eve, 'chat-preview-types-hint').hidden).toBe(false);
+    expect(el(eve, 'chat-preview-types').children[0].querySelector('[data-slot="text"]').textContent).toBe('Swimming club day is now every Tuesday');
+    expect(kind().value).toBe('event');
+    expect(kind().getAttribute('aria-label')).toBe('What kind of thing: Swimming club day is now every Tuesday');
+    kind().value = 'question'; // for a note that is then discarded
+    kind().fire('change');
     expect(lines().at(-1)).toBe('This drops: 6pm. To keep it, add it to your note and send it again.');
     el(eve, 'chat-preview-discard').fire('click');
     await waitFor(lastIs(eve, 'Discarded'), 'the discard');
     // with the time in it nothing is dropped, so it is recorded straight away, and the first fact was still there to replace
     await send(eve, 'Swimming club day is now every Tuesday at 6pm', lastIs(eve, 'Recorded'));
     expect(thread(eve).at(-1).lines.some((l) => l.startsWith('Replaced:') && l.includes('Monday'))).toBe(true);
+    expect(thread(eve).at(-1).text).toBe('Recorded against your brain: 1 event');
     await send(eve, 'Swimming club day is now every Friday', held);
+    expect(kind().value).toBe('event'); // the choice made for the last note is not carried over
+    kind().value = 'task';
+    kind().fire('change');
     el(eve, 'chat-preview-approve').fire('click');
     await waitFor(lastIs(eve, 'Recorded'), 'the approval');
     expect(el(eve, 'chat-preview').hidden).toBe(true);
-    expect(thread(eve).at(-1).lines.some((l) => l.includes('Friday'))).toBe(true);
+    expect(thread(eve).at(-1).text).toBe('Recorded against your brain: 1 task');
+    expect(thread(eve).at(-1).lines.some((l) => l.includes('Friday') && l.endsWith(' · task'))).toBe(true);
   });
 
   it('register, the model notice first, record, replace, record into a circle, ask, change settings, sign out and sign in', async () => {
@@ -236,9 +249,12 @@ describe('the everyday app, through the pages, against the real service', () => 
     fay.go(`#/circle/${club}`);
     await waitFor(() => circleReady(fay), 'the observer\'s circle screen');
     expect(navLinks(fay)).toEqual(['Club']);
-    expect(el(fay, 'circle-update-text').disabled).toBe(true);
-    expect(el(fay, 'circle-update-send').disabled).toBe(true);
     expect(el(fay, 'circle-readonly').hidden).toBe(false);
+    el(fay, 'circle-update-text').value = 'A note from the observer FAY-MARK';
+    el(fay, 'circle-update-form').fire('submit');
+    await waitFor(() => !el(fay, 'circle-update-error').hidden, 'the refusal');
+    expect(el(fay, 'circle-update-error').textContent).toBe('You can read this circle but not add to it.');
+    expect(cthread(fay)).toEqual([]);
     el(fay, 'circle-pulse').fire('click');
     await waitFor(() => cthread(fay).at(-1)?.text.includes('to look at this week') === true && circleReady(fay), 'the observer\'s pulse');
     expect(cthread(fay).at(-1).lines.join('\n')).toContain('CLUB-MARK');

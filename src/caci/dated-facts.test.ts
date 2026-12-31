@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { query } from '../graph_store/index.js';
+import { isIndexCategoryId } from '../llm/index.js';
 import { world } from './controller.test-util.js';
 
 // R-028 D7, D12, D13 through the CaCi controller and the demo model: a dated note is linked to its month, the person sees the
@@ -65,7 +66,7 @@ describe('month categories are hidden, dates are shown (R-028 D10, D11)', () => 
     expect(listed.items.some((c) => c.id.startsWith('when-'))).toBe(false);
     expect(listed.items.length).toBeGreaterThan(0);
     const summary = must(await w.caci.summary(w.tokens.ann));
-    expect(summary.categoryCount).toBe(g.nodes.filter((n) => n.partition === 'category' && !n.id.startsWith('when-')).length);
+    expect(summary.categoryCount).toBe(g.nodes.filter((n) => n.partition === 'category' && !isIndexCategoryId(n.id)).length);
     const r = await w.caci.categoryItems(w.tokens.ann, 'when-2027-02');
     expect(!r.ok && r.error.source === 'caci' && r.error.error.code).toBe('NOT_FOUND');
   });

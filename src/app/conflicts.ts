@@ -114,8 +114,10 @@ export function keepCurrent(mutation: Mutation, conflicts: readonly Conflict[]):
     if (op.op === 'link') return !dropped.has(op.item);
     return true;
   });
+  // a fact that stays current stays in the open index (R-031 D21)
+  const marked = new Set(ops.filter(isMark).map((op) => (op as { id: string }).id));
   const linked = new Set(ops.filter((op) => op.op === 'link').map((op) => (op as { category: string }).category));
-  return { ...mutation, ops: ops.filter((op) => !(op.op === 'upsertNode' && op.partition === 'category' && !linked.has(op.id))) };
+  return { ...mutation, ops: ops.filter((op) => !(op.op === 'upsertNode' && op.partition === 'category' && !linked.has(op.id)) && !(op.op === 'unlink' && !marked.has(op.item))) };
 }
 
 const oneLine = (text: string): string => text.replace(/\p{Cc}/gu, ' ').replace(/\s+/g, ' ').trim().replace(/[.]+$/u, '');

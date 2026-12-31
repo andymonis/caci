@@ -1,5 +1,5 @@
 import { err, ok, parseMutation, query, write, type GraphError, type GraphOptions, type JsonValue, type Mutation, type Result, type StorageAdapter, type WriteOutput } from '../graph_store/index.js';
-import { factEditionProblems, isDay, isIndexCategoryId, isTimeZone, localDay, type CategoriseOptions, type Llm, type LlmError } from '../llm/index.js';
+import { FACT_TYPES, factEditionProblems, factTypeOf, isDay, isFactType, type FactType, isIndexCategoryId, isTimeZone, localDay, type CategoriseOptions, type Llm, type LlmError } from '../llm/index.js';
 import { readCandidatesAndHistory, wordsOf, type Candidate, type CandidateOptions, type EarlierFact } from './candidates.js';
 import { audienceKey, chooseAudiences, describeAudiences, takeFor, withAudiences, type FactAudienceChoice, type FilingPeople } from './audience.js';
 import { describeConflicts, findConflicts, keepCurrent, proposedFacts } from './conflicts.js';
@@ -10,6 +10,8 @@ import { createPendingStore, type NewProposal, type PendingProposal } from './pe
 import { readCategories, readExisting } from './read-graph.js';
 import { describeSummary, summarise } from './summary.js';
 import { withMonthLinks } from './month-links.js';
+import { isCurrentFact } from './fact-state.js';
+import { retypeOps, typesOf, withTypeLinks, withTypes, type FactTypeChoice } from './type-links.js';
 import { describeEditions, editionOptions, editionsToStart, levelKey, sameLevel, takeEditions, withEditions, type EditionFiling, type FactEditionChoice } from './editions.js';
 
 /** Errors keep the type of the component that produced them; `source` says which. */
@@ -127,6 +129,11 @@ export interface Controller {
    * `revise` does: the editions it starts follow the facts. **Writes nothing** and asks no model.
    */
   reviseEditions(proposalId: string, editions: readonly FactEditionChoice[]): Promise<Result<PendingProposal, ControllerError>>;
+  /**
+   * Changes the type of some new facts of a pending proposal (R-031 D16), from the fixed list, `open` for a payment still to be paid. Makes
+   * the preview again, as `revise` does, so the index follows the type. **Writes nothing** and asks no model.
+   */
+  reviseTypes(proposalId: string, types: readonly FactTypeChoice[]): Promise<Result<PendingProposal, ControllerError>>;
   /** Discards a pending proposal without writing anything. */
   reject(proposalId: string): Result<PendingProposal, ControllerError>;
   /** A held proposal, unless it is unknown or has expired. */
@@ -136,6 +143,19 @@ export interface Controller {
    * categories it leaves empty are tidied as for a replacement. `null` when there is no such item. A failed write changes nothing.
    */
   remove(graphId: string, itemId: string): Promise<Result<Removed | null, ControllerError>>;
+  /**
+   * Gives one filed fact another type on a person's say-so (R-031 D16): its data and its index links in one write. `null` when there is no
+   * such current fact (an earlier version is history). `changed` is false, and nothing is written, when it is that already.
+   */
+  retype(graphId: string, itemId: string, to: { readonly type: FactType; readonly open?: true }): Promise<Result<Retyped | null, ControllerError>>;
+}
+
+/** A fact whose type was asked to change: what it was, and what it is now. */
+export interface Retyped {
+  readonly item: RemovedFact;
+  readonly changed: boolean;
+  readonly from: { readonly type: FactType; readonly open?: true };
+  readonly to: { readonly type: FactType; readonly open?: true };
 }
 
 /** A person's choice for one conflict of a proposal (R-027 D15): `new` writes the note's value, `current` keeps the brain's. */
@@ -239,9 +259,10 @@ export function createController(init: ControllerInit): Controller {
    * The preview of a draft: the facts marked with who they are for, what they replace, their months and the conflicts. It depends only on
    * the draft, the audiences and the graph, so it can be made again when a person changes who a fact is for, without asking the model.
    */
-  async function assemble(draft: Draft, audiences: readonly FactAudienceChoice[] | undefined, editions: readonly FactEditionChoice[] | undefined): Promise<Result<NewProposal, ControllerError>> {
+  async function assemble(draft: Draft, audiences: readonly FactAudienceChoice[] | undefined, editions: readonly FactEditionChoice[] | undefined, types?: readonly FactTypeChoice[]): Promise<Result<NewProposal, ControllerError>> {
     const { graphId, asserted, candidates, history } = draft;
-    let mutation = audiences === undefined ? draft.mutation : withAudiences(draft.mutation, audiences);
+    const typed = types === undefined ? draft.mutation : withTypes(draft.mutation, types);
+    let mutation = audiences === undefined ? typed : withAudiences(typed, audiences);
     // R-029 D5, D12: each new fact's level is written into it, with a link to its index category, by this code in the same write
     if (editions !== undefined) {
       const checked = parseMutation(withEditions(mutation, editions), graphOptions);
@@ -274,10 +295,10 @@ export function createController(init: ControllerInit): Controller {
       if (!checked.ok) return graph(checked.error);
       mutation = checked.value;
     }
-    // R-028 D7: each dated fact is linked to its months by this code, in the same write; the conflict versions below keep or
+    // R-028 D7: each dated fact is linked to its months, and each fact to the index of its type (R-031 D21), by this code, in the same write; the conflict versions below keep or
     // drop those links with their fact
     if (mutation.ops.some((op) => op.op === 'upsertNode' && op.partition === 'item')) {
-      const dated = withMonthLinks(mutation);
+      const dated = withTypeLinks(withMonthLinks(mutation), replaced.filter((c) => c.open === true).map((c) => c.id));
       if (dated !== mutation) {
         const checked = parseMutation(dated, graphOptions);
         if (!checked.ok) return graph(checked.error);
@@ -321,6 +342,7 @@ export function createController(init: ControllerInit): Controller {
         (keptLevel.length === 0 ? '' : `\nNot replaced, because they are about another edition, or standing where the new facts are not (or the other way round):\n${keptLevel.map((c) => `  - ${c.summary.replace(/\s+/g, ' ').trim() || c.id}`).join('\n')}`) +
         (conflicts.length === 0 ? '' : `\n${describeConflicts(conflicts)}`),
       ...(conflicts.length === 0 ? {} : { conflicts: Object.freeze(conflicts), withNew: Object.freeze({ mutation, summary: summary.value }) }),
+      types: Object.freeze(typesOf(mutation)),
       ...(audiences === undefined ? {} : { audiences: Object.freeze(audiences.map((c) => Object.freeze({ ...c }))) }),
       ...(editions === undefined ? {} : { editions: Object.freeze(editions.map((c) => Object.freeze({ ...c }))) }),
       ...(starts.length === 0 ? {} : { newEditions: Object.freeze(starts) }),
@@ -447,7 +469,7 @@ export function createController(init: ControllerInit): Controller {
       if (current === undefined) return app(appError('INVALID_INPUT', 'everyone who can read this brain sees every fact in it'));
       const changed = new Map(changes.map((c) => [c.item, c]));
       if ([...changed.keys()].some((item) => !current.some((c) => c.item === item))) return app(appError('INVALID_INPUT', 'that is not one of the new facts'));
-      const built = await assemble(draft, current.map((c) => changed.get(c.item) ?? c), proposal.editions);
+      const built = await assemble(draft, current.map((c) => changed.get(c.item) ?? c), proposal.editions, proposal.types);
       if (!built.ok) return built;
       if (store.get(proposalId) !== proposal) return app(appError('PROPOSAL_NOT_FOUND', `no pending proposal ${proposalId}: it was approved, rejected or changed at the same moment`));
       const next: PendingProposal = Object.freeze({ ...built.value, createdAt: proposal.createdAt, expiresAt: proposal.expiresAt });
@@ -479,7 +501,30 @@ export function createController(init: ControllerInit): Controller {
         if (filing.repeats === 'yearly' && level.edition !== undefined && !allowed.has(level.edition)) return app(appError('INVALID_INPUT', `this circle has no ${level.edition} edition`));
         changed.set(c.item, level);
       }
-      const built = await assemble(draft, proposal.audiences, current.map((c) => changed.get(c.item) ?? c));
+      const built = await assemble(draft, proposal.audiences, current.map((c) => changed.get(c.item) ?? c), proposal.types);
+      if (!built.ok) return built;
+      if (store.get(proposalId) !== proposal) return app(appError('PROPOSAL_NOT_FOUND', `no pending proposal ${proposalId}: it was approved, rejected or changed at the same moment`));
+      const next: PendingProposal = Object.freeze({ ...built.value, createdAt: proposal.createdAt, expiresAt: proposal.expiresAt });
+      store.restore(next);
+      drafts.set(next, draft);
+      return ok(next);
+    } catch {
+      return app(appError('UNEXPECTED', 'the proposal could not be changed; it is as it was'));
+    }
+  }
+
+  async function reviseTypes(proposalId: string, changes: readonly FactTypeChoice[]): Promise<Result<PendingProposal, ControllerError>> {
+    try {
+      const proposal = store.get(proposalId);
+      const draft = proposal === undefined ? undefined : drafts.get(proposal);
+      if (proposal === undefined || draft === undefined) return app(appError('PROPOSAL_NOT_FOUND', `no pending proposal ${proposalId}: it is unknown, or it was already approved or rejected`));
+      const changed = new Map(changes.map((c) => [c.item, c]));
+      for (const c of changed.values()) {
+        if (!proposal.types.some((x) => x.item === c.item)) return app(appError('INVALID_INPUT', 'that is not one of the new facts'));
+        if (!isFactType(c.type)) return app(appError('INVALID_INPUT', `type must be one of ${FACT_TYPES.join(', ')}`));
+        if (c.open !== undefined && (c.open !== true || c.type !== 'payment')) return app(appError('INVALID_INPUT', 'open may only be true, and only for a payment'));
+      }
+      const built = await assemble(draft, proposal.audiences, proposal.editions, proposal.types.map((c) => changed.get(c.item) ?? c));
       if (!built.ok) return built;
       if (store.get(proposalId) !== proposal) return app(appError('PROPOSAL_NOT_FOUND', `no pending proposal ${proposalId}: it was approved, rejected or changed at the same moment`));
       const next: PendingProposal = Object.freeze({ ...built.value, createdAt: proposal.createdAt, expiresAt: proposal.expiresAt });
@@ -639,6 +684,29 @@ export function createController(init: ControllerInit): Controller {
     }
   }
 
+  async function retype(graphId: string, itemId: string, to: { readonly type: FactType; readonly open?: true }): Promise<Result<Retyped | null, ControllerError>> {
+    try {
+      if (!isFactType(to.type) || (to.open !== undefined && (to.open !== true || to.type !== 'payment'))) return app(appError('INVALID_INPUT', 'the type must be one of the list, and only a payment can be open'));
+      const found = await query(adapter, { version: 1, graphId, from: { partition: 'item', ids: [itemId] }, traverse: { depth: 0 }, return: { shape: 'nodes', includeData: true } }, graphOptions);
+      if (!found.ok) return graph(found.error);
+      if (!('nodes' in found.value)) return app(appError('UNEXPECTED', 'a fact listing did not return nodes'));
+      const node = found.value.nodes.find((n) => n.partition === 'item' && n.id === itemId);
+      if (node === undefined || !isCurrentFact(node.data)) return ok(null);
+      const data = (node.data ?? {}) as Record<string, unknown>;
+      const was = factTypeOf(data);
+      const from = { type: was, ...(was === 'payment' && data['open'] === true ? { open: true as const } : {}) };
+      const next = { type: to.type, ...(to.open === true ? { open: true as const } : {}) };
+      const changed = from.type !== next.type || from.open !== next.open;
+      if (changed) {
+        const written = await write(adapter, { version: 1, kind: 'mutation', graphId, createIfMissing: false, ops: retypeOps(itemId, data, next) }, graphOptions);
+        if (!written.ok) return graph(written.error);
+      }
+      return ok(Object.freeze({ item: Object.freeze({ id: itemId, ...(typeof data['title'] === 'string' ? { title: data['title'] } : {}), ...(typeof data['summary'] === 'string' ? { summary: data['summary'] } : {}) }), changed, from: Object.freeze(from), to: Object.freeze(next) }));
+    } catch {
+      return app(appError('UNEXPECTED', 'the type could not be changed'));
+    }
+  }
+
   /**
    * The earlier versions of a fact (R-027 D12): the facts marked superseded by it, and by those, followed through the categories
    * they share (a replaced fact keeps its links, and a replacement is filed under the same subject). Reads only.
@@ -674,5 +742,5 @@ export function createController(init: ControllerInit): Controller {
     return proposal === undefined ? undefined : checkChoices(proposal, choices);
   };
 
-  return Object.freeze({ propose, approve, checkChoices: refusal, revise, reviseEditions, reject, get: (proposalId: string) => store.get(proposalId), remove });
+  return Object.freeze({ propose, approve, checkChoices: refusal, revise, reviseEditions, reviseTypes, reject, get: (proposalId: string) => store.get(proposalId), remove, retype });
 }

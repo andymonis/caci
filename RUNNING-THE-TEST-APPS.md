@@ -98,11 +98,40 @@ Run `npm run gate` before every commit.
 | `npm run backup -- --dest ./backups` | Takes a snapshot of the data |
 | `npm run restore -- <snapshot folder> --yes` | Puts a snapshot back (stop the service first) |
 
+## 8. The time tool (see what happens next week, or next year)
+
+```
+npm run dev:time
+```
+
+It starts the real web app on a clock you can move, and prints two addresses: **the app** (`http://localhost:8090/`)
+and **the page that moves its time** (`http://127.0.0.1:4319/`): a day, a week, a month or a year on, or to a date.
+Register in the app first: it has its own accounts and its own data, in `./data-time/`, never your `./data/`. It uses
+the free demo model, so nothing leaves your machine.
+
+- **After a move, ask again** in the app (press Pulse, or type `/events`): what is on its screen stays as it was.
+- **Time only goes forward.** To go back, stop it and start with a fresh folder: `npm run dev:time -- --data ./data-time-2`.
+- **Stop it and start it again** and it goes on from the time you reached. The daily clean-ups (old change log entries,
+  usage records) run only then, not when you move the time.
+- A jump of a year or more signs you out: sign in again.
+- `TIME_APP_PORT` and `TIME_CONTROL_PORT` change the ports.
+
+**Checking a circle that repeats every year, by hand:**
+
+1. Start with a fresh folder, register, and at `/admin` make a circle that repeats **every year**: the first edition is
+   this year's or next year's, with a date a few months ahead.
+2. In the app, open the circle and send `Please pay £25 to enter.` The preview says it is about that edition. Approve it.
+3. Move the time to 14 days after the date. Send `Rider1 has brought a mat.`: the preview still gives that edition. Discard it.
+4. Move a day on and send it again: the preview now gives **the next year's**, and offers to start it. Discard it, and look
+   at the circle's page in `/admin`: the new edition is **not** there.
+5. Send `Please pay £30 to enter.`, give the new edition its date and approve it. It is there now, and `/payments` lists
+   both requests, each with its own year's words.
+
 ## Good to know
 
 - **Demo model vs real model.** The demo model is free and deterministic but is not a classifier; use it to try the
   flow. Only the real model tells you about quality.
 - **Keys.** Never type a key on a command line. `set-key.sh` is `source`d, not run: `source ./set-key.sh`.
-- **Starting again.** `./data/` holds the web app's data; the explorer and lab keep theirs in memory unless told otherwise.
+- **Starting again.** `./data/` holds the web app's data; the time tool keeps its own in `./data-time/`; the explorer and lab keep theirs in memory unless told otherwise.
 - **Something odd after pulling changes?** Run `npm install`, then try again.
 - **The Raspberry Pi** has its own instructions in the README ("Running on a Raspberry Pi").

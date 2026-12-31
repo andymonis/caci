@@ -112,6 +112,8 @@
 
         <section id="chat-preview" aria-labelledby="chat-preview-heading" hidden>
           <h3 id="chat-preview-heading" tabindex="-1">Check this update</h3>
+          <p id="chat-preview-types-hint" class="note" hidden></p>
+          <ul id="chat-preview-types" class="plain" hidden></ul>
           <ul id="chat-preview-lines" class="plain"></ul>
           <p id="chat-preview-error" class="error" role="alert" tabindex="-1" hidden></p>
           <p>
@@ -122,7 +124,8 @@
 
         <form id="update-form" method="post" novalidate>
           <label for="update-text">Update</label>
-          <textarea id="update-text" name="update" rows="2" autocomplete="off" aria-describedby="update-error"></textarea>
+          <textarea id="update-text" name="update" rows="2" autocomplete="off" aria-describedby="update-hint update-error"></textarea>
+          <p id="update-hint" class="hint">Type /help for the lists you can ask for, such as /tasks and /payments.</p>
           <p id="update-error" class="error" role="alert" hidden></p>
           <button type="submit" id="update-send">Send</button>
         </form>
@@ -139,7 +142,7 @@
         <template id="agent-brain-template"><label class="check"><input type="checkbox" data-slot="box"> <span data-slot="label"></span></label></template>
         <template id="agent-row-template"><li class="key"><p><strong data-slot="name"></strong></p><p data-slot="details" class="hint"></p><button type="button" data-slot="revoke" class="secondary">Stop this key</button></li></template>
         <template id="msg-line-template"><li><span data-slot="number" class="num" hidden></span> <span data-slot="text"></span> <button type="button" data-slot="details" class="link" aria-expanded="false" hidden>Details</button><ul data-slot="facts" class="plain facts" hidden></ul></li></template>
-        <template id="fact-template"><li><span data-slot="number" class="num"></span> <span data-slot="words"></span> <span data-slot="state" class="hint" tabindex="-1" hidden></span> <button type="button" data-slot="undo" class="link" hidden>Undo</button> <span data-slot="ask" role="group" tabindex="-1" hidden><strong data-slot="question"></strong> <button type="button" data-slot="yes" class="link"></button> <button type="button" data-slot="no" class="link">Cancel</button></span> <button type="button" data-slot="main" class="link" hidden></button> <button type="button" data-slot="more" class="link" aria-expanded="false" hidden>More</button> <span data-slot="extra" hidden><button type="button" data-slot="source" class="link" hidden>Show the source</button> <span data-slot="verbs"></span></span></li></template>
+        <template id="fact-template"><li><span data-slot="number" class="num"></span> <span data-slot="words"></span> <span data-slot="state" class="hint" tabindex="-1" hidden></span> <button type="button" data-slot="undo" class="link" hidden>Undo</button> <span data-slot="ask" role="group" tabindex="-1" hidden><strong data-slot="question"></strong> <button type="button" data-slot="yes" class="link"></button> <button type="button" data-slot="no" class="link">Cancel</button></span> <button type="button" data-slot="main" class="link" hidden></button> <button type="button" data-slot="more" class="link" aria-expanded="false" hidden>More</button> <span data-slot="extra" hidden><button type="button" data-slot="source" class="link" hidden>Show the source</button> <span data-slot="verbs"></span> <span data-slot="retype" hidden><select data-slot="type"></select> <button type="button" data-slot="setType" class="link">Change type</button></span></span></li></template>
         <template id="verb-button-template"><button type="button" data-slot="verb" class="link"></button></template>
       </section>
 
@@ -155,7 +158,8 @@
 
         <form id="circle-update-form" method="post" novalidate>
           <label for="circle-update-text">Update</label>
-          <textarea id="circle-update-text" name="update" rows="2" autocomplete="off" aria-describedby="circle-update-error"></textarea>
+          <textarea id="circle-update-text" name="update" rows="2" autocomplete="off" aria-describedby="circle-update-hint circle-update-error"></textarea>
+          <p id="circle-update-hint" class="hint">Type /help for the lists you can ask for, such as /tasks and /payments.</p>
           <p id="circle-update-error" class="error" role="alert" hidden></p>
           <button type="submit" id="circle-update-send">Send</button>
           <button type="button" id="circle-pulse" class="secondary">Pulse</button>
@@ -170,6 +174,8 @@
           <p id="circle-preview-editions-hint" class="note" hidden></p>
           <ul id="circle-preview-editions" class="plain" hidden></ul>
           <ul id="circle-preview-new-editions" class="plain" hidden></ul>
+          <p id="circle-preview-types-hint" class="note" hidden></p>
+          <ul id="circle-preview-types" class="plain" hidden></ul>
           <ul id="circle-preview-lines" class="plain" hidden></ul>
           <p id="circle-preview-error" class="error" role="alert" tabindex="-1" hidden></p>
           <p>
@@ -198,6 +204,7 @@
         <template id="audience-row-template"><li><p data-slot="text"></p><select data-slot="who"></select><p data-slot="why" class="hint"></p></li></template>
         <template id="level-row-template"><li><p data-slot="text"></p><select data-slot="level"></select><p data-slot="why" class="hint"></p></li></template>
         <template id="new-edition-template"><li><label><input type="checkbox" data-slot="start" checked> <span data-slot="startText"></span></label> <label>Its date <span class="optional">(optional)</span> <input type="date" data-slot="date" autocomplete="off"></label></li></template>
+        <template id="type-row-template"><li><p data-slot="text"></p><select data-slot="type"></select></li></template>
         <template id="option-template"><option></option></template>
         <template id="preview-line-template"><li><span data-slot="text"></span></li></template>
       </section>

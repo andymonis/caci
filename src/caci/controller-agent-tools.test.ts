@@ -33,7 +33,7 @@ describe('searchFacts', () => {
     expect(found.scope).toEqual({ kind: 'circle', circleId: club, circleName: 'Circle 1' });
     expect(found.items).toHaveLength(1);
     expect(found.items[0]).toMatchObject({ title: expect.stringContaining('Dentist'), at: T0 + 1000, by: { username: 'bob', displayName: 'bob' } });
-    expect(Object.keys(found.items[0] as object).every((k) => ['at', 'by', 'id', 'key', 'summary', 'title'].includes(k))).toBe(true); // nothing about the plumbing
+    expect(Object.keys(found.items[0] as object).every((k) => ['type', 'open', 'at', 'by', 'id', 'key', 'summary', 'title'].includes(k))).toBe(true); // nothing about the plumbing
   });
 
   it('personal facts have no scope key and no author (a personal brain does not stamp them), and the two brains do not mix', async () => {

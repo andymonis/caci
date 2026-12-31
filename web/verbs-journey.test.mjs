@@ -65,6 +65,70 @@ describe('verbs and resolving a fact, through the pages, against the real servic
     await waitFor(() => circleReady(b), 'the circle screen');
   };
 
+  it('/payments lists what is asked, for someone who may only read too; /paid 1 deals with it for them alone, and Undo brings it back (R-031 D18, D19)', async () => {
+    await boot();
+    const [eve, gus] = [browser(), browser()];
+    await register(eve, 'eve', 'Eve');
+    await register(gus, 'gus', 'Gus');
+    const circles = createCirclesClient({ fetchFn: eve.fetchFn });
+    const club = (await circles.createCircle({ name: 'Yoga' })).value.id;
+    expect((await circles.invite(club, { username: 'gus', role: 'observer' })).ok).toBe(true);
+    const theirs = createCirclesClient({ fetchFn: gus.fetchFn });
+    expect((await theirs.acceptInvitation((await theirs.myInvitations()).value.items[0].id)).ok).toBe(true);
+    const notes = createNotesClient({ fetchFn: eve.fetchFn });
+    for (const [text, scope] of [['Mats are £12 each, please pay Eve.', { kind: 'circle', circleId: club }], ['Omar has paid his subs.', { kind: 'circle', circleId: club }], ['Toilets need to be resolved.', { kind: 'circle', circleId: club }], ['Please pay the £40 water bill.', undefined]]) {
+      const made = await notes.propose(text, scope);
+      expect((await notes.approve(made.value.id)).ok, text).toBe(true);
+    }
+    const type = async (b, text, said) => {
+      el(b, 'circle-update-text').value = text;
+      el(b, 'circle-update-form').fire('submit');
+      await waitFor(() => idleCircle(b) && said.test(cthread(b).at(-1)?.text ?? ''), `the answer to ${text}`);
+    };
+    await open(gus, club);
+    await type(gus, '/payments', /to be paid/);
+    expect(cthread(gus).at(-1)).toMatchObject({ text: '1 payment to be paid.', lines: ['Mats are £12 each, please pay Eve.'] });
+    expect(el(gus, 'circle-update-text').value).toBe('');
+    await type(gus, '/payments all', /in all/);
+    // members of a new circle see only what is for everyone and their own entry, so nothing says that Omar has paid (R-030)
+    expect(cthread(gus).at(-1)).toMatchObject({ text: '1 payment in all, paid ones too.', lines: ['Mats are £12 each, please pay Eve.'] });
+    await open(eve, club);
+    await type(eve, '/payments all', /in all/);
+    expect(cthread(eve).at(-1).lines).toEqual(['Omar has paid his subs. · already paid', 'Mats are £12 each, please pay Eve.']);
+    await type(gus, '/tasks', /open task/);
+    expect(cthread(gus).at(-1).lines).toEqual(['Toilets need to be resolved.']);
+
+    await type(gus, '/payments', /to be paid/);
+    expect(lineViews(gus).at(-1).buttons.map((b) => b.textContent)).toEqual(["I've paid", 'Not for me']);
+    await type(gus, '/paid 1', /^Mark this as paid: done/);
+    await type(gus, '/payments', /to be paid/); // it is still asked for, and the list says he has dealt with it
+    const row = () => el(gus, 'circle-thread').children.at(-1).querySelector('[data-slot="lines"]').children[0];
+    expect(row().querySelector('[data-slot="facts"]').hidden).toBe(false);
+    expect(lineViews(gus).at(-1).state).toBe('Hidden for you');
+    row().querySelector('[data-slot="facts"]').children[0].querySelector('[data-slot="undo"]').fire('click');
+    await waitFor(() => idleCircle(gus) && cthread(gus).at(-1)?.text === 'Undone: it will be in your checks again.', 'the undo');
+
+    // Eve corrects it: it was only a price. The buttons follow, and it leaves everyone's list (R-031 D16, D17)
+    await type(eve, '/payments', /to be paid/);
+    const mats = () => el(eve, 'circle-thread').children.findLast((r) => r.querySelector('[data-slot="lines"]').children.length > 0).querySelector('[data-slot="lines"]').children[0].querySelector('[data-slot="facts"]').children[0];
+    for (const [value, said, buttons] of [['note', 'a note', ['Not for me']], ['payment-open', 'a payment to be paid', ["I've paid"]]]) {
+      mats().querySelector('[data-slot="type"]').value = value;
+      mats().querySelector('[data-slot="setType"]').fire('click');
+      await waitFor(() => idleCircle(eve) && cthread(eve).at(-1)?.text === `"Mats are £12 each, please pay Eve." is now ${said}, for everyone who can see it.`, `it to be ${said}`);
+      expect([mats().querySelector('[data-slot="main"]').textContent]).toEqual(buttons);
+      await type(gus, '/payments', value === 'note' ? /^Nothing to be paid/ : /^1 payment to be paid/);
+    }
+
+    // on Home the owner sees both what the circle asks and her own, each with where it is from
+    eve.go('#/');
+    await waitFor(() => idle(eve), 'Home');
+    el(eve, 'question-text').value = '/payments';
+    el(eve, 'question-form').fire('submit');
+    const home = () => el(eve, 'chat-thread').children.at(-1);
+    await waitFor(() => idle(eve) && home()?.querySelector('[data-slot="text"]').textContent === '2 payments to be paid.', 'the list on Home');
+    expect(home().querySelector('[data-slot="lines"]').children.map((l) => l.querySelector('[data-slot="text"]').textContent).sort()).toEqual(['Mats are £12 each, please pay Eve. (From: "Yoga")', 'Please pay the £40 water bill. (From: your own notes)']);
+  }, 30_000);
+
   it('a member pays this week from the Pulse, it leaves their view only, the owner removes it for everyone, next week appears fresh', async () => {
     await boot();
     const eve = browser();
@@ -96,7 +160,7 @@ describe('verbs and resolving a fact, through the pages, against the real servic
     expect(views[0].text).toContain('YOGA-ONE');
     expect(views[0].buttons.map((x) => x.textContent)).toEqual(['Not for me']);
     // ... and pays it by typing, as pay has no button (A1)
-    el(fay, 'circle-update-text').value = '/pay 1';
+    el(fay, 'circle-update-text').value = '/paid 1';
     el(fay, 'circle-update-form').fire('submit');
     await waitFor(() => idleCircle(fay) && (cthread(fay).at(-1)?.text ?? '').startsWith('Mark this as paid: done for point 1'), 'the thread to say it was done');
     expect(lineViews(fay)[0].state).toBe('Hidden for you');
@@ -172,7 +236,7 @@ describe('verbs and resolving a fact, through the pages, against the real servic
       const button = el(mia, 'circle-preview-approve');
       await waitFor(() => idleCircle(mia) && el(mia, 'circle-update-text').value === '' && !button.disabled, 'the preview');
       button.fire('click');
-      await waitFor(() => idleCircle(mia) && cthread(mia).at(-1)?.text === 'Recorded against the circle "HydraRide"' && !el(mia, 'circle-update-text').disabled, 'the note to be filed');
+      await waitFor(() => idleCircle(mia) && cthread(mia).at(-1)?.text.startsWith('Recorded against the circle "HydraRide"') && !el(mia, 'circle-update-text').disabled, 'the note to be filed');
     }
 
     const slotOf = (node, name) => node.querySelector(`[data-slot="${name}"]`);
@@ -189,13 +253,13 @@ describe('verbs and resolving a fact, through the pages, against the real servic
     expect(slotOf(answerOf(mia), 'origin').textContent).toBe('From: "HydraRide"');
     slotOf(pointOf(mia, 'Toilets'), 'details').fire('click');
     expect(slotOf(factOf(mia, 'Toilets'), 'words').textContent).toContain('Toilets need to be resolved');
-    expect(onShow(pointOf(mia, 'Toilets'))).toEqual(['Details', 'Not for me', 'More']);
+    expect(onShow(pointOf(mia, 'Toilets'))).toEqual(['Details', 'More']); // a task: hiding it is under More (R-031 D17)
 
     // Mia hides the food for herself, and thinks again
-    slotOf(factOf(mia, 'Food'), 'main').fire('click');
+    slotOf(factOf(mia, 'Food'), 'main').fire('click'); // filed as a note, so it is the main button
     await waitFor(() => idleCircle(mia) && slotOf(factOf(mia, 'Food'), 'state').textContent === 'Hidden for you', 'the food hidden');
     slotOf(factOf(mia, 'Food'), 'undo').fire('click');
-    await waitFor(() => idleCircle(mia) && !slotOf(factOf(mia, 'Food'), 'main').hidden, 'the food back');
+    await waitFor(() => idleCircle(mia) && slotOf(factOf(mia, 'Food'), 'state').hidden, 'the food back');
 
     // the toilets are arranged: she removes that for everyone, which takes two presses, and cancelling changes nothing
     const remove = () => slotOf(factOf(mia, 'Toilets'), 'verbs').children.find((b) => b.textContent === 'Remove for everyone');
@@ -204,7 +268,8 @@ describe('verbs and resolving a fact, through the pages, against the real servic
     await open(raj, ride);
     await pulse(raj);
     expect(pointOf(raj, 'Toilets')).toBeDefined();
-    expect(slotOf(factOf(raj, 'Toilets'), 'verbs').children).toEqual([]); // a member is not offered it
+    expect(slotOf(factOf(raj, 'Toilets'), 'verbs').children.map((b) => b.textContent)).toEqual(['Not for me']); // a member is not offered it
+    expect(slotOf(factOf(raj, 'Toilets'), 'retype').hidden).toBe(true);
     remove().fire('click');
     slotOf(factOf(mia, 'Toilets'), 'yes').fire('click');
     await waitFor(() => idleCircle(mia) && slotOf(factOf(mia, 'Toilets'), 'state').textContent === 'Deleted', 'the removal');
@@ -227,8 +292,8 @@ describe('verbs and resolving a fact, through the pages, against the real servic
     expect((await eveNotes.approve(made.value.id)).ok).toBe(true);
     const factId = made.value.summary.newItems[0];
     const { createFactsClient } = await import('./facts-client.js');
-    const stray = await createFactsClient({ fetchFn: dan.fetchFn }).resolve({ scope: { kind: 'circle', circleId: club }, id: factId }, 'pay');
-    const madeUp = await createFactsClient({ fetchFn: dan.fetchFn }).resolve({ scope: { kind: 'circle', circleId: 'c0000000000000000' }, id: factId }, 'pay');
+    const stray = await createFactsClient({ fetchFn: dan.fetchFn }).resolve({ scope: { kind: 'circle', circleId: club }, id: factId }, 'paid');
+    const madeUp = await createFactsClient({ fetchFn: dan.fetchFn }).resolve({ scope: { kind: 'circle', circleId: 'c0000000000000000' }, id: factId }, 'paid');
     expect(stray).toEqual(madeUp);
     expect(stray.error).toMatchObject({ kind: 'not-found', what: 'circle' });
 
@@ -236,6 +301,6 @@ describe('verbs and resolving a fact, through the pages, against the real servic
     el(eve, 'circle-update-text').value = '/dance 1';
     el(eve, 'circle-update-form').fire('submit');
     await waitFor(() => idleCircle(eve) && (cthread(eve).at(-1)?.text ?? '').startsWith('There is no verb "dance"'), 'the answer to a mistyped verb');
-    expect(cthread(eve).map((m) => m.text)).toEqual(['/dance 1', 'There is no verb "dance". The verbs are: /clear, /pay, /remove.']);
+    expect(cthread(eve).map((m) => m.text)).toEqual(['/dance 1', 'There is no verb "dance". The verbs are: /clear, /paid, /remove. Type /help for the lists too.']);
   });
 });

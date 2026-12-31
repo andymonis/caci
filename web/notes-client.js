@@ -11,6 +11,7 @@
 //   (after cleaning); everything else uses ours.
 
 import { cleanMessage, createRequester, fail, parseRetryAfter, SERVER } from './api-client.js';
+import { TYPES } from './type-view.js';
 
 export const NOTE_MAX = 8000;
 /** A status request is at most 500 characters (R-011). */
@@ -101,13 +102,13 @@ function summaryOf(json) {
   if (!lists.every((k) => strings(json[k]))) return undefined;
   if (!Array.isArray(json.newLinks) || !json.newLinks.every((l) => isObject(l) && typeof l.item === 'string' && typeof l.category === 'string')) return undefined;
   // `facts` (R-015): the new items with their title and summary; an answer without it means none.
-  if (json.facts !== undefined && !(Array.isArray(json.facts) && json.facts.every((f) => isObject(f) && typeof f.id === 'string' && typeof f.title === 'string' && typeof f.summary === 'string' && (f.date === undefined || typeof f.date === 'string')))) return undefined;
+  if (json.facts !== undefined && !(Array.isArray(json.facts) && json.facts.every((f) => isObject(f) && typeof f.id === 'string' && typeof f.title === 'string' && typeof f.summary === 'string' && (f.date === undefined || typeof f.date === 'string') && (f.type === undefined || TYPES.includes(f.type)) && (f.open === undefined || f.open === true)))) return undefined;
   // `removed` (R-014): the notes this one replaces; an answer without it means none.
   if (json.removed !== undefined && !(Array.isArray(json.removed) && json.removed.every((r) => isObject(r) && typeof r.id === 'string' && typeof r.title === 'string' && typeof r.summary === 'string' && (r.drops === undefined || strings(r.drops))))) return undefined;
   return Object.freeze({
     ...Object.fromEntries(lists.map((k) => [k, Object.freeze([...json[k]])])),
     // a fact's date as the service wrote it (R-028 D12), for the preview's "Date:" lines
-    facts: Object.freeze((json.facts ?? []).map((f) => Object.freeze({ id: f.id, title: f.title, summary: f.summary, ...(f.date === undefined ? {} : { date: f.date }) }))),
+    facts: Object.freeze((json.facts ?? []).map((f) => Object.freeze({ id: f.id, title: f.title, summary: f.summary, ...(f.date === undefined ? {} : { date: f.date }), ...(f.type === undefined ? {} : { type: f.type }), ...(f.open === true ? { open: true } : {}) }))),
     removed: Object.freeze((json.removed ?? []).map((r) => Object.freeze({ id: r.id, title: r.title, summary: r.summary, ...(r.drops === undefined ? {} : { drops: Object.freeze([...r.drops]) }) }))),
     newLinks: Object.freeze(json.newLinks.map((l) => Object.freeze({ item: l.item, category: l.category }))),
   });
@@ -133,12 +134,15 @@ function proposalOf(json) {
   if (p.audiences !== undefined && audiences === undefined) return undefined;
   const editions = p.editions === undefined ? undefined : editionsOf(p.editions);
   if (p.editions !== undefined && editions === undefined) return undefined;
+  const types = p.types === undefined ? undefined : typesOf(p.types);
+  if (p.types !== undefined && types === undefined) return undefined;
   const labels = (list) => Array.isArray(list) && list.length <= 400 && list.every((l) => typeof l === 'string' && LABEL.test(l));
   if (!(p.newEditions === undefined || labels(p.newEditions)) || !(p.editionOptions === undefined || labels(p.editionOptions))) return undefined;
   return Object.freeze({
     id: p.id, createdAt: p.createdAt, expiresAt: p.expiresAt, mode: p.mode, text: p.text, summary, operations: Object.freeze(operations),
     ...(p.rationale === undefined || p.rationale === '' ? {} : { rationale: p.rationale }), ...(scope === undefined ? {} : { scope }), ...(conflicts === undefined ? {} : { conflicts }), ...(audiences === undefined ? {} : { audiences }),
     ...(editions === undefined ? {} : { editions }),
+    ...(types === undefined ? {} : { types }),
     ...(p.newEditions === undefined ? {} : { newEditions: Object.freeze([...p.newEditions]) }),
     ...(p.editionOptions === undefined ? {} : { editionOptions: Object.freeze([...p.editionOptions]) }),
   });
@@ -148,6 +152,16 @@ function proposalOf(json) {
 const LABEL = /^\d{4}(-\d{2}(-\d{2})?)?$/;
 
 /** Each new fact's level (R-029 D5), numbered from 1: only for a circle that repeats. Standing (perhaps from a day or month), or an edition, perhaps assumed. */
+function typesOf(list) {
+  if (!Array.isArray(list) || list.length > 50) return undefined;
+  const out = [];
+  for (const t of list) {
+    if (!isObject(t) || !Number.isSafeInteger(t.fact) || typeof t.title !== 'string' || typeof t.summary !== 'string' || !TYPES.includes(t.type) || (t.open !== undefined && (t.open !== true || t.type !== 'payment'))) return undefined;
+    out.push(Object.freeze({ fact: t.fact, title: t.title, summary: t.summary, type: t.type, ...(t.open === true ? { open: true } : {}) }));
+  }
+  return Object.freeze(out);
+}
+
 function editionsOf(list) {
   if (!Array.isArray(list) || list.length > 50) return undefined;
   const out = [];
@@ -285,7 +299,9 @@ function statusOf(json) {
         if (scope === undefined || typeof f.id !== 'string' || f.id === '' || [...f.id].length > 256) return undefined;
         // the fact's own words (R-025 A6), so a button can say which fact it means; an answer without them still stands
         if ((f.title !== undefined && typeof f.title !== 'string') || (f.summary !== undefined && typeof f.summary !== 'string')) return undefined;
-        facts.push(Object.freeze({ scope, id: f.id, title: f.title ?? '', summary: f.summary ?? '' }));
+        // what kind of thing it is, which the buttons follow (R-031 D17)
+        if (f.type !== undefined && !TYPES.includes(f.type)) return undefined;
+        facts.push(Object.freeze({ scope, id: f.id, title: f.title ?? '', summary: f.summary ?? '', ...(f.type === undefined ? {} : { type: f.type }), ...(f.open === true ? { open: true } : {}), ...(f.standing === true ? { standing: true } : {}) }));
       }
     }
     points.push(Object.freeze({ text: raw.text, sources: Object.freeze(sources), facts: Object.freeze(facts) }));
@@ -449,10 +465,10 @@ export function createNotesClient({ fetchFn }) {
     },
     getProposal: (id) => call({ method: 'GET', proposal: [id], path: (p) => `/api/capture/proposals/${p}`, parse: proposalOf }),
     /** Writes a proposal; `choices` (R-027 D15), when given, picks the note's value for conflicts: `[{ conflict, use: 'new' | 'current' }]`. `audiences` (R-030 D13) says who a fact is for: `[{ fact, audience, entry? or name? }]`. */
-    /** `editions` (R-029 D5) changes facts' levels: `[{ fact, standing: true } or { fact, edition }]`; `newEditions` dates the editions approving starts: `[{ edition, date }]`. */
-    approve: (id, choices, audiences, editions, newEditions) => {
-      const body = { ...(filled(choices) ? { choices } : {}), ...(filled(audiences) ? { audiences } : {}), ...(filled(editions) ? { editions } : {}), ...(filled(newEditions) ? { newEditions } : {}) };
-      return call({ method: 'POST', proposal: [id], path: (p) => `/api/capture/proposals/${p}/approve`, ...(Object.keys(body).length > 0 ? { body } : {}), parse: writtenOf, fields: ['choices', 'audiences', 'editions', 'newEditions'] });
+    /** `editions` (R-029 D5) changes facts' levels: `[{ fact, standing: true } or { fact, edition }]`; `newEditions` dates the editions approving starts: `[{ edition, date }]`; `types` (R-031 D16) corrects what kind of thing a fact is: `[{ fact, type, open? }]`. */
+    approve: (id, choices, audiences, editions, newEditions, types) => {
+      const body = { ...(filled(choices) ? { choices } : {}), ...(filled(audiences) ? { audiences } : {}), ...(filled(editions) ? { editions } : {}), ...(filled(newEditions) ? { newEditions } : {}), ...(filled(types) ? { types } : {}) };
+      return call({ method: 'POST', proposal: [id], path: (p) => `/api/capture/proposals/${p}/approve`, ...(Object.keys(body).length > 0 ? { body } : {}), parse: writtenOf, fields: ['choices', 'audiences', 'editions', 'newEditions', 'types'] });
     },
     reject: (id) => call({ method: 'POST', proposal: [id], path: (p) => `/api/capture/proposals/${p}/reject`, parse: () => true }),
     categories: (page) => call({ method: 'GET', path: () => '/api/graph/categories', parse: pageOf(categoryOf), page, what: 'category', fields: ['limit', 'cursor'] }),

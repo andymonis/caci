@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Move the time (local only)</title>
+  <style>
+    body { font: 1.05rem/1.5 system-ui, sans-serif; max-width: 38rem; margin: 2rem auto; padding: 0 1rem; color: #1b1f24; background: #fff; }
+    #now { font-size: 1.5rem; font-weight: 600; }
+    button, input { font: inherit; padding: .5rem .8rem; margin: .2rem .3rem .2rem 0; }
+    #problem { color: #a40e26; }
+    .hint { color: #57606a; }
+  </style>
+</head>
+<body>
+  <h1>Move the time</h1>
+  <p class="hint">Local development only. This moves the time of the test app, not of this computer.</p>
+  <p>In the app it is now</p>
+  <p id="now" role="status">…</p>
+  <p id="steps">
+    <button type="button" data-step="day">A day on</button>
+    <button type="button" data-step="week">A week on</button>
+    <button type="button" data-step="month">A month on</button>
+    <button type="button" data-step="year">A year on</button>
+  </p>
+  <form id="to-date">
+    <label>To a date <input type="date" id="date" required></label>
+    <button type="submit">Go</button>
+  </form>
+  <p id="problem" role="alert" hidden></p>
+  <p><a id="app" href="/" target="_blank" rel="noopener">Open the app</a></p>
+  <h2>Good to know</h2>
+  <ul>
+    <li>After a move, ask again in the app (press Pulse, or type /events): what is already on its screen stays as it was.</li>
+    <li>Time only goes forward. To go back, stop the tool and start it with a fresh folder: <code>npm run dev:time -- --data ./data-time-2</code></li>
+    <li>A jump of a year or more signs you out of the app: sign in again.</li>
+    <li>The daily clean-ups (old change log entries, usage records) do not follow a move. They run when the tool starts: stop it and start it again, and it goes on from the time you reached.</li>
+  </ul>
+  <script type="module" src="/app.js"></script>
+</body>
+</html>

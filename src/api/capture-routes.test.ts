@@ -163,7 +163,7 @@ describe('propose', () => {
     const a = await start();
     const token = await signIn(a, 'ann');
     const r = await propose(a, token, 'gardening notes for spring');
-    expect(Object.keys(r.json.proposal).sort()).toEqual(['createdAt', 'expiresAt', 'id', 'mode', 'operations', 'rationale', 'summary', 'text']);
+    expect(Object.keys(r.json.proposal).sort()).toEqual(['createdAt', 'expiresAt', 'id', 'mode', 'operations', 'rationale', 'summary', 'text', 'types']);
     for (const leak of ['usage', 'inputTokens', 'attempts', '<note>', 'user-u', 'graphId', 'systemPrompt']) expect(r.text, leak).not.toContain(leak);
   });
 
@@ -314,6 +314,20 @@ describe('look at, approve, reject', () => {
     expect(dates.status).toBe(422);
     expect(dates.json.error).toMatchObject({ field: 'newEditions', message: 'approving this note starts no edition' });
     expect((await call(a.port, 'POST', `/api/capture/proposals/${made.id}/approve`, { token })).status).toBe(200); // still pending
+  });
+
+  it('the preview shows each fact\'s type, and approve passes types on to the controller (R-031 D16)', async () => {
+    const a = await start();
+    const token = await signIn(a, 'ann');
+    const made = (await propose(a, token)).json.proposal;
+    expect(made.types[0]).toMatchObject({ fact: 1, type: expect.any(String) });
+    const path = `/api/capture/proposals/${made.id}/approve`;
+    const refused = await call(a.port, 'POST', path, { token, body: { types: [{ fact: 1, type: 'reminder' }] } });
+    expect(refused.status).toBe(422);
+    expect(refused.json.error).toMatchObject({ field: 'types', message: 'type must be one of note, task, question, event, payment' });
+    const done = await call(a.port, 'POST', path, { token, body: { types: [{ fact: 1, type: 'task' }] } });
+    expect(done.status).toBe(200);
+    expect(done.json.written.summary.facts[0].type).toBe('task');
   });
 
   it('every route needs a session', async () => {
