@@ -1,6 +1,6 @@
 // The web app's way of dealing with a fact (R-025): apply a verb to one exact fact, take it back, list your own. Plain browser JavaScript.
 //
-// - `GET /api/facts` lists the facts of one type (R-031 D18). `POST /api/facts/type` corrects a type (D16). Four more routes: `POST /api/facts/resolve`, `POST /api/facts/unresolve`, `GET /api/facts/resolutions` and `GET /api/facts/verbs` (the vocabulary). A fact is named by
+// - `GET /api/facts` lists the facts of one type (R-031 D18). `POST /api/facts/reopen` opens a closed one again (D25). `POST /api/facts/type` corrects a type (D16). Four more routes: `POST /api/facts/resolve`, `POST /api/facts/unresolve`, `GET /api/facts/resolutions` and `GET /api/facts/verbs` (the vocabulary). A fact is named by
 //   `{ scope, id }` exactly as a status point carries it; the page never sends words, a graph or a person.
 // - Same rules as the other clients: same address by path only, the cookie left to the browser, never throws:
 //   `{ ok: true, value }` or `{ ok: false, error: { kind, message, ... } }`.
@@ -14,6 +14,7 @@ import { TYPES } from './type-view.js';
 const SIGNED_OUT = 'Your session has ended. Sign in again.';
 export const NO_FACT = 'That fact is no longer there. Ask again for a fresh answer.';
 export const FORBIDDEN_REMOVE = 'Only the owner can remove a fact for everyone.';
+export const FORBIDDEN_CLOSE = 'Only an owner or a manager can mark a fact as done for everyone, or open it again.';
 export const FORBIDDEN_TYPE = 'Only an owner or a manager can change what kind of thing a fact is.';
 const CIRCLE_ID = /^c[a-z0-9]{16}$/;
 const VERB = /^[a-z0-9-]{1,20}$/;
@@ -51,7 +52,13 @@ function resolvedOf(json) {
   const v = isObject(json) ? json.resolved : undefined;
   if (!isObject(v) || typeof v.verb !== 'string' || !VERB.test(v.verb) || !EFFECTS.includes(v.effect) || !RESULTS.includes(v.result)) return undefined;
   const fact = refOf(v.fact);
-  return fact === undefined ? undefined : Object.freeze({ fact, verb: v.verb, effect: v.effect, result: v.result });
+  return fact === undefined ? undefined : Object.freeze({ fact, verb: v.verb, effect: v.effect, result: v.result, ...(v.changed === false ? { changed: false } : {}) });
+}
+
+function reopenedOf(json) {
+  const v = isObject(json) ? json.reopened : undefined;
+  const fact = isObject(v) ? refOf(v.fact) : undefined;
+  return fact === undefined || typeof v.changed !== 'boolean' ? undefined : Object.freeze({ fact, changed: v.changed });
 }
 
 function unresolvedOf(json) {
@@ -124,7 +131,7 @@ function errorFor(status, json, retryAfter) {
   const message = typeof error.message === 'string' ? error.message : '';
   const seconds = parseRetryAfter(retryAfter);
   if (status === 401) return { kind: 'signed-out', message: SIGNED_OUT };
-  if (status === 403) return { kind: 'forbidden', message: FORBIDDEN_REMOVE };
+  if (status === 403) return { kind: 'forbidden', message: message.includes('manager') ? FORBIDDEN_CLOSE : FORBIDDEN_REMOVE };
   if (status === 404) return message.includes('circle') ? { kind: 'not-found', what: 'circle', message: NO_CIRCLE } : { kind: 'not-found', what: 'fact', message: NO_FACT };
   if (status === 422) {
     const field = ['scope', 'id', 'verb', 'type', 'cursor', 'limit', 'after'].find((f) => f === error.field || (typeof error.field === 'string' && error.field.startsWith(`${f}.`)) || error.field === `after_${f}`);
@@ -152,6 +159,11 @@ export function createFactsClient({ fetchFn }) {
       if (!TYPES.includes(type)) return Promise.resolve(fail({ kind: 'invalid', field: 'type', message: 'Choose what kind of thing it is.' }));
       const refused = (status, json, retryAfter) => (status === 403 ? { kind: 'forbidden', message: FORBIDDEN_TYPE } : errorFor(status, json, retryAfter));
       return send('POST', '/api/facts/type', { scope: ref.scope, id: ref.id, type, ...(open === true ? { open: true } : {}) }, typedOf, refused);
+    },
+    /** Opens a closed fact again, for everyone (R-031 D25). The service lets only organisers. */
+    reopen(fact) {
+      const ref = factOf(fact);
+      return ref === undefined ? notFound() : send('POST', '/api/facts/reopen', { scope: ref.scope, id: ref.id }, reopenedOf, errorFor);
     },
     /** Takes back your own resolution of a fact (the answer is the same when there was none). */
     unresolve(fact) {

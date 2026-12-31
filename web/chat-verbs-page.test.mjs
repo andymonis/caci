@@ -479,6 +479,24 @@ describe('which buttons a fact has (R-025 A5, A7)', () => {
     for (const type of ['note', 'event', undefined]) expect(buttons({ type }), String(type)).toEqual(['Not for me']);
     expect(factButtons({ ...own, type: 'payment', open: true }, [clear, paid, remove], true)).toEqual({ main: { ...clear, label: 'Delete' }, more: [] });
   });
+  it('Done on an open task, Answered on a question, Done under More on an open payment, only for someone who may, and never on the rest (R-031 D17)', () => {
+    const [clear, paid, remove, done] = [VERBS[0], { ...VERBS[1], label: "I've paid", for: 'payment' }, VERBS[2], { name: 'done', effect: 'close', help: 'Mark this as done for everyone.', label: 'Done' }];
+    const buttons = (fact, mayRemove = false, mayClose = true) => {
+      const b = factButtons({ ...theirs, ...fact }, [clear, paid, done, remove], mayRemove, mayClose);
+      return [b.main?.label, ...b.more.map((v) => v.label)];
+    };
+    expect(buttons({ type: 'task', open: true }, true)).toEqual(['Done', 'Not for me', 'Remove for everyone']);
+    expect(buttons({ type: 'question', open: true })).toEqual(['Answered', 'Not for me']);
+    expect(buttons({ type: 'payment', open: true })).toEqual(["I've paid", 'Done', 'Not for me']);
+    expect(buttons({ type: 'payment', open: true, standing: true })).toEqual([undefined, 'Done', 'Not for me']);
+    for (const type of ['task', 'question']) expect(buttons({ type, open: true }, false, false), type).toEqual([undefined, 'Not for me']);
+    expect(buttons({ type: 'payment', open: true }, false, false)).toEqual(["I've paid", 'Not for me']);
+    for (const fact of [{ type: 'task', closed: true }, { type: 'payment' }]) expect(buttons(fact), JSON.stringify(fact)).toEqual([undefined, 'Not for me']);
+    for (const type of ['note', 'event', undefined]) expect(buttons({ type }), String(type)).toEqual(['Not for me']);
+    // in your own brain Done keeps it and Delete does not
+    const mine = (fact) => { const b = factButtons({ ...own, ...fact }, [clear, paid, done, remove], true, true); return [b.main?.label, ...b.more.map((v) => v.label)]; };
+    expect([mine({ type: 'task', open: true }), mine({ type: 'question', open: true }), mine({ type: 'payment', open: true }), mine({ type: 'note' })]).toEqual([['Done', 'Delete'], ['Answered', 'Delete'], ['Delete', 'Done'], ['Delete']]);
+  });
   it('a fact is said by its summary, else its title, else plainly', () => {
     expect([factText({ title: 't', summary: 's' }), factText({ title: 't', summary: '' }), factText({ title: '', summary: '' })]).toEqual(['s', 't', 'A fact with no words']);
   });

@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { startService } from '../src/service/service.ts';
 import { createCirclesClient } from './circles-client.js';
 import { fakePage, fill, waitFor } from './fake-page.test-util.mjs';
+import { createLedgerClient } from './ledger-client.js';
 import { createNotesClient } from './notes-client.js';
 import { userHooks } from './user-hooks.js';
 import { browserFetch, PW } from './sharing-world.test-util.mjs';
@@ -253,7 +254,7 @@ describe('verbs and resolving a fact, through the pages, against the real servic
     expect(slotOf(answerOf(mia), 'origin').textContent).toBe('From: "HydraRide"');
     slotOf(pointOf(mia, 'Toilets'), 'details').fire('click');
     expect(slotOf(factOf(mia, 'Toilets'), 'words').textContent).toContain('Toilets need to be resolved');
-    expect(onShow(pointOf(mia, 'Toilets'))).toEqual(['Details', 'More']); // a task: hiding it is under More (R-031 D17)
+    expect(onShow(pointOf(mia, 'Toilets'))).toEqual(['Details', 'Done', 'More']); // a task: hiding it is under More (R-031 D17)
 
     // Mia hides the food for herself, and thinks again
     slotOf(factOf(mia, 'Food'), 'main').fire('click'); // filed as a note, so it is the main button
@@ -279,6 +280,72 @@ describe('verbs and resolving a fact, through the pages, against the real servic
       expect(pointOf(b, 'Food')).toBeDefined();
     }
   });
+
+  it('a manager presses Done on toilets: it leaves everyone\'s Pulse and /tasks, the change log says who, and Undo brings it back for everyone (R-031 TY-AC-04)', async () => {
+    await boot();
+    const [ann, max, bob] = [browser(), browser(), browser()];
+    await register(ann, 'ann', 'Ann');
+    await register(max, 'max', 'Max');
+    await register(bob, 'bob', 'Bob');
+    const circles = createCirclesClient({ fetchFn: ann.fetchFn });
+    const ride = (await circles.createCircle({ name: 'Ride', visibility: 'shared' })).value.id;
+    for (const [b, username, role] of [[max, 'max', 'manager'], [bob, 'bob', 'member']]) {
+      expect((await circles.invite(ride, { username, role })).ok).toBe(true);
+      const theirs = createCirclesClient({ fetchFn: b.fetchFn });
+      expect((await theirs.acceptInvitation((await theirs.myInvitations()).value.items[0].id)).ok).toBe(true);
+    }
+    const notes = createNotesClient({ fetchFn: ann.fetchFn });
+    for (const text of ['Toilets need to be resolved by Friday.', 'Medals need to be ordered by Friday.', 'What are our sunk costs?']) {
+      const made = await notes.propose(text, { kind: 'circle', circleId: ride });
+      expect((await notes.approve(made.value.id)).ok, text).toBe(true);
+    }
+    const type = async (b, text, said) => {
+      el(b, 'circle-update-text').value = text;
+      el(b, 'circle-update-form').fire('submit');
+      await waitFor(() => idleCircle(b) && said.test(cthread(b).at(-1)?.text ?? ''), `the answer to ${text}`);
+    };
+    const answerRow = (b, n) => el(b, 'circle-thread').children.findLast((r) => r.querySelector('[data-slot="lines"]').children.length > 0).querySelector('[data-slot="lines"]').children[n].querySelector('[data-slot="facts"]').children[0];
+    const buttons = (b, n) => [answerRow(b, n).querySelector('[data-slot="main"]'), ...answerRow(b, n).querySelector('[data-slot="verbs"]').children].filter((x) => !x.hidden).map((x) => x.textContent);
+    const state = (b, n) => answerRow(b, n).querySelector('[data-slot="state"]').textContent;
+    const undo = (b, n) => answerRow(b, n).querySelector('[data-slot="undo"]');
+    for (const b of [ann, max, bob]) await open(b, ride);
+
+    // a member sees no such button, and typing it is refused in words
+    await type(bob, '/tasks', /^2 open tasks/);
+    expect(cthread(bob).at(-1).lines).toEqual(['Medals need to be ordered by Friday.', 'Toilets need to be resolved by Friday.']);
+    expect(buttons(bob, 1)).toEqual(['Not for me']);
+    await type(bob, '/done 2', /^Only an owner or a manager can mark a fact as done/);
+
+    await type(max, '/tasks', /^2 open tasks/);
+    expect(buttons(max, 1)).toEqual(['Done', 'Not for me']);
+    answerRow(max, 1).querySelector('[data-slot="main"]').fire('click');
+    await waitFor(() => idleCircle(max) && cthread(max).at(-1)?.text === 'Point 2 is done, for everyone. It is out of everyone\'s checks.', 'it done');
+    expect([state(max, 1), undo(max, 1).hidden, buttons(max, 1)]).toEqual(['Done, for everyone', false, []]);
+
+    await type(bob, '/tasks', /^1 open task\./);
+    await pulse(bob);
+    expect(cthread(bob).at(-1).lines.join(' ')).toContain('Medals');
+    expect(cthread(bob).at(-1).lines.join(' ')).not.toContain('Toilets');
+    await type(bob, '/tasks all', /^2 tasks in all/);
+    expect(cthread(bob).at(-1).lines).toEqual(['Medals need to be ordered by Friday.', 'Toilets need to be resolved by Friday. · closed']);
+    expect([state(bob, 1), undo(bob, 1).hidden]).toEqual(['Done, for everyone', true]); // only who may close it may open it again
+    const log = await createLedgerClient({ fetchFn: ann.fetchFn }).list({ kind: 'circle', circleId: ride });
+    expect(log.value.items[0]).toMatchObject({ action: 'closed', summary: 'Toilets need to be resolved by Friday.', by: { username: 'max' } });
+
+    // from a list of everything too, by anyone who may, and for everyone
+    await type(ann, '/tasks all', /^2 tasks in all/);
+    undo(ann, 1).fire('click');
+    await waitFor(() => idleCircle(ann) && cthread(ann).at(-1)?.text === 'Undone: it is open again, for everyone.', 'the undo');
+    expect(buttons(ann, 1)).toEqual(['Done', 'Not for me', 'Remove for everyone']);
+    await type(bob, '/tasks', /^2 open tasks/);
+
+    // typed, on a list; a question is answered; twice says so
+    await type(max, '/questions', /^1 open question/);
+    expect(buttons(max, 0)).toEqual(['Answered', 'Not for me']);
+    await type(max, '/done 1', /^Point 1 is answered, for everyone/);
+    await type(max, '/done 1', /^Point 1 was already answered, for everyone/);
+    await type(bob, '/questions', /^No open questions/);
+  }, 30_000);
 
   it('an outsider who holds a reference gets the made-up-circle answer, and a mistyped verb files nothing', async () => {
     await boot();

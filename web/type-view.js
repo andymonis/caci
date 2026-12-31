@@ -66,6 +66,9 @@ export function typeRows({ rowTemplate, optionTemplate, types, chosen, busy, onC
 /** A recorded fact's type in one or two words, or nothing for a note. */
 export const typeWords = (f) => (f.type === undefined || f.type === 'note' ? '' : f.type === 'payment' && f.open === true ? 'to be paid' : f.type);
 
+/** What a closed fact is: a question is answered, anything else is done; and in a circle that is so for everyone (R-031 D12). */
+export const closedWords = (fact) => `${fact.type === 'question' ? 'Answered' : 'Done'}${fact.scope.kind === 'personal' ? '' : ', for everyone'}`;
+
 /** What a fact is once its type was changed, as the end of a sentence: "now a task". */
 export const typeSaid = (f) => ({ note: 'a note', task: 'a task', question: 'a question', event: 'an event', payment: f.open === true ? 'a payment to be paid' : 'a payment already paid' })[f.type];
 

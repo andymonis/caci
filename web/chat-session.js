@@ -21,7 +21,7 @@
 //   The page keeps the answer's fact references in memory only (they go with the answer) and the server never parses a number.
 // - Nothing is written to the browser; nothing the person or CaCi wrote is treated as anything but text.
 
-import { countedTypes, typeOfValue, typeSaid, typeWords } from './type-view.js';
+import { closedWords, countedTypes, typeOfValue, typeSaid, typeWords } from './type-view.js';
 import { HELP, helpLines, listHeadline, listLines, LISTS } from './fact-lists.js';
 import { dropsSomething, formatTime, withWait } from './capture-view.js';
 import { CHECK_LABELS } from './notes-client.js';
@@ -71,9 +71,9 @@ export function createChatSession({ notes, ledger, facts, onSignedOut, timeZone 
   let mode = { status: 'unknown', value: null, error: null };
   let messages = [];
   let verbs = { status: 'unknown', items: Object.freeze([]) };
-  /** Facts already dealt with, as `messageId:lineIndex:factIndex` -> 'hidden', 'deleted' or 'closed', what the service did: in memory with the answer, gone with it. */
+  /** Facts already dealt with, as `messageId:lineIndex:factIndex` -> 'hidden' or 'deleted', what the service did: in memory with the answer, gone with it. */
   const resolved = new Map();
-  /** How many times a fact's type was changed here, so the page draws the thread again. */
+  /** How many times a fact's type or state was changed here, so the page draws the thread again. */
   let retyped = 0;
   /** A delete that waits for a second press (R-025 A8): which fact, by which verb, and whether it was typed. Anything else done here drops it. */
   let asking = null;
@@ -230,6 +230,18 @@ export function createChatSession({ notes, ledger, facts, onSignedOut, timeZone 
     return true;
   }
 
+  /** What was done with one fact of one line: closed for everyone, which the fact itself says, else what this person did here. */
+  function outcome(messageId, lineIndex, factIndex) {
+    const done = resolved.get(`${messageId}:${lineIndex}:${factIndex}`);
+    return done !== 'deleted' && messages.find((m) => m.id === messageId)?.lineFacts[lineIndex]?.[factIndex]?.closed === true ? 'closed' : done;
+  }
+  /** Changes a fact wherever it is in this thread, as the same fact may be behind several lines and answers, and has the page draw it again. */
+  function changeFact(fact, change) {
+    const now = (f) => (sameFact(f, fact) ? Object.freeze(Object.fromEntries(Object.entries({ ...f, ...change }).filter(([, v]) => v !== undefined))) : f);
+    messages = messages.map((m) => Object.freeze({ ...m, lineFacts: Object.freeze(m.lineFacts.map((line) => Object.freeze(line.map(now)))) }));
+    retyped += 1;
+  }
+
   /** Applies one verb to one fact of one line of an answer in the thread, and says what was done. One that deletes only asks, until `sure`. */
   async function apply(verb, messageId, lineIndex, factIndex, { typed = false, sure = false } = {}) {
     const message = messages.find((m) => m.id === messageId);
@@ -249,8 +261,14 @@ export function createChatSession({ notes, ledger, facts, onSignedOut, timeZone 
         say('cacci', 'error', words(r.error));
         return Object.freeze({ ok: false, kind: r.error.kind, message: r.error.message });
       }
+      if (r.value.result === 'closed') {
+        changeFact(fact, { closed: true, open: undefined });
+        const mine = fact.scope.kind === 'personal';
+        say('cacci', 'resolved', `Point ${label} ${r.value.changed === false ? 'was already' : 'is'} ${closedWords(fact).toLowerCase()}. ${mine ? 'It is kept, and is out of your checks.' : 'It is out of everyone\'s checks.'}`);
+        return Object.freeze({ ok: true, result: 'closed' });
+      }
       resolved.set(`${messageId}:${lineIndex}:${factIndex}`, r.value.result);
-      const done = { deleted: 'the fact was removed', closed: 'it is out of everyone\'s checks', hidden: 'it will stay out of your checks' }[r.value.result];
+      const done = r.value.result === 'deleted' ? 'the fact was removed' : 'it will stay out of your checks';
       say('cacci', 'resolved', `${verb.help.replace(/\.$/, '')}: done for point ${label}; ${done}.`);
       return Object.freeze({ ok: true, result: r.value.result });
     });
@@ -504,15 +522,7 @@ export function createChatSession({ notes, ledger, facts, onSignedOut, timeZone 
           say('cacci', 'error', words(r.error));
           return Object.freeze({ ok: false, kind: r.error.kind, message: r.error.message });
         }
-        const { type, open } = r.value;
-        const now = (f) => {
-          if (!sameFact(f, fact)) return f;
-          const rest = { ...f };
-          delete rest.open;
-          return Object.freeze({ ...rest, type, ...(open === true ? { open } : {}) });
-        };
-        messages = messages.map((m) => Object.freeze({ ...m, lineFacts: Object.freeze(m.lineFacts.map((line) => Object.freeze(line.map(now)))) }));
-        retyped += 1;
+        changeFact(fact, { type: r.value.type, open: r.value.open });
         say('cacci', 'typed', `"${fact.summary || fact.title || 'That fact'}" is now ${typeSaid(r.value)}${fact.scope.kind === 'personal' ? '' : ', for everyone who can see it'}.`);
         return Object.freeze({ ok: true });
       });
@@ -524,18 +534,24 @@ export function createChatSession({ notes, ledger, facts, onSignedOut, timeZone 
       if (verb === undefined) return invalid('There is nothing to confirm.');
       return apply(verb, asking.messageId, asking.lineIndex, asking.factIndex, { sure: true });
     },
-    /** Takes back a fact this person hid, here (R-025 A9). A deleted fact cannot come back. */
+    /** Takes back a fact this person hid, here (R-025 A9), or opens again one closed for everyone (R-031 D25). A deleted fact cannot come back. */
     async undo(messageId, lineIndex, factIndex = 0) {
       if (busy) return BUSY;
       const fact = messages.find((m) => m.id === messageId)?.lineFacts[lineIndex]?.[factIndex];
-      if (fact === undefined || facts === undefined || resolved.get(`${messageId}:${lineIndex}:${factIndex}`) !== 'hidden') return invalid('There is nothing to undo.');
+      const was = outcome(messageId, lineIndex, factIndex);
+      if (fact === undefined || facts === undefined || (was !== 'hidden' && was !== 'closed')) return invalid('There is nothing to undo.');
       return exclusive(async (mine) => {
-        const r = await facts.unresolve(fact);
+        const r = await (was === 'closed' ? facts.reopen(fact) : facts.unresolve(fact));
         if (mine !== epoch) return DROPPED;
         if (!r.ok) {
           signedOut(r.error);
           say('cacci', 'error', `Not undone: ${words(r.error)}`);
           return Object.freeze({ ok: false, kind: r.error.kind, message: r.error.message });
+        }
+        if (was === 'closed') {
+          changeFact(fact, { closed: undefined, open: true });
+          say('cacci', 'resolved', `Undone: it is open again${fact.scope.kind === 'personal' ? '' : ', for everyone'}.`);
+          return Object.freeze({ ok: true });
         }
         // the same fact may be hidden in another point or an earlier answer: it is back there too
         const same = (key) => {
@@ -555,11 +571,11 @@ export function createChatSession({ notes, ledger, facts, onSignedOut, timeZone 
     },
     /** Whether the fact behind one line of an answer has been dealt with in this thread. */
     isResolved(messageId, lineIndex, factIndex = 0) {
-      return resolved.has(`${messageId}:${lineIndex}:${factIndex}`);
+      return outcome(messageId, lineIndex, factIndex) !== undefined;
     },
-    /** What was done with it: 'hidden', 'deleted', or undefined when nothing was. */
+    /** What was done with it: 'hidden', 'deleted', 'closed', or undefined when nothing was. */
     outcomeOf(messageId, lineIndex, factIndex = 0) {
-      return resolved.get(`${messageId}:${lineIndex}:${factIndex}`);
+      return outcome(messageId, lineIndex, factIndex);
     },
     /** Whether a line of an answer has facts behind it that can be traced. */
     canShowSource(messageId, lineIndex) {

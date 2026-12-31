@@ -6,12 +6,14 @@
 // kept here, so a redraw changes neither that, nor the scrolling, nor where the focus is.
 
 import { messageClass } from './chat-view.js';
-import { fillTypeSelect, typeValue } from './type-view.js';
+import { closedWords, fillTypeSelect, typeValue } from './type-view.js';
 
 /** The button in the person's own brain, where `clear` and `remove` both delete (R-025 A7). */
 export const DELETE_LABEL = 'Delete';
 /** What a fact's row says once it is dealt with, by what the service did. */
-export const DEALT_WITH = Object.freeze({ hidden: 'Hidden for you', deleted: 'Deleted', closed: 'Done, for everyone' });
+export const DEALT_WITH = Object.freeze({ hidden: 'Hidden for you', deleted: 'Deleted' });
+/** The button that closes a question (R-031 D17). */
+export const ANSWERED_LABEL = 'Answered';
 
 /** The question before a delete (R-025 A8), and what its button says. In your own brain every verb deletes, for you alone. */
 export const askWords = (fact) =>
@@ -29,19 +31,27 @@ const OWN_WAY = Object.freeze(['task', 'question', 'payment']);
 
 /**
  * The buttons a fact has: `main`, or none, and `more`. Only verbs with a label have one (R-025 A7). Your own brain has the one button,
- * Delete. Elsewhere they follow the type (R-031 D17): the verb for its type is the main one while it is open, and the first verb for any
- * fact is the main one on a note and an event, and under More on the rest. A verb that deletes is offered only to someone who may.
+ * Delete, after Done or Answered on an open task or question. Elsewhere they follow the type (R-031 D17): the verb for its type is the main
+ * one while it is open, and the first verb for any fact is the main one on a note and an event, and under More on the rest. An open task is
+ * Done and an open question Answered, for everyone; on an open payment that is under More. A verb that deletes or closes is offered only to
+ * someone who may.
  */
-export function factButtons(fact, items, mayRemove) {
+export function factButtons(fact, items, mayRemove, mayClose = false) {
   const labelled = items.filter((v) => typeof v.label === 'string');
   const hides = labelled.filter((v) => v.effect === 'clear' && v.for === undefined);
   const removes = labelled.filter((v) => v.effect === 'remove');
+  const closing = mayClose && fact.open === true && ['task', 'question', 'payment'].includes(fact.type) ? labelled.find((v) => v.effect === 'close') : undefined;
+  const closes = closing === undefined ? [] : [fact.type === 'question' ? { ...closing, label: ANSWERED_LABEL } : closing];
+  const closeFirst = fact.type !== 'payment';
   if (fact.scope.kind === 'personal') {
     const verb = hides[0] ?? removes[0];
-    return { main: verb === undefined ? undefined : { ...verb, label: DELETE_LABEL }, more: [] };
+    const deletes = verb === undefined ? [] : [{ ...verb, label: DELETE_LABEL }];
+    const [main, ...more] = closeFirst ? [...closes, ...deletes] : [...deletes, ...closes];
+    return { main, more };
   }
   const own = labelled.filter((v) => v.effect === 'clear' && v.for !== undefined && fits(v, fact));
-  const [main, ...rest] = OWN_WAY.includes(fact.type) ? [own[0], ...own.slice(1), ...hides] : [hides[0], ...hides.slice(1)];
+  const first = closeFirst ? closes[0] : own[0];
+  const [main, ...rest] = OWN_WAY.includes(fact.type) ? [first, ...own.filter((v) => v !== first), ...(closeFirst ? [] : closes), ...hides] : [hides[0], ...hides.slice(1)];
   return { main, more: [...rest, ...(mayRemove ? removes : [])] };
 }
 
@@ -100,7 +110,7 @@ export function createThreadDrawer({ thread, msgTemplate, lineTemplate, factTemp
     };
     const outcome = verbs?.outcomeOf?.(message.id, index, factIndex);
     const question = verbs?.asking && `${verbs.asking.messageId}:${verbs.asking.lineIndex}:${verbs.asking.factIndex}` === key ? verbs.asking : undefined;
-    const offered = outcome === undefined && question === undefined && verbTemplate && typeof onVerb === 'function' ? factButtons(fact, verbs?.items ?? [], verbs?.canRemove?.(fact) === true) : { main: undefined, more: [] };
+    const offered = outcome === undefined && question === undefined && verbTemplate && typeof onVerb === 'function' ? factButtons(fact, verbs?.items ?? [], verbs?.canRemove?.(fact) === true, verbs?.canRetype?.(fact) === true) : { main: undefined, more: [] };
     main.hidden = offered.main === undefined;
     if (offered.main !== undefined) act(main, offered.main);
     const extras = offered.more.map((verb) => {
@@ -139,10 +149,10 @@ export function createThreadDrawer({ thread, msgTemplate, lineTemplate, factTemp
     // a press that failed says why here too: the thread's own message is at the bottom, which may be out of sight
     const mine = acted?.key === key;
     const failed = mine && !busy && last?.kind === 'error' && last.id > acted.after ? last.text : '';
-    state.textContent = outcome === undefined ? failed : `${DEALT_WITH[outcome]}${failed === '' ? '' : `. ${failed}`}`;
+    state.textContent = outcome === undefined ? failed : `${outcome === 'closed' ? closedWords(fact) : DEALT_WITH[outcome]}${failed === '' ? '' : `. ${failed}`}`;
     state.hidden = state.textContent === '';
     const undo = slot(row, 'undo');
-    undo.hidden = outcome !== 'hidden' || typeof onUndo !== 'function';
+    undo.hidden = !(outcome === 'hidden' || (outcome === 'closed' && verbs?.canRetype?.(fact) === true)) || typeof onUndo !== 'function'; // what is closed for everyone is opened again by who may close it
     if (!undo.hidden) {
       undo.disabled = busy;
       undo.setAttribute('aria-label', `Undo: ${said}`);
