@@ -21,6 +21,6 @@ export { createUsageRecorder, recordsFromTrace, USAGE_WARNING } from './usage-re
 export type { UsageCall, UsageContext, UsageRecorder, UsageRecorderInit } from './usage-recorder.js';
 export { defaultVerbs, MAX_VERB_HELP_CHARS, MAX_VERBS, parseVerbs, QUICK_COMMANDS, VERBS_FILE } from './verbs.js';
 export type { Verb, VerbEffect, Verbs } from './verbs.js';
-export type { FactRef, ResolutionsView, ResolutionView, ResolvedView } from './controller.js';
+export type { FactRef, ResolutionsView, ReopenedView, ResolutionView, ResolvedView } from './controller.js';
 export { createResolutionCleaner } from './resolution-clean.js';
 export type { CleanReport, ResolutionCleaner, ResolutionCleanInit } from './resolution-clean.js';

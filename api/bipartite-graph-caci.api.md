@@ -97,6 +97,7 @@ export interface CaciController {
     reject(token: unknown, proposalId: unknown): Promise<Result<{
         readonly id: string;
     }, CaciError>>;
+    reopenFact(token: unknown, input: unknown): Promise<Result<ReopenedView, CaciError>>;
     resolutions(token: unknown, input?: unknown): Promise<Result<ResolutionsView, CaciError>>;
     resolveFact(token: unknown, input: unknown): Promise<Result<ResolvedView, CaciError>>;
     searchFacts(token: unknown, input: unknown): Promise<Result<SearchView, CaciError>>;
@@ -116,7 +117,7 @@ export interface CaciController {
     verbs(token: unknown): Promise<Result<{
         readonly items: readonly {
             readonly name: string;
-            readonly effect: 'clear' | 'remove';
+            readonly effect: VerbEffect;
             readonly help: string;
             readonly label?: string;
         }[];
@@ -587,6 +588,14 @@ export const QUICK_COMMANDS: readonly ["tasks", "questions", "payments", "events
 // @public
 export function recordsFromTrace(events: readonly TraceEvent[], context: UsageContext, at: number): UsageRecord[];
 
+// @public
+export interface ReopenedView {
+    // (undocumented)
+    readonly changed: boolean;
+    // (undocumented)
+    readonly fact: FactRef;
+}
+
 // @public (undocumented)
 export interface ResolutionCleaner {
     run(): Promise<CleanReport>;
@@ -620,12 +629,13 @@ export interface ResolutionView {
 
 // @public
 export interface ResolvedView {
+    readonly changed?: boolean;
     // (undocumented)
-    readonly effect: 'clear' | 'remove';
+    readonly effect: VerbEffect;
     // (undocumented)
     readonly fact: FactRef;
     // (undocumented)
-    readonly result: 'hidden' | 'deleted';
+    readonly result: 'hidden' | 'deleted' | 'closed';
     // (undocumented)
     readonly verb: string;
 }
@@ -795,7 +805,7 @@ export interface Verb {
 }
 
 // @public
-export type VerbEffect = 'clear' | 'remove';
+export type VerbEffect = 'clear' | 'close' | 'remove';
 
 // @public
 export interface Verbs {

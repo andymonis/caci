@@ -193,3 +193,16 @@ describe('the one delete an agent can make', () => {
     expect(seen).toEqual(['user-u0000000000000001/a']);
   });
 });
+
+describe('closing a fact is not for an agent (R-031 D26)', () => {
+  it('`done` is refused in a circle and in the person\'s own brain, for an owner\'s token too, and nothing changes', async () => {
+    const { w, ann, bob, club, tools } = await setup();
+    const token = await w.bearer(ann, ['personal', `circle:${club}`], false, 90, true);
+    const own = await w.bearer(bob, ['personal'], false, 90, true);
+    for (const [bearer, scope, id] of [[token, `circle:${club}`, 'yoga-1'], [own, 'personal', 'own-1']] as const) {
+      const r = result(await tools.call(bearer, 'resolve_fact', { scope, id, verb: 'done' }));
+      expect([r.isError, r.data]).toEqual([true, { error: 'an agent cannot mark a fact as done for everyone' }]);
+    }
+    expect((await tools.list(token))?.map((t) => t.name).filter((n) => /close|reopen|type/.test(n))).toEqual([]);
+  });
+});

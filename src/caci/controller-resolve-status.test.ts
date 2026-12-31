@@ -56,7 +56,7 @@ describe('the status context leaves out what you have resolved (VR-AC-06)', () =
     must(await w.caci.unresolveFact(w.tokens.bob, { scope: circleScope(c), id: yoga }));
     expect(must(await pulse(w, 'bob', c)).entriesUsed).toBe(2);
     const typed = await w.caci.resolveFact(w.tokens.bob, { scope: circleScope(c), id: yoga, verb: 'pay' });
-    expect(!typed.ok && typed.error.source === 'caci' && typed.error.error.message).toBe('no such verb: the verbs are clear, paid, remove');
+    expect(!typed.ok && typed.error.source === 'caci' && typed.error.error.message).toBe('no such verb: the verbs are clear, paid, done, remove');
   });
 
   it('works for the other checks and a typed request too, and for the combined view', async () => {

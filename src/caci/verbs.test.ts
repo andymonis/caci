@@ -21,11 +21,11 @@ describe('parsing the verbs file (R-025 D9)', () => {
     expect(r.value.get('constructor')).toBeUndefined();
   });
 
-  it('the shipped three verbs match the default vocabulary', async () => {
+  it('the shipped four verbs match the default vocabulary', async () => {
     const { readFileSync } = await import('node:fs');
     const r = parseVerbs(readFileSync(new URL('../../controls/verbs.json', import.meta.url), 'utf8'));
     expect(r.ok && r.value.list).toEqual(defaultVerbs().list);
-    expect(defaultVerbs().list.map((v) => [v.name, v.effect])).toEqual([['clear', 'clear'], ['paid', 'clear'], ['remove', 'remove']]);
+    expect(defaultVerbs().list.map((v) => [v.name, v.effect])).toEqual([['clear', 'clear'], ['paid', 'clear'], ['done', 'close'], ['remove', 'remove']]);
   });
 
   it('refuses text that is not JSON or not an object, naming the file', () => {
@@ -49,7 +49,7 @@ describe('parsing the verbs file (R-025 D9)', () => {
       expect(problems(file([{ ...good, name }]))[0]).toContain('"name" must be 1 to 20 characters');
     }
     for (const effect of ['delete', 'Clear', '', 1, undefined]) {
-      expect(problems(file([{ ...good, effect }]))[0]).toContain('"effect" must be "clear" or "remove"');
+      expect(problems(file([{ ...good, effect }]))[0]).toContain('"effect" must be "clear", "close" or "remove"');
     }
     for (const help of ['', '   ', 'two\nlines', 'x'.repeat(81), 5, 'bell\u0007']) {
       expect(problems(file([{ ...good, help }]))[0]).toContain('"help" must be one line');
@@ -76,7 +76,7 @@ describe('parsing the verbs file (R-025 D9)', () => {
   });
 
   it('the shipped labels: a paid button for payments only (R-031 D17)', () => {
-    expect(defaultVerbs().list.map((v) => [v.name, v.label, v.for])).toEqual([['clear', 'Not for me', undefined], ['paid', "I've paid", 'payment'], ['remove', 'Remove for everyone', undefined]]);
+    expect(defaultVerbs().list.map((v) => [v.name, v.label, v.for])).toEqual([['clear', 'Not for me', undefined], ['paid', "I've paid", 'payment'], ['done', 'Done', undefined], ['remove', 'Remove for everyone', undefined]]);
   });
 
   it('takes "for" only as payment, and only on a verb that clears', () => {

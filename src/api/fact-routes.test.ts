@@ -201,7 +201,7 @@ describe('GET /api/facts/verbs', () => {
     const { a, t } = await started();
     const r = await send(a, 'GET', '/api/facts/verbs', t.bob);
     expect(r.status, r.text).toBe(200);
-    expect(r.json.items.map((v: { name: string }) => v.name)).toEqual(['clear', 'paid', 'remove']);
+    expect(r.json.items.map((v: { name: string }) => v.name)).toEqual(['clear', 'paid', 'done', 'remove']);
     expect(Object.keys(r.json.items[0]).sort()).toEqual(['effect', 'help', 'label', 'name']);
     const q = await send(a, 'GET', '/api/facts/verbs?x=1', t.bob);
     expect(q.status).toBe(422);
@@ -226,6 +226,28 @@ describe('POST /api/facts/type (R-031 D16)', () => {
     expect((await send(a, 'POST', path, t.ann, { ...ref(circle), type: 'reminder' })).json.error).toMatchObject({ field: 'type' });
     expect((await send(a, 'POST', path, t.ann, { ...ref(circle), type: 'note', force: true })).status).toBe(422);
     expect((await send(a, 'POST', path, undefined, { ...ref(circle), type: 'note' })).status).toBe(401);
+  });
+});
+
+describe('closing a fact and opening it again (R-031 D12, D25)', () => {
+  it('the owner closes and reopens; a member gets 403, a stranger the 404 of a made-up circle, and other fields are refused', async () => {
+    const { a, t, circle } = await started();
+    const [close, reopen] = ['/api/facts/resolve', '/api/facts/reopen'];
+    expect((await send(a, 'POST', close, t.ann, { ...ref(circle), verb: 'done' })).status).toBe(422); // a note has no such state
+    expect((await send(a, 'POST', '/api/facts/type', t.ann, { ...ref(circle), type: 'task' })).status).toBe(200);
+    const fact = { scope: { kind: 'circle', circleId: circle }, id: 'yoga-1' };
+    expect((await send(a, 'POST', close, t.ann, { ...ref(circle), verb: 'done' })).json).toEqual({ resolved: { fact, verb: 'done', effect: 'close', result: 'closed', changed: true } });
+    expect((await send(a, 'POST', close, t.ann, { ...ref(circle), verb: 'done' })).json.resolved.changed).toBe(false);
+    for (const [path, body] of [[close, { verb: 'done' }], [reopen, {}]] as const) {
+      for (const who of [t.bob, t.cat]) expect((await send(a, 'POST', path, who, { ...ref(circle), ...body })).status).toBe(403);
+      const stranger = await send(a, 'POST', path, t.eve, { ...ref(circle), ...body });
+      const madeUp = await send(a, 'POST', path, t.eve, { ...ref('c9999999999999999'), ...body });
+      expect([stranger.status, stranger.text]).toEqual([404, madeUp.text]);
+      expect((await send(a, 'POST', path, t.ann, { ...ref(circle), ...body, closedAt: 1 })).status).toBe(422);
+      expect((await send(a, 'POST', path, undefined, { ...ref(circle), ...body })).status).toBe(401);
+    }
+    expect((await send(a, 'POST', reopen, t.ann, ref(circle))).json).toEqual({ reopened: { fact, changed: true } });
+    expect((await send(a, 'POST', reopen, t.ann, ref(circle))).json.reopened.changed).toBe(false);
   });
 });
 

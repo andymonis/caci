@@ -1,7 +1,7 @@
 // Type links (R-031 D21): trusted code links each new fact to the hidden index category of its type, and each open one to the open index, in
 // the same atomic write as the fact. The model never names them (the guard refuses it). Pure.
 import type { JsonValue, Mutation, Op } from '../graph_store/index.js';
-import { factTypeOf, isTypeCategoryId, typeCategoriesOf, typeCategoryId, withTidyType, type FactType } from '../llm/index.js';
+import { canBeClosed, factTypeOf, isClosedFact, isTypeCategoryId, typeCategoriesOf, typeCategoryId, withoutClosing, withTidyType, type FactType } from '../llm/index.js';
 
 const isObject = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value);
 
@@ -36,16 +36,39 @@ export function withTypes(mutation: Mutation, choices: readonly FactTypeChoice[]
 
 /**
  * The operations that give a filed fact another type (R-031 D16), in one write: the type merged into its data, so nothing else in it is
- * touched and a change made at the same moment is not undone, its links to the indexes it leaves removed, and those it joins made.
+ * touched and a change made at the same moment is not undone, its links to the indexes it leaves removed, and those it joins made. A closed
+ * fact stays closed, unless its new type has no such state.
  */
 export function retypeOps(id: string, data: Readonly<Record<string, unknown>>, to: { readonly type: FactType; readonly open?: true }): Op[] {
   // a merge cannot take a field away, so what no longer holds is written as such; it reads the same as a fact without it
   const change: Record<string, JsonValue> = { type: to.type, ...(to.open === true ? { open: true } : 'open' in data ? { open: false } : {}) };
-  const [before, after] = [typeCategoriesOf(data), typeCategoriesOf({ ...data, ...change })];
+  const next = { ...data, ...change };
+  const unclosed = isClosedFact(data) && !canBeClosed(next);
+  const [before, after] = [typeCategoriesOf(data), typeCategoriesOf(unclosed ? withoutClosing(next) : next)];
   const has = (list: typeof before, category: string): boolean => list.some(([c]) => c === category);
   return [
-    { op: 'upsertNode', partition: 'item', id, mode: 'merge', data: change } as Op,
+    { op: 'upsertNode', partition: 'item', id, ...(unclosed ? { mode: 'replace', data: withoutClosing(next) } : { mode: 'merge', data: change }) } as Op,
     ...before.filter(([c]) => !has(after, c)).map(([category]) => ({ op: 'unlink', item: id, category }) as Op),
+    ...after.map(([category, name]) => ({ op: 'upsertNode', partition: 'category', id: category, mode: 'merge', data: { name } }) as Op),
+    ...after.map(([category]) => ({ op: 'link', item: id, category, ensureNodes: false }) as Op),
+  ];
+}
+
+/**
+ * The operations that close a filed fact (R-031 D12): its state and the time, `settledBy` when a note's fact settled it, and out of the open
+ * index. Written by this code only; the guard refuses the three fields from the model.
+ */
+export const closeOps = (id: string, at: number, settledBy?: string): Op[] => [
+  { op: 'upsertNode', partition: 'item', id, mode: 'merge', data: { state: 'closed', closedAt: at, ...(settledBy === undefined ? {} : { settledBy }) } } as Op,
+  { op: 'unlink', item: id, category: typeCategoryId('open') } as Op,
+];
+
+/** The operations that open a closed fact again (R-031 D25): its data as it was, and back in the indexes of an open one. The fact that settled it is left alone. */
+export function reopenOps(id: string, data: Readonly<Record<string, unknown>>): Op[] {
+  const was = withoutClosing(data);
+  const after = typeCategoriesOf(was);
+  return [
+    { op: 'upsertNode', partition: 'item', id, mode: 'replace', data: was } as Op,
     ...after.map(([category, name]) => ({ op: 'upsertNode', partition: 'category', id: category, mode: 'merge', data: { name } }) as Op),
     ...after.map(([category]) => ({ op: 'link', item: id, category, ensureNodes: false }) as Op),
   ];

@@ -71,7 +71,7 @@ export function createChatSession({ notes, ledger, facts, onSignedOut, timeZone 
   let mode = { status: 'unknown', value: null, error: null };
   let messages = [];
   let verbs = { status: 'unknown', items: Object.freeze([]) };
-  /** Facts already dealt with, as `messageId:lineIndex:factIndex` -> 'hidden' or 'deleted', what the service did: in memory with the answer, gone with it. */
+  /** Facts already dealt with, as `messageId:lineIndex:factIndex` -> 'hidden', 'deleted' or 'closed', what the service did: in memory with the answer, gone with it. */
   const resolved = new Map();
   /** How many times a fact's type was changed here, so the page draws the thread again. */
   let retyped = 0;
@@ -236,7 +236,7 @@ export function createChatSession({ notes, ledger, facts, onSignedOut, timeZone 
     const fact = message?.lineFacts[lineIndex]?.[factIndex];
     if (fact === undefined) return invalid('There is nothing for that verb to apply to.');
     const label = message.lineFacts[lineIndex].length > 1 ? `${lineIndex + 1}.${factIndex + 1}` : String(lineIndex + 1);
-    if (!sure && (verb.effect === 'remove' || fact.scope.kind === 'personal')) {
+    if (!sure && (verb.effect === 'remove' || (verb.effect === 'clear' && fact.scope.kind === 'personal'))) {
       asking = Object.freeze({ verb: verb.name, messageId, lineIndex, factIndex, typed });
       if (!busy) notify(); // a typed command is drawn once, when it ends
       return Object.freeze({ ok: true, asking: true });
@@ -250,7 +250,7 @@ export function createChatSession({ notes, ledger, facts, onSignedOut, timeZone 
         return Object.freeze({ ok: false, kind: r.error.kind, message: r.error.message });
       }
       resolved.set(`${messageId}:${lineIndex}:${factIndex}`, r.value.result);
-      const done = r.value.result === 'deleted' ? 'the fact was removed' : 'it will stay out of your checks';
+      const done = { deleted: 'the fact was removed', closed: 'it is out of everyone\'s checks', hidden: 'it will stay out of your checks' }[r.value.result];
       say('cacci', 'resolved', `${verb.help.replace(/\.$/, '')}: done for point ${label}; ${done}.`);
       return Object.freeze({ ok: true, result: r.value.result });
     });

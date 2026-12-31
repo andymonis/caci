@@ -11,7 +11,7 @@ import { fillTypeSelect, typeValue } from './type-view.js';
 /** The button in the person's own brain, where `clear` and `remove` both delete (R-025 A7). */
 export const DELETE_LABEL = 'Delete';
 /** What a fact's row says once it is dealt with, by what the service did. */
-export const DEALT_WITH = Object.freeze({ hidden: 'Hidden for you', deleted: 'Deleted' });
+export const DEALT_WITH = Object.freeze({ hidden: 'Hidden for you', deleted: 'Deleted', closed: 'Done, for everyone' });
 
 /** The question before a delete (R-025 A8), and what its button says. In your own brain every verb deletes, for you alone. */
 export const askWords = (fact) =>

@@ -4,8 +4,9 @@ import { err, ok, type Result } from '../graph_store/index.js';
 // `controls/verbs.json` is read at start-up; this module checks its text and is pure. A verb names an effect;
 // it never calls anything outside CaCi (D4). Every problem is returned at once, each naming the file.
 
-/** What a verb does to the fact (R-025 D10): `clear` hides it for the person (or deletes it in their own brain); `remove` deletes it, owner only. */
-export type VerbEffect = 'clear' | 'remove';
+/** What a verb does to the fact (R-025 D10): `clear` hides it for the person (or deletes it in their own brain); `remove` deletes it, owner only;
+ * `close` finishes it for everyone (R-031 D4), for an owner or a manager, and can be undone. */
+export type VerbEffect = 'clear' | 'close' | 'remove';
 
 export interface Verb {
   readonly name: string;
@@ -35,7 +36,7 @@ export const MAX_VERB_LABEL_CHARS = 30;
 const NAME = /^[a-z0-9-]{1,20}$/;
 /** The chat's quick commands (R-031 D18): plain lists, not verbs. A verb may not take one of these names (D20), as both are typed after a slash. */
 export const QUICK_COMMANDS = Object.freeze(['tasks', 'questions', 'payments', 'events', 'help'] as const);
-const EFFECTS = ['clear', 'remove'] as const;
+const EFFECTS = ['clear', 'close', 'remove'] as const;
 // eslint-disable-next-line no-control-regex
 const CONTROL = /[\u0000-\u001f\u007f-\u009f\u2028\u2029\ufeff]/;
 
@@ -85,7 +86,7 @@ export function parseVerbs(text: string): Result<Verbs, readonly string[]> {
       good = false;
     } else seen.add(name);
     if (typeof effect !== 'string' || !(EFFECTS as readonly string[]).includes(effect)) {
-      problems.push(`${at}: "effect" must be "clear" or "remove"`);
+      problems.push(`${at}: "effect" must be "clear", "close" or "remove"`);
       good = false;
     }
     if (typeof help !== 'string' || help.trim() === '' || [...help].length > MAX_VERB_HELP_CHARS || CONTROL.test(help)) {
@@ -105,11 +106,12 @@ export function parseVerbs(text: string): Result<Verbs, readonly string[]> {
   return problems.length > 0 ? err(problems) : ok(make(list));
 }
 
-/** A vocabulary for tests and tools: the shipped three. */
+/** A vocabulary for tests and tools: the shipped four. */
 export function defaultVerbs(): Verbs {
   return make([
     { name: 'clear', effect: 'clear', help: 'Clear this for me.', label: 'Not for me' },
     { name: 'paid', effect: 'clear', help: 'Mark this as paid.', label: "I've paid", for: 'payment' },
+    { name: 'done', effect: 'close', help: 'Mark this as done for everyone.', label: 'Done' },
     { name: 'remove', effect: 'remove', help: 'Remove this fact for everyone.', label: 'Remove for everyone' },
   ]);
 }

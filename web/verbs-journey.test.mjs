@@ -301,6 +301,6 @@ describe('verbs and resolving a fact, through the pages, against the real servic
     el(eve, 'circle-update-text').value = '/dance 1';
     el(eve, 'circle-update-form').fire('submit');
     await waitFor(() => idleCircle(eve) && (cthread(eve).at(-1)?.text ?? '').startsWith('There is no verb "dance"'), 'the answer to a mistyped verb');
-    expect(cthread(eve).map((m) => m.text)).toEqual(['/dance 1', 'There is no verb "dance". The verbs are: /clear, /paid, /remove. Type /help for the lists too.']);
+    expect(cthread(eve).map((m) => m.text)).toEqual(['/dance 1', 'There is no verb "dance". The verbs are: /clear, /paid, /done, /remove. Type /help for the lists too.']);
   });
 });

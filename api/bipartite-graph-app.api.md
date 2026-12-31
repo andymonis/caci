@@ -86,6 +86,14 @@ export interface CandidateOptions {
 // @public
 export function chooseAudiences(mutation: Mutation, said: ReadonlyMap<string, string>, people: FilingPeople, categoryNames: ReadonlyMap<string, string>): FactAudienceChoice[];
 
+// @public
+export interface Closed {
+    // (undocumented)
+    readonly changed: boolean;
+    // (undocumented)
+    readonly item: RemovedFact;
+}
+
 // @public (undocumented)
 export interface Conflict {
     readonly current: Candidate;
@@ -121,6 +129,7 @@ export interface Controller {
     revise(proposalId: string, audiences: readonly FactAudienceChoice[]): Promise<Result<PendingProposal, ControllerError>>;
     reviseEditions(proposalId: string, editions: readonly FactEditionChoice[]): Promise<Result<PendingProposal, ControllerError>>;
     reviseTypes(proposalId: string, types: readonly FactTypeChoice[]): Promise<Result<PendingProposal, ControllerError>>;
+    setClosed(graphId: string, itemId: string, to: 'closed' | 'open'): Promise<Result<Closed | null, ControllerError>>;
 }
 
 // @public

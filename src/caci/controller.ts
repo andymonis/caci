@@ -9,7 +9,7 @@ import { readApproval, type AudienceInput, type EditionInput, type TypeInput } f
 import { caciError, type CaciError } from './errors.js';
 import type { ResolutionScope, ResolutionStore } from '../resolutions/index.js';
 import { readResolutionsPage, readResolveInput, readTypeInput } from './resolve.js';
-import type { Verbs } from './verbs.js';
+import type { VerbEffect, Verbs } from './verbs.js';
 import { isStandingPayment, listFacts, readFactListInput, type FactListView, type HiddenLookup, type RepeatsLookup } from './fact-list.js';
 import { DEFAULT_SEARCH_RESULTS, MAX_SEARCH_RESULTS, searchFacts, type FactHit } from './search.js';
 import { askedEditions, createStatusContext, whereOf, type CheckWindow, type FactKind, type ResolvedLookup, type ScopeEdition, type StatusContextLimits } from './status-context.js';
@@ -300,12 +300,20 @@ export interface FactRef {
   readonly id: string;
 }
 
-/** What a verb did (R-025 D10): `hidden` is a resolution recorded for the person only, `deleted` is the fact removed from the brain. */
+/** What a verb did (R-025 D10): `hidden` is a resolution recorded for the person only, `deleted` is the fact removed from the brain, `closed` is finished for everyone (R-031 D12). */
 export interface ResolvedView {
   readonly fact: FactRef;
   readonly verb: string;
-  readonly effect: 'clear' | 'remove';
-  readonly result: 'hidden' | 'deleted';
+  readonly effect: VerbEffect;
+  readonly result: 'hidden' | 'deleted' | 'closed';
+  /** For `closed` (R-031 TY-07): false when it was closed already, so nothing changed. */
+  readonly changed?: boolean;
+}
+
+/** A closed fact opened again for everyone (R-031 D25); `changed` is false when it was open already. */
+export interface ReopenedView {
+  readonly fact: FactRef;
+  readonly changed: boolean;
 }
 
 /** A filed fact's type after a correction (R-031 D16); `changed` is false when it was that already. */
@@ -415,6 +423,8 @@ export interface CaciController {
    * not over, unless `all`. Dated first, soonest first, then the newest. It asks no model and writes nothing.
    */
   factsByType(token: unknown, input: unknown): Promise<Result<FactListView, CaciError>>;
+  /** Opens a closed fact again for everyone (R-031 D25), `{ scope?, id }`: an owner or a manager, or the person in their own brain. What settled it is left alone. */
+  reopenFact(token: unknown, input: unknown): Promise<Result<ReopenedView, CaciError>>;
   /**
    * Corrects the type of a filed fact for everyone (R-031 D16): `{ scope?, id, type, open? }`. For an owner or a manager of the circle, or
    * the person in their own brain: another member is refused, after the read right, so a stranger gets the made-up-circle answer. Recorded
@@ -422,7 +432,7 @@ export interface CaciController {
    */
   setFactType(token: unknown, input: unknown): Promise<Result<TypedView, CaciError>>;
   /** The vocabulary of verbs (R-025 D9): name, effect and help line of each, with its button's label if it has one (A7), for a signed-in person, so a screen can offer them. No other file's text and no one's data. */
-  verbs(token: unknown): Promise<Result<{ readonly items: readonly { readonly name: string; readonly effect: 'clear' | 'remove'; readonly help: string; readonly label?: string }[] }, CaciError>>;
+  verbs(token: unknown): Promise<Result<{ readonly items: readonly { readonly name: string; readonly effect: VerbEffect; readonly help: string; readonly label?: string }[] }, CaciError>>;
   /** One page of the person's own resolutions (`{ limit?, after? }`), in a fixed order. Nobody else's are ever listed. */
   resolutions(token: unknown, input?: unknown): Promise<Result<ResolutionsView, CaciError>>;
   /** Discards the owner's pending proposal. Nothing is written. */
@@ -619,6 +629,29 @@ export function createCaciController(init: CaciControllerInit): CaciController {
     } catch {
       reportLedger();
     }
+  }
+  /**
+   * Closes a fact for everyone, or opens it again (R-031 D5, D12, D25), and records who did: true when that changed anything. Only an organiser may,
+   * which is checked after the read right and before the fact is looked for, so a member learns nothing of one they may not see.
+   */
+  async function setClosed(where: Where & { readonly userId: string; readonly scope: ResolutionScope; readonly organiser: boolean }, id: string, to: 'closed' | 'open', word: string): Promise<Result<boolean, CaciError>> {
+    if (!where.organiser) return err(caciError('FORBIDDEN', to === 'closed' ? 'only an owner or a manager can mark a fact as done for everyone' : 'only an owner or a manager can open a fact again'));
+    const there = await browser.hasItem(where, id);
+    if (!there.ok) return there;
+    const done = there.value ? await capture.setClosed(where.graphId, id, to) : ok(null);
+    if (!done.ok) return done.error.source === 'app' && done.error.error.code === 'INVALID_INPUT' ? err(caciError('INVALID_INPUT', done.error.error.message, { field: 'id' })) : done;
+    if (done.value === null) return err(caciError('NOT_FOUND', 'no such fact'));
+    const { item, changed } = done.value;
+    if (changed && init.ledger !== undefined) {
+      try {
+        const scope: LedgerScope = where.scope.kind === 'circle' ? { kind: 'circle', circleId: where.scope.circleId } : { kind: 'personal', userId: where.userId };
+        const result = await init.ledger.append([{ id: newLedgerId(), at: clock(), scope, actor: where.userId, proposalId: `verb-${word}-${newLedgerId()}`, action: to === 'closed' ? 'closed' : 'reopened', kind: 'item', subject: item.id, ...(item.title === undefined ? {} : { title: capText(item.title, TITLE_MAX) }), ...(item.summary === undefined ? {} : { summary: capText(item.summary, SUMMARY_MAX) }) }]);
+        if (!result.ok) reportLedger();
+      } catch {
+        reportLedger();
+      }
+    }
+    return ok(changed);
   }
   function reportLedger(): void {
     try {
@@ -1209,6 +1242,10 @@ export function createCaciController(init: CaciControllerInit): CaciController {
       if (!where.ok) return where;
       // only the owner of a brain may delete a fact for everyone (R-025 D5): checked after the read right, so a stranger still gets not-found
       if (verb.effect === 'remove' && !where.value.owner) return err(caciError('FORBIDDEN', 'only the owner of this brain can remove a fact for everyone'));
+      if (verb.effect === 'close') {
+        const done = await setClosed(where.value, read.value.id, 'closed', verb.name);
+        return done.ok ? ok(Object.freeze({ fact: factRefOf(where.value.scope, read.value.id), verb: verb.name, effect: verb.effect, result: 'closed' as const, changed: done.value })) : done;
+      }
       const there = await browser.hasItem(where.value, read.value.id);
       if (!there.ok) return there;
       if (!there.value) return err(caciError('NOT_FOUND', 'no such fact'));
@@ -1223,6 +1260,17 @@ export function createCaciController(init: CaciControllerInit): CaciController {
       if (!removed.ok) return removed;
       if (!removed.value) return err(caciError('NOT_FOUND', 'no such fact'));
       return ok(Object.freeze({ fact, verb: verb.name, effect: verb.effect, result: 'deleted' as const }));
+    },
+
+    async reopenFact(token, input) {
+      const me = await whoIs(token);
+      if (!me.ok) return me;
+      const read = readResolveInput(input, false);
+      if (!read.ok) return read;
+      const where = await factScope(token, read.value.scope);
+      if (!where.ok) return where;
+      const done = await setClosed(where.value, read.value.id, 'open', 'reopen');
+      return done.ok ? ok(Object.freeze({ fact: factRefOf(where.value.scope, read.value.id), changed: done.value })) : done;
     },
 
     async factsByType(token, input) {

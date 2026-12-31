@@ -192,7 +192,9 @@ export function createAgentView(init: AgentViewInit): AgentView {
     resolveFact: async (t, input) => {
       if ((await accessOf(t)) !== undefined && (await mayResolve(t)) === undefined) return noResolve;
       const verb = typeof input === 'object' && input !== null ? (input as { verb?: unknown }).verb : undefined;
-      if (typeof verb === 'string' && init.verbs?.get(verb)?.effect === 'remove') return { ok: false, error: { source: 'caci', error: { code: 'FORBIDDEN', message: 'an agent cannot remove a fact for everyone' } } };
+      const effect = typeof verb === 'string' ? init.verbs?.get(verb)?.effect : undefined;
+      if (effect === 'close') return { ok: false, error: { source: 'caci', error: { code: 'FORBIDDEN', message: 'an agent cannot mark a fact as done for everyone' } } };
+      if (effect === 'remove') return { ok: false, error: { source: 'caci', error: { code: 'FORBIDDEN', message: 'an agent cannot remove a fact for everyone' } } };
       return (await blocked(t, inputScope(input))) ? noCircle : caci.resolveFact(t, input);
     },
     unresolveFact: async (t, input) => {

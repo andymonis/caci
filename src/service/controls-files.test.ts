@@ -228,7 +228,7 @@ describe('loading the verbs file (R-025 D9)', () => {
   };
   it('reads the shipped file', () => {
     const r = loadVerbs(defaultControlsDir());
-    expect(r.ok && r.value.list.map((v) => v.name)).toEqual(['clear', 'paid', 'remove']);
+    expect(r.ok && r.value.list.map((v) => v.name)).toEqual(['clear', 'paid', 'done', 'remove']);
   });
   it('names the file when it is missing, not ordinary, too big, not UTF-8 or not valid', () => {
     const none = folder();

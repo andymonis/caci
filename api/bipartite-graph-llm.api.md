@@ -14,6 +14,9 @@ export const ANTHROPIC_KEY_SHAPE: RegExp;
 export const ANTHROPIC_KEY_VARIABLE = "ANTHROPIC_API_KEY";
 
 // @public
+export const canBeClosed: (data: unknown) => boolean;
+
+// @public
 export const CAPABILITIES: readonly ["categorise", "status"];
 
 // @public (undocumented)
@@ -266,6 +269,9 @@ export interface HorizonWindow {
 
 // @public
 export function horizonWindow(now: number, timeZone: string, horizon: Horizon): Result<HorizonWindow, LlmError>;
+
+// @public
+export const isClosedFact: (data: unknown) => boolean;
 
 // @public
 export const isDay: (text: unknown) => text is string;
@@ -716,6 +722,9 @@ export const typeCategoryId: (of: keyof typeof INDEX_NAMES) => string;
 
 // @public
 export const weekdayOf: (day: string) => string;
+
+// @public
+export function withoutClosing<T extends Record<string, unknown>>(data: T): T;
 
 // @public
 export function withTidyType<T extends Record<string, unknown>>(data: T): T;

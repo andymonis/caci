@@ -8,7 +8,7 @@ export { createLlm } from './create-llm.js';
 export { factDateProblems, factDateText, factRange, isDay, isDue, isMonthCategoryId, localDay, MAX_RANGE_DAYS, monthCategoryId, monthName, MONTH_CATEGORY_PREFIX, monthsOf, overlaps, parseFactDate, weekdayOf } from './fact-dates.js';
 export type { DateRange } from './fact-dates.js';
 export { EDITION_CATEGORY_PREFIX, editionCategoryId, editionLine, factEditionProblems, isEditionCategoryId, isIndexCategoryId, occurrenceProblem } from './fact-editions.js';
-export { FACT_TYPES, factTypeOf, isFactType, isOpenFact, isTypeCategoryId, TYPE_CATEGORY_PREFIX, typeCategoriesOf, typeCategoryId, withTidyType } from './fact-types.js';
+export { canBeClosed, FACT_TYPES, factTypeOf, isClosedFact, isFactType, isOpenFact, isTypeCategoryId, TYPE_CATEGORY_PREFIX, typeCategoriesOf, typeCategoryId, withoutClosing, withTidyType } from './fact-types.js';
 export type { FactType } from './fact-types.js';
 export { statusEditionLine, statusEditionProblem } from './fact-editions.js';
 export type { EditionContext, RepeatKind, StatusEdition } from './fact-editions.js';

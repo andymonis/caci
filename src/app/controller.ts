@@ -1,5 +1,5 @@
 import { err, ok, parseMutation, query, write, type GraphError, type GraphOptions, type JsonValue, type Mutation, type Result, type StorageAdapter, type WriteOutput } from '../graph_store/index.js';
-import { FACT_TYPES, factEditionProblems, factTypeOf, isDay, isFactType, type FactType, isIndexCategoryId, isTimeZone, localDay, type CategoriseOptions, type Llm, type LlmError } from '../llm/index.js';
+import { canBeClosed, FACT_TYPES, factEditionProblems, factTypeOf, isClosedFact, isDay, isFactType, type FactType, isIndexCategoryId, isTimeZone, localDay, type CategoriseOptions, type Llm, type LlmError } from '../llm/index.js';
 import { readCandidatesAndHistory, wordsOf, type Candidate, type CandidateOptions, type EarlierFact } from './candidates.js';
 import { audienceKey, chooseAudiences, describeAudiences, takeFor, withAudiences, type FactAudienceChoice, type FilingPeople } from './audience.js';
 import { describeConflicts, findConflicts, keepCurrent, proposedFacts } from './conflicts.js';
@@ -11,7 +11,7 @@ import { readCategories, readExisting } from './read-graph.js';
 import { describeSummary, summarise } from './summary.js';
 import { withMonthLinks } from './month-links.js';
 import { isCurrentFact } from './fact-state.js';
-import { retypeOps, typesOf, withTypeLinks, withTypes, type FactTypeChoice } from './type-links.js';
+import { closeOps, reopenOps, retypeOps, typesOf, withTypeLinks, withTypes, type FactTypeChoice } from './type-links.js';
 import { describeEditions, editionOptions, editionsToStart, levelKey, sameLevel, takeEditions, withEditions, type EditionFiling, type FactEditionChoice } from './editions.js';
 
 /** Errors keep the type of the component that produced them; `source` says which. */
@@ -148,6 +148,18 @@ export interface Controller {
    * such current fact (an earlier version is history). `changed` is false, and nothing is written, when it is that already.
    */
   retype(graphId: string, itemId: string, to: { readonly type: FactType; readonly open?: true }): Promise<Result<Retyped | null, ControllerError>>;
+  /**
+   * Closes one filed fact, or opens it again (`open`), on a person's say-so (R-031 D12, D25): its state and the open index in one write.
+   * `null` when there is no such current fact; `INVALID_INPUT` for a kind that has no such state (a note, an event, money already paid).
+   * `changed` is false, and nothing is written, when it is that already.
+   */
+  setClosed(graphId: string, itemId: string, to: 'closed' | 'open'): Promise<Result<Closed | null, ControllerError>>;
+}
+
+/** A fact that was asked to be closed or opened again: what it says, and whether that changed anything. */
+export interface Closed {
+  readonly item: RemovedFact;
+  readonly changed: boolean;
 }
 
 /** A fact whose type was asked to change: what it was, and what it is now. */
@@ -239,6 +251,20 @@ export function createController(init: ControllerInit): Controller {
   const proposalIds = init.proposalIds ?? createItemIdGenerator({ now, prefix: 'prop' });
   const store = createPendingStore({ now, ttlMs: settings.ttlMs, maxPending: settings.maxPending });
   const { adapter, llm, graphOptions } = init;
+  /**
+   * Runs one change of a brain at a time (R-031 TY-03): a change that reads a fact and then writes it must not have another between the two.
+   * This process is the only one that writes the graphs, so its own order is enough.
+   */
+  const tails = new Map<string, Promise<unknown>>();
+  function alone<T>(graphId: string, run: () => Promise<T>): Promise<T> {
+    const mine = (tails.get(graphId) ?? Promise.resolve()).then(run);
+    const tail = mine.then(() => undefined, () => undefined);
+    tails.set(graphId, tail);
+    void tail.then(() => {
+      if (tails.get(graphId) === tail) tails.delete(graphId);
+    });
+    return mine;
+  }
   /** What each held proposal was made from, for as long as the proposal itself is held. */
   const drafts = new WeakMap<PendingProposal, Draft>();
   const candidateOptions = init.candidates === false ? undefined : (init.candidates ?? {});
@@ -621,6 +647,11 @@ export function createController(init: ControllerInit): Controller {
       return chosen;
     }
     const proposal = chosen.value;
+    return alone(proposal.graphId, () => apply(taken.proposal, proposal));
+  }
+
+  /** Writes what was approved; `held` is put back when nothing was written. */
+  async function apply(held: PendingProposal, proposal: PendingProposal): Promise<Result<Approved, ControllerError>> {
     try {
       // A replaced fact is kept, superseded, with its links (R-027 D9), so no category is left empty and nothing is tidied.
       // A fact deleted since the preview (by a verb, or another approval) is not brought back: marking it would make a new,
@@ -630,7 +661,7 @@ export function createController(init: ControllerInit): Controller {
       if (marks.length > 0) {
         const there = await readExisting(adapter, proposal.graphId, { items: marks, categories: [] }, graphOptions);
         if (!there.ok) {
-          store.restore(taken.proposal);
+          store.restore(held);
           return graph(there.error);
         }
         const gone = new Set(marks.filter((id) => !there.value.items.includes(id)));
@@ -638,12 +669,12 @@ export function createController(init: ControllerInit): Controller {
       }
       const written = await write(adapter, mutation, graphOptions);
       if (!written.ok) {
-        store.restore(taken.proposal);
+        store.restore(held);
         return graph(written.error);
       }
       return ok(Object.freeze({ proposal, written: written.value, tidied: Object.freeze([] as TidiedCategory[]) }));
     } catch {
-      store.restore(taken.proposal);
+      store.restore(held);
       return app(appError('UNEXPECTED', 'approve failed unexpectedly; the proposal was kept'));
     }
   }
@@ -681,6 +712,26 @@ export function createController(init: ControllerInit): Controller {
       return ok(Object.freeze({ item: Object.freeze({ id: itemId, ...(typeof data?.title === 'string' ? { title: data.title } : {}), ...(typeof data?.summary === 'string' ? { summary: data.summary } : {}) }), earlier: Object.freeze(earlier.value), tidied: Object.freeze(tidied) }));
     } catch {
       return app(appError('UNEXPECTED', 'remove failed unexpectedly'));
+    }
+  }
+
+  async function setClosed(graphId: string, itemId: string, to: 'closed' | 'open'): Promise<Result<Closed | null, ControllerError>> {
+    try {
+      const found = await query(adapter, { version: 1, graphId, from: { partition: 'item', ids: [itemId] }, traverse: { depth: 0 }, return: { shape: 'nodes', includeData: true } }, graphOptions);
+      if (!found.ok) return graph(found.error);
+      if (!('nodes' in found.value)) return app(appError('UNEXPECTED', 'a fact listing did not return nodes'));
+      const node = found.value.nodes.find((n) => n.partition === 'item' && n.id === itemId);
+      if (node === undefined || !isCurrentFact(node.data)) return ok(null);
+      const data = (node.data ?? {}) as Record<string, unknown>;
+      if (!canBeClosed(data)) return app(appError('INVALID_INPUT', 'only a task, a question or a payment that was asked for can be done or opened again'));
+      const changed = isClosedFact(data) !== (to === 'closed');
+      if (changed) {
+        const written = await write(adapter, { version: 1, kind: 'mutation', graphId, createIfMissing: false, ops: to === 'closed' ? closeOps(itemId, now()) : reopenOps(itemId, data) }, graphOptions);
+        if (!written.ok) return graph(written.error);
+      }
+      return ok(Object.freeze({ item: Object.freeze({ id: itemId, ...(typeof data['title'] === 'string' ? { title: data['title'] } : {}), ...(typeof data['summary'] === 'string' ? { summary: data['summary'] } : {}) }), changed }));
+    } catch {
+      return app(appError('UNEXPECTED', to === 'closed' ? 'the fact could not be closed' : 'the fact could not be opened again'));
     }
   }
 
@@ -742,5 +793,10 @@ export function createController(init: ControllerInit): Controller {
     return proposal === undefined ? undefined : checkChoices(proposal, choices);
   };
 
-  return Object.freeze({ propose, approve, checkChoices: refusal, revise, reviseEditions, reviseTypes, reject, get: (proposalId: string) => store.get(proposalId), remove, retype });
+  return Object.freeze({
+    propose, approve, checkChoices: refusal, revise, reviseEditions, reviseTypes, reject, get: (proposalId: string) => store.get(proposalId),
+    remove: (graphId, itemId) => alone(graphId, () => remove(graphId, itemId)),
+    retype: (graphId, itemId, to) => alone(graphId, () => retype(graphId, itemId, to)),
+    setClosed: (graphId, itemId, to) => alone(graphId, () => setClosed(graphId, itemId, to)),
+  } satisfies Controller);
 }

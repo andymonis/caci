@@ -98,7 +98,7 @@ describe('resolving a circle fact (R-025 VR-FR-02, VR-FR-03, VR-AC-01)', () => {
     expect(await bad({ scope: { kind: 'circle' }, id: 'yoga-1', verb: 'paid' })).toMatchObject({ code: 'INVALID_INPUT' });
     const unknown = await w.caci.resolveFact(w.tokens.bob, { scope: circleScope(c), id: 'yoga-1', verb: 'dance' });
     expect(ownErrorOf(unknown)).toMatchObject({ code: 'INVALID_INPUT', field: 'verb' });
-    expect(JSON.stringify(unknown)).toContain('clear, paid, remove');
+    expect(JSON.stringify(unknown)).toContain('clear, paid, done, remove');
   });
 
   it('needs a session, and says verbs are unavailable when none were given', async () => {
@@ -216,6 +216,7 @@ describe('the vocabulary (R-025 D9)', () => {
     expect(r.items).toEqual([
       { name: 'clear', effect: 'clear', help: 'Clear this for me.', label: 'Not for me' },
       { name: 'paid', effect: 'clear', help: 'Mark this as paid.', label: "I've paid", for: 'payment' },
+      { name: 'done', effect: 'close', help: 'Mark this as done for everyone.', label: 'Done' },
       { name: 'remove', effect: 'remove', help: 'Remove this fact for everyone.', label: 'Remove for everyone' },
     ]);
     expect(Object.isFrozen(r.items[0])).toBe(true);

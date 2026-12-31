@@ -29,6 +29,17 @@ export function isOpenFact(data: unknown): boolean {
   return type === 'task' || type === 'question' || (type === 'payment' && data['open'] === true);
 }
 
+/** Whether a fact was closed (D12): finished for everyone, and kept as it was with the time and, when a note settled it, what did. */
+export const isClosedFact = (data: unknown): boolean => isObject(data) && data['state'] === 'closed';
+
+/** Whether a fact is of a kind that can be closed (D11): a task, a question, or a payment that was asked for. A closed one is too. */
+export const canBeClosed = (data: unknown): boolean => isObject(data) && (data['state'] === undefined || isClosedFact(data)) && isOpenFact({ ...data, state: undefined });
+
+/** A closed fact's data as it was before it was closed. */
+export function withoutClosing<T extends Record<string, unknown>>(data: T): T {
+  return Object.fromEntries(Object.entries(data).filter(([key]) => !['state', 'closedAt', 'settledBy'].includes(key))) as T;
+}
+
 /** The id of the index category of a type, or of everything open. */
 export const typeCategoryId = (of: keyof typeof INDEX_NAMES): string => `${TYPE_CATEGORY_PREFIX}${of}`;
 export const isTypeCategoryId = (id: string): boolean => id.startsWith(TYPE_CATEGORY_PREFIX);

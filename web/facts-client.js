@@ -18,8 +18,8 @@ export const FORBIDDEN_TYPE = 'Only an owner or a manager can change what kind o
 const CIRCLE_ID = /^c[a-z0-9]{16}$/;
 const VERB = /^[a-z0-9-]{1,20}$/;
 const ID_MAX = 256;
-const EFFECTS = Object.freeze(['clear', 'remove']);
-const RESULTS = Object.freeze(['hidden', 'deleted']);
+const EFFECTS = Object.freeze(['clear', 'close', 'remove']);
+const RESULTS = Object.freeze(['hidden', 'deleted', 'closed']);
 
 const isObject = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 const validId = (id) => typeof id === 'string' && id !== '' && [...id].length <= ID_MAX && !/[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/.test(id);
@@ -159,7 +159,7 @@ export function createFactsClient({ fetchFn }) {
       if (ref === undefined) return notFound();
       return send('POST', '/api/facts/unresolve', { scope: ref.scope, id: ref.id }, unresolvedOf, errorFor);
     },
-    /** The vocabulary of verbs the service offers: name, effect (`clear` or `remove`), a help line, the button's label for those that have a button, and the one type it is `for`, if any. */
+    /** The vocabulary of verbs the service offers: name, effect (`clear`, `close` or `remove`), a help line, the button's label for those that have a button, and the one type it is `for`, if any. */
     verbs() {
       return send('GET', '/api/facts/verbs', undefined, verbsOf, errorFor);
     },
