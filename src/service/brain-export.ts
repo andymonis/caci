@@ -6,7 +6,7 @@ import { createSqliteAdapter, GRAPH_APPLICATION_ID } from '../graph_store/adapte
 import { query, type JsonObject, type NodesOutput, type SubgraphOutput } from '../graph_store/index.js';
 import type { LedgerAction } from '../ledger/index.js';
 import { createSqliteLedgerStore } from '../ledger/sqlite/index.js';
-import { factTypeOf, isOpenFact, type FactType } from '../llm/index.js';
+import { closingOf, factTypeOf, isOpenFact, type FactType } from '../llm/index.js';
 import { circleGraphId } from '../scopes/index.js';
 import { snapshotDatabase } from '../sqlite/snapshot.js';
 import { userGraphId } from '../users/index.js';
@@ -38,6 +38,8 @@ export interface ExportFact {
   readonly author?: string;
   readonly at?: number;
   /** Set when a later fact replaced this one and the brain keeps it as an earlier version (R-027 D9): by which fact, and when. */
+  /** Closed for everyone (R-031 D12): when, and the id of the fact that settled it. */
+  readonly closed?: { readonly at?: number; readonly by?: string };
   readonly superseded?: { readonly by?: string; readonly at?: number };
   /** Who sees it in an individual circle, as stored (R-030 D8): `everyone`, `entry` (with the handle) or `organisers`. */
   readonly audience?: string;
@@ -181,6 +183,7 @@ export async function exportBrain(options: { readonly dataDir: string; readonly 
         ...(text(data?.['key']) === undefined ? {} : { key: text(data?.['key']) as string }),
         type: factTypeOf(data),
         ...(isOpenFact(data) ? { open: true as const } : {}),
+        ...(closingOf(data) === undefined ? {} : { closed: { ...closingOf(data) } }),
         ...(by === undefined ? {} : { author: by }),
         ...(typeof at === 'number' && Number.isSafeInteger(at) ? { at } : {}),
         ...(data?.['state'] === 'superseded'

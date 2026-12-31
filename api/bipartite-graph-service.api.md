@@ -161,6 +161,10 @@ export interface ExportFact {
         readonly id: string;
         readonly weight: number;
     }>;
+    readonly closed?: {
+        readonly at?: number;
+        readonly by?: string;
+    };
     // (undocumented)
     readonly edition?: string;
     // (undocumented)
@@ -176,6 +180,7 @@ export interface ExportFact {
     readonly standing?: true;
     // (undocumented)
     readonly summary?: string;
+    // (undocumented)
     readonly superseded?: {
         readonly by?: string;
         readonly at?: number;

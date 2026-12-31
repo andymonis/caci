@@ -76,6 +76,21 @@ describe('what kind of thing each fact is (R-031 D26, TY-10)', () => {
     expect(said(data(await tools.call(t, 'pulse', { check: 'pulse' })).points[0].facts)).toEqual(WANT);
   });
 
+  it('a closed fact is said to be closed, with when and what settled it, by every tool, and not in the data', async () => {
+    const { w, ann, tools, t } = await kinds();
+    await write(w.graphs, { version: 1, kind: 'mutation', graphId: userGraphId(ann.id), ops: [{ op: 'upsertNode', partition: 'item', id: 'n-task', mode: 'merge', data: { state: 'closed', closedAt: Date.UTC(2027, 1, 8), settledBy: 'n-event' } }] });
+    const want = { type: 'task', closed: true, closed_at: '2027-02-08T00:00:00.000Z' };
+    const one = data(await tools.call(t, 'get_fact', { scope: 'personal', id: 'n-task' })).fact;
+    const listed = data(await tools.call(t, 'browse', { scope: 'personal', category: 'health' })).facts.find((f: { id: string }) => f.id === 'n-task');
+    for (const f of [one, listed]) {
+      expect(f).toMatchObject({ ...want, settled_by: 'n-event' });
+      expect(f).not.toHaveProperty('open');
+      expect(Object.keys(f.data)).not.toEqual(expect.arrayContaining(['state']));
+      expect(JSON.stringify(f.data)).not.toMatch(/closedAt|settledBy/);
+    }
+    expect(data(await tools.call(t, 'search_facts', { scope: 'personal', text: 'ride' })).facts.find((f: { id: string }) => f.id === 'n-task')).toMatchObject(want);
+  });
+
   it('cannot be changed by an agent: no tool offers it, even to a key that may resolve, and a type sent with one is refused by name', async () => {
     const { w, ann, tools } = await kinds();
     const t = await w.bearer(ann, ['personal'], true, 90, true);

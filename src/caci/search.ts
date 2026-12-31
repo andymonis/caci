@@ -1,6 +1,6 @@
 import { madeAt, readCandidates } from '../app/index.js';
 import { err, ok, query, type JsonObject, type Result, type StorageAdapter } from '../graph_store/index.js';
-import { factTypeOf, isOpenFact, type FactType } from '../llm/index.js';
+import { closingOf, factTypeOf, isOpenFact, type FactType } from '../llm/index.js';
 import type { CaciError } from './errors.js';
 
 /** Facts found by words (R-022): the candidate search of R-014, offered to an agent. Read-only, through the public `query`. */
@@ -16,6 +16,8 @@ export interface FactHit {
   /** What kind of thing it is (R-031 D26), and whether it is still to be done, answered or paid. */
   readonly type: FactType;
   readonly open?: true;
+  /** When it was closed for everyone (R-031 D12), if it was; 0 when the time is not known. */
+  readonly closedAt?: number;
   /** When it was entered: a circle item's stamp, else the time inside a minted id, when either is known. */
   readonly at?: number;
   /** Who entered it, where the brain records that (a circle's items) and the account still exists. */
@@ -57,7 +59,7 @@ export async function searchFacts(adapter: StorageAdapter, graphId: string, text
       const n = names.get(who);
       if (n !== undefined) by = Object.freeze({ ...n });
     }
-    hits.push(Object.freeze({ id: c.id, title: c.title, summary: c.summary, ...(c.key === undefined ? {} : { key: c.key }), type: factTypeOf(d), ...(isOpenFact(d) ? { open: true as const } : {}), ...(at === undefined ? {} : { at }), ...(by === undefined ? {} : { by }) }));
+    hits.push(Object.freeze({ id: c.id, title: c.title, summary: c.summary, ...(c.key === undefined ? {} : { key: c.key }), type: factTypeOf(d), ...(isOpenFact(d) ? { open: true as const } : {}), ...(closingOf(d) === undefined ? {} : { closedAt: closingOf(d)?.at ?? 0 }), ...(at === undefined ? {} : { at }), ...(by === undefined ? {} : { by }) }));
   }
   return ok(Object.freeze(hits));
 }

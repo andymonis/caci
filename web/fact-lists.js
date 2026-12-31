@@ -35,7 +35,7 @@ export function listLine(fact, all) {
   const words = fact.summary || fact.title || 'A fact with no words';
   const details = fact.details ?? [];
   const text = details.length === 0 ? words : [words, ...details.map((d) => d.summary)].map(sentence).join(' ');
-  const state = !all || fact.open === true || fact.type === 'event' ? '' : fact.type === 'payment' ? 'already paid' : 'closed';
+  const state = !all || fact.open === true || fact.type === 'event' ? '' : fact.type === 'payment' && fact.closed !== true ? 'already paid' : 'closed';
   return [text, fact.date ?? '', state].filter((x) => x !== '').join(' · ');
 }
 

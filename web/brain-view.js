@@ -63,10 +63,18 @@ export function supersededText(data) {
   return `This is an earlier version: superseded${day} by a newer fact${by}. Answers and searches use the newer one.`;
 }
 
-/** The data of one item as `key: value` rows, in the order it has them; anything that is not text is shown as JSON. The type is said in words elsewhere (`kindText`), so it is not repeated. */
+/** For a fact closed for everyone (R-031 D12), one plain line saying so, or '' for any other: "Closed for everyone on 2027-02-08. Settled by note-….". */
+export function closedText(data) {
+  if (!data || typeof data !== 'object' || data.state !== 'closed') return '';
+  const at = typeof data.closedAt === 'number' && Number.isFinite(data.closedAt) ? new Date(data.closedAt) : null;
+  const day = at === null || Number.isNaN(at.getTime()) ? '' : ` on ${at.toISOString().slice(0, 10)}`;
+  return `Closed for everyone${day}.${typeof data.settledBy === 'string' && data.settledBy !== '' ? ` Settled by ${data.settledBy}.` : ''}`;
+}
+
+/** The data of one item as `key: value` rows, in the order it has them; anything that is not text is shown as JSON. The type and a closing are said in words elsewhere (`kindText`, `closedText`), so they are not repeated. */
 export function dataEntries(data) {
   if (!data || typeof data !== 'object') return [];
-  return Object.entries(data).filter(([key, value]) => !(key === 'type' && TYPES.includes(value)) && !(key === 'open' && typeof value === 'boolean')).map(([key, value]) => Object.freeze({ key, value: typeof value === 'string' ? value : JSON.stringify(value) ?? '' }));
+  return Object.entries(data).filter(([key, value]) => !(key === 'type' && TYPES.includes(value)) && !(key === 'open' && typeof value === 'boolean') && !(data.state === 'closed' && ['state', 'closedAt', 'settledBy'].includes(key))).map(([key, value]) => Object.freeze({ key, value: typeof value === 'string' ? value : JSON.stringify(value) ?? '' }));
 }
 
 /** One category an item is filed under. */

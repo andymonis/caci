@@ -25,6 +25,8 @@ const SHOWN: readonly Fact[] = [
   { id: at(3), text: 'The Hydra Ride is on Sunday 4 June 2028', under: ['hydra-ride'], data: { ...everyone, when: '2028-06-04' } },
   { id: at(5), text: 'The Hydra Ride started at 8am last year', under: ['hydra-ride'], data: { ...everyone, state: 'superseded', supersededBy: at(1), supersededAt: 1 } },
   { id: at(7), text: 'Bring two water bottles', under: ['kit'], data: everyone },
+  // closed by a fact that is not for them (R-031 D23): that it is closed shows, what settled it does not, nor that anything did
+  { id: at(11), text: 'The Hydra Ride needs toilets', under: ['hydra-ride'], data: { ...everyone, type: 'task', state: 'closed', closedAt: 3, settledBy: at(12) } },
 ];
 const HIDDEN: readonly Fact[] = [
   { id: at(2), text: `Rider2 has paid for the Hydra Ride ${MARKER}`, under: ['hydra-ride', 'start-times', `payments-${MARKER}`], data: { audience: 'entry', entry: `entry_${MARKER}` } },
@@ -33,6 +35,7 @@ const HIDDEN: readonly Fact[] = [
   { id: at(8), text: `Hydra Ride rider dinner ${MARKER}`, under: ['hydra-ride'], data: { audience: 'entry', entry: `entry_${MARKER}`, when: '2028-06-01' } },
   { id: at(9), text: `Pay the Hydra Ride marshal ${MARKER}`, under: ['hydra-ride'], data: { audience: 'organisers', when: '2028-05-20', due: true } },
   { id: at(10), text: `The Hydra Ride start was once secret ${MARKER}`, under: ['hydra-ride'], data: { audience: 'organisers', state: 'superseded', supersededBy: at(1), supersededAt: 2 } },
+  { id: at(12), text: `Bogs-are-us provide the Hydra Ride toilets ${MARKER}`, under: ['hydra-ride'], data: { audience: 'organisers' } },
 ];
 
 async function ride(facts: readonly Fact[], visibility: 'individual' | 'shared' = 'individual', status = {}): Promise<{ w: World; id: string }> {
@@ -113,7 +116,7 @@ describe('a member\'s status, checks and search in an individual circle', () => 
       expect(found[0], text).toEqual(found[1]);
       expect(JSON.stringify(found)).not.toContain(MARKER);
     }
-    expect((await held.w.caci.searchFacts(held.w.tokens.cat, { text: 'Hydra Ride', scope: scopeOf(held.id) }))).toMatchObject({ ok: true, value: { items: [{}, {}] } });
+    expect((await held.w.caci.searchFacts(held.w.tokens.cat, { text: 'Hydra Ride', scope: scopeOf(held.id) }))).toMatchObject({ ok: true, value: { items: [{}, {}, {}] } });
   });
 
   it('the owner and a manager are sent all of it', async () => {
@@ -181,9 +184,19 @@ describe('a member\'s browsing and verbs in an individual circle', () => {
       expect(seen[0]).toEqual(seen[1]);
       expect(JSON.stringify(seen)).not.toContain(MARKER);
       expect(JSON.stringify(seen)).toContain('The Hydra Ride starts at 9am');
-      expect(seen[0]?.[0]).toMatchObject({ ok: true, value: { itemCount: 3, categoryCount: 3 } });
+      expect(seen[0]?.[0]).toMatchObject({ ok: true, value: { itemCount: 4, categoryCount: 3 } });
     });
   }
+
+  it('a closed fact says what settled it only to someone who may read that too (R-031 D23)', async () => {
+    const { held } = await both();
+    const { w, id } = held;
+    const said = async (who: string) => (await w.caci.item(w.tokens[who], at(11), scopeOf(id)) as { value: { item: { data: Record<string, unknown> } } }).value.item.data;
+    expect(await said('ann')).toMatchObject({ state: 'closed', settledBy: at(12) });
+    expect(await said('cat')).toMatchObject({ state: 'closed', closedAt: 3 });
+    expect(await said('cat')).not.toHaveProperty('settledBy');
+    expect(JSON.stringify(await w.caci.categoryItems(w.tokens.cat, 'hydra-ride', undefined, scopeOf(id)))).not.toContain('settledBy');
+  });
 
   it('a hidden fact, a hidden category and a made-up one get the very same answer', async () => {
     const { held } = await both();
@@ -213,7 +226,7 @@ describe('a member\'s browsing and verbs in an individual circle', () => {
     const { held } = await both();
     const { w, id } = held;
     for (const who of ['ann', 'bob']) {
-      expect(await w.caci.summary(w.tokens[who], scopeOf(id))).toMatchObject({ ok: true, value: { itemCount: 8, categoryCount: 4 } });
+      expect(await w.caci.summary(w.tokens[who], scopeOf(id))).toMatchObject({ ok: true, value: { itemCount: 10, categoryCount: 4 } });
       for (const f of HIDDEN) expect(await w.caci.item(w.tokens[who], f.id, scopeOf(id)), f.text).toMatchObject({ ok: true, value: { item: { id: f.id } } });
     }
   });

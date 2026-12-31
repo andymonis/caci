@@ -32,6 +32,7 @@ describe('the words of a list', () => {
     expect(listLine(fact('The quiz is on 21 March', { type: 'event', open: undefined, date: '21 Mar 2027', details: [{ summary: 'It starts at 7pm.' }, { summary: 'It is in the hall' }] }), false)).toBe('The quiz is on 21 March. It starts at 7pm. It is in the hall. · 21 Mar 2027');
     expect(listLine(fact('Pay by Friday', { type: 'payment', date: '5 Jan 2027 (due)' }), false)).toBe('Pay by Friday · 5 Jan 2027 (due)');
     expect(listLine(fact('Omar has paid', { type: 'payment', open: undefined }), true)).toBe('Omar has paid · already paid');
+    expect(listLine(fact('Pay £8', { type: 'payment', open: undefined, closed: true }), true)).toBe('Pay £8 · closed');
     expect(listLine(fact('Toilets', { open: undefined }), true)).toBe('Toilets · closed');
     expect(listLine(fact('', { title: 'Bins' }), false)).toBe('Bins');
   });

@@ -194,6 +194,17 @@ describe('exporting a circle\'s brain', () => {
     expect(said).toEqual({ 'Toilets need to be resolved.': ['task', true], 'Please pay the £40 water bill.': ['payment', true], 'Omar has paid his subs.': ['payment', undefined], 'Parking is on grass.': ['note', undefined] });
   });
 
+  it('says which facts were closed, and when (R-031 TY-10)', async () => {
+    const w = await world();
+    await w.send(w.p.ann, 'Toilets need to be resolved.');
+    const id = (await doc(w.dir, { kind: 'user', username: 'ann' })).facts[0]?.id;
+    expect((await w.p.ann.call('POST', '/api/facts/resolve', { id, verb: 'done' })).status).toBe(200);
+    const d = await doc(w.dir, { kind: 'user', username: 'ann' });
+    expect(d.facts[0]).toMatchObject({ type: 'task', closed: { at: expect.any(Number) } });
+    expect(d.facts[0]).not.toHaveProperty('open');
+    expect(d.ledger[0]).toMatchObject({ action: 'closed', subject: id });
+  });
+
   it('of a circle that repeats holds how, its editions with their dates, and each fact\'s level (R-029)', async () => {
     const w = await world();
     const made = await w.p.ann.call('POST', '/api/circles', { name: 'Hydra', visibility: 'shared', repeats: 'yearly', firstEdition: '2027', firstDate: '2027-06-06' });

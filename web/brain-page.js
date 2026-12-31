@@ -3,7 +3,7 @@
 // `<template>` elements; everything the person or the model wrote is only ever text.
 
 import { createBrainSession } from './brain-session.js';
-import { categoryRow, dataEntries, supersededText, EMPTY_CATEGORY, emptyText, itemCategoryRow, itemRow, LOST_CIRCLE_NOTE, MORE_CATEGORIES, NO_CIRCLE_WAYS, scopeHint, SHORTENED, whereText } from './brain-view.js';
+import { categoryRow, closedText, dataEntries, supersededText, EMPTY_CATEGORY, emptyText, itemCategoryRow, itemRow, LOST_CIRCLE_NOTE, MORE_CATEGORIES, NO_CIRCLE_WAYS, scopeHint, SHORTENED, whereText } from './brain-view.js';
 import { NO_CIRCLE } from './notes-client.js';
 import { createScopeSession, MINE_LABEL } from './scope-session.js';
 
@@ -166,7 +166,7 @@ export function mountBrainPage(document, { client, onSignedOut }) {
       slot(row, 'value').textContent = entry.value;
       return row;
     }));
-    itemSuperseded.textContent = detail === null ? '' : supersededText(detail.item.data);
+    itemSuperseded.textContent = detail === null ? '' : supersededText(detail.item.data) || closedText(detail.item.data);
     itemSuperseded.hidden = itemSuperseded.textContent === '';
     itemShortened.textContent = SHORTENED;
     itemShortened.hidden = !(detail !== null && detail.item.dataTruncated === true);

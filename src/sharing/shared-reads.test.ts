@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
+import { write } from '../graph_store/index.js';
 import { world, type World } from './sharing.test-util.js';
 
 const kept: World[] = [];
@@ -77,6 +78,15 @@ describe.each(['memory', 'sqlite'] as const)('reading a shared brain over the %s
     expect(JSON.stringify(both)).not.toMatch(/secret|Secret/);
     const only = must(await w.sharing.sharedItem(w.token('bob'), circle, ann, 'shared-only'));
     expect(only.categories).toEqual([{ id: 'travel', name: 'Travel', weight: 0.5 }]);
+  });
+
+  it('a closed fact does not name the one that settled it, which may be outside what was shared (R-031 D23)', async () => {
+    const { w, circle, ann } = await setup();
+    must(await write(w.graphs, { version: 1, kind: 'mutation', graphId: `user-${ann}`, ops: [{ op: 'upsertNode', partition: 'item', id: 'both', mode: 'merge', data: { type: 'task', state: 'closed', closedAt: 5, settledBy: 'private-only' } }] }));
+    const one = must(await w.sharing.sharedItem(w.token('bob'), circle, ann, 'both'));
+    const listed = must(await w.sharing.sharedCategoryItems(w.token('bob'), circle, ann, 'health'));
+    expect(one.item.data).toMatchObject({ state: 'closed', closedAt: 5 });
+    expect(JSON.stringify([one, listed])).not.toMatch(/settledBy|private-only/);
   });
 
   it('gives one not-found answer for everything that is not shared', async () => {

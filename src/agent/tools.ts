@@ -1,6 +1,6 @@
 import type { CaciError } from '../caci/index.js';
 import type { Result } from '../graph_store/index.js';
-import { factTypeOf, isOpenFact } from '../llm/index.js';
+import { closingOf, factTypeOf, isOpenFact } from '../llm/index.js';
 import type { Provenance, Scope } from '../scopes/index.js';
 import type { AgentView } from './view.js';
 
@@ -41,8 +41,8 @@ const limitSchema = (max: number, dflt: number) => ({ type: 'integer', minimum: 
 
 const TOOLS: readonly AgentToolInfo[] = Object.freeze([
   { name: 'list_brains', title: 'List brains', description: "The brains this access covers: the person's own notes and the circles they share, each with the person's role. Start here to learn the values for 'scope'.", inputSchema: { type: 'object', properties: {}, additionalProperties: false } },
-  { name: 'search_facts', title: 'Search facts', description: 'Find the facts in one brain that share words with some text, most relevant first, each with its type (note, task, question, event or payment), open when it is still to be done, answered or paid, and when and (in a circle) who entered it.', inputSchema: { type: 'object', properties: { scope: scopeSchema, text: { type: 'string', maxLength: 500, description: 'The words to look for.' }, limit: limitSchema(50, 20) }, required: ['scope', 'text'], additionalProperties: false } },
-  { name: 'get_fact', title: 'Get a fact', description: 'One fact by id: what it says, its type (note, task, question, event or payment), open when it is still to be done, answered or paid, the categories it is filed under, and where it came from (who entered it, when, and the words as typed where still kept). Also works for a fact that was replaced later.', inputSchema: { type: 'object', properties: { scope: scopeSchema, id: { type: 'string', maxLength: 256, description: 'The fact id from another tool.' } }, required: ['scope', 'id'], additionalProperties: false } },
+  { name: 'search_facts', title: 'Search facts', description: 'Find the facts in one brain that share words with some text, most relevant first, each with its type (note, task, question, event or payment), open when it is still to be done, answered or paid, closed when that is finished for everyone, and when and (in a circle) who entered it.', inputSchema: { type: 'object', properties: { scope: scopeSchema, text: { type: 'string', maxLength: 500, description: 'The words to look for.' }, limit: limitSchema(50, 20) }, required: ['scope', 'text'], additionalProperties: false } },
+  { name: 'get_fact', title: 'Get a fact', description: 'One fact by id: what it says, its type (note, task, question, event or payment), open when it is still to be done, answered or paid, closed when that is finished for everyone, the categories it is filed under, and where it came from (who entered it, when, and the words as typed where still kept). Also works for a fact that was replaced later.', inputSchema: { type: 'object', properties: { scope: scopeSchema, id: { type: 'string', maxLength: 256, description: 'The fact id from another tool.' } }, required: ['scope', 'id'], additionalProperties: false } },
   { name: 'browse', title: 'Browse a brain', description: "Without 'category', the brain's categories with how many facts each holds; with it, the facts in that category. Paged: pass next_cursor back to continue.", inputSchema: { type: 'object', properties: { scope: scopeSchema, category: { type: 'string', maxLength: 256, description: 'A category id from an earlier browse.' }, limit: limitSchema(100, 50), cursor: { type: 'string', maxLength: 1000, description: 'next_cursor from the previous answer.' } }, required: ['scope'], additionalProperties: false } },
   { name: 'changes', title: 'Changes since a time', description: 'What changed in one brain after a time, newest first: facts added, replaced or removed, and the words typed. A pull: nothing is sent to you. The change log is kept for a limited time.', inputSchema: { type: 'object', properties: { scope: scopeSchema, since: { type: 'string', maxLength: 40, description: 'An ISO 8601 date or date and time, for example 2026-11-01T09:00:00Z. Only strictly newer changes come back.' }, limit: limitSchema(100, 50), cursor: { type: 'string', maxLength: 1000, description: 'next_cursor from the previous answer.' } }, required: ['scope', 'since'], additionalProperties: false } },
 ]);
@@ -63,11 +63,14 @@ const iso = (ms: unknown): string | undefined => {
 };
 const person = (by: { username: string; displayName: string } | undefined) => (by === undefined ? undefined : { username: by.username, display_name: by.displayName });
 const compact = <T extends Record<string, unknown>>(o: T): T => Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined)) as T;
-/** The facts' data, without the stamps that name a person by their internal id (who entered a fact is given as a name instead) and without the type, which is given beside it. */
-const cleanData = (data: Record<string, unknown>): Record<string, unknown> => Object.fromEntries(Object.entries(data).filter(([k]) => k !== 'contributedBy' && k !== 'contributedAt' && k !== 'type' && k !== 'open'));
-/** What kind of thing a fact is, and `open` while it is still to be done, answered or paid (R-031 D26). Data that was cut away entirely does not say. */
-const kindOf = (f: { readonly data: Record<string, unknown>; readonly dataTruncated?: true }): { type?: string; open?: true } =>
-  f.dataTruncated === true && Object.keys(f.data).length === 0 ? {} : { type: factTypeOf(f.data), ...(isOpenFact(f.data) ? { open: true as const } : {}) };
+/** The facts' data, without the stamps that name a person by their internal id (who entered a fact is given as a name instead) and without the type and state, which are given beside it. */
+const cleanData = (data: Record<string, unknown>): Record<string, unknown> => Object.fromEntries(Object.entries(data).filter(([k]) => k !== 'contributedBy' && k !== 'contributedAt' && k !== 'type' && k !== 'open' && !(data['state'] === 'closed' && (k === 'state' || k === 'closedAt' || k === 'settledBy'))));
+/** What kind of thing a fact is, `open` while it is still to be done, answered or paid, and `closed` with when and what settled it (R-031 D26). Data that was cut away entirely does not say. */
+const kindOf = (f: { readonly data: Record<string, unknown>; readonly dataTruncated?: true }): { type?: string; open?: true; closed?: true; closed_at?: string | undefined; settled_by?: string | undefined } => {
+  if (f.dataTruncated === true && Object.keys(f.data).length === 0) return {};
+  const closing = closingOf(f.data);
+  return { type: factTypeOf(f.data), ...(isOpenFact(f.data) ? { open: true as const } : {}), ...(closing === undefined ? {} : { closed: true as const, closed_at: iso(closing.at), settled_by: closing.by }) };
+};
 
 const FIXED_FAILURE = 'the service could not complete the request';
 function failure(error: CaciError): string {
@@ -136,7 +139,7 @@ export function createAgentTools(view: AgentView): AgentTools {
       const limit = limitArg(a.limit, 50);
       const r = unwrap(await view.read.searchFacts(bearer, { text: textArg(a.text, 'text', 500), scope, ...(limit === undefined ? {} : { limit }) }));
       if (!r.ok) return r.result;
-      return done({ brain: brainOf(r.value.scope), facts: r.value.items.map((h) => compact({ id: h.id, title: h.title, summary: h.summary, key: h.key, type: h.type, open: h.open, entered_at: iso(h.at), entered_by: person(h.by) })) });
+      return done({ brain: brainOf(r.value.scope), facts: r.value.items.map((h) => compact({ id: h.id, title: h.title, summary: h.summary, key: h.key, type: h.type, open: h.open, closed: h.closedAt === undefined ? undefined : true, closed_at: h.closedAt === 0 ? undefined : iso(h.closedAt), entered_at: iso(h.at), entered_by: person(h.by) })) });
     },
 
     async get_fact(bearer, raw) {

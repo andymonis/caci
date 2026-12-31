@@ -98,7 +98,7 @@ function listOf(json) {
     if (scope === undefined || !validId(f.id) || typeof f.title !== 'string' || typeof f.summary !== 'string' || f.type !== json.type || [f.date, f.edition].some((x) => x !== undefined && typeof x !== 'string')) return undefined;
     if (f.details !== undefined && !(Array.isArray(f.details) && f.details.every((d) => isObject(d) && typeof d.summary === 'string'))) return undefined;
     items.push(Object.freeze({
-      scope, id: f.id, title: f.title, summary: f.summary, type: f.type, ...(f.open === true ? { open: true } : {}), ...(f.date === undefined ? {} : { date: f.date }), ...(f.edition === undefined ? {} : { edition: f.edition }),
+      scope, id: f.id, title: f.title, summary: f.summary, type: f.type, ...(f.open === true ? { open: true } : {}), ...(f.closed === true ? { closed: true } : {}), ...(f.date === undefined ? {} : { date: f.date }), ...(f.edition === undefined ? {} : { edition: f.edition }),
       ...(f.details === undefined ? {} : { details: Object.freeze(f.details.map((d) => Object.freeze({ summary: d.summary }))) }), ...(f.hidden === true ? { hidden: true } : {}), ...(f.standing === true ? { standing: true } : {}),
     }));
   }

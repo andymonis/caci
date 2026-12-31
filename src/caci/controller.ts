@@ -1117,7 +1117,7 @@ export function createCaciController(init: CaciControllerInit): CaciController {
             if (!factSeen.has(factKey) && facts.length < 5) {
               factSeen.add(factKey);
               const kind = context.value.kinds[ref - 1] as FactKind;
-              facts.push(Object.freeze({ scope: Object.freeze(where.kind === 'personal' ? { kind: 'personal' as const } : { kind: 'circle' as const, circleId: where.circleId, circleName: where.circleName }), id: factId, title: context.value.words[ref - 1]?.title ?? '', summary: context.value.words[ref - 1]?.summary ?? '', type: kind.type, ...(kind.open === true ? { open: true as const } : {}), ...(where.kind === 'circle' && isStandingPayment(kind, repeats.has(where.circleId)) ? { standing: true as const } : {}) }));
+              facts.push(Object.freeze({ scope: Object.freeze(where.kind === 'personal' ? { kind: 'personal' as const } : { kind: 'circle' as const, circleId: where.circleId, circleName: where.circleName }), id: factId, title: context.value.words[ref - 1]?.title ?? '', summary: context.value.words[ref - 1]?.summary ?? '', type: kind.type, ...(kind.open === true ? { open: true as const } : {}), ...(kind.closed === true ? { closed: true as const } : {}), ...(where.kind === 'circle' && isStandingPayment(kind, repeats.has(where.circleId)) ? { standing: true as const } : {}) }));
             }
             const key = where.kind === 'personal' ? 'personal' : `circle:${where.circleId}`;
             if (seen.has(key)) continue;

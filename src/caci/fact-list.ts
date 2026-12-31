@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { isCurrentFact, madeAt } from '../app/index.js';
 import { err, ok, query, type JsonObject, type NodesOutput, type Result, type StorageAdapter } from '../graph_store/index.js';
-import { factDateText, factRange, factTypeOf, FACT_TYPES, isFactType, isOpenFact, isTimeZone, localDay, typeCategoryId, type FactType } from '../llm/index.js';
+import { factDateText, factRange, factTypeOf, FACT_TYPES, isClosedFact, isFactType, isOpenFact, isTimeZone, localDay, typeCategoryId, type FactType } from '../llm/index.js';
 import type { Provenance, ResolvedScope } from '../scopes/index.js';
 import { readCompanions } from './companions.js';
 import { caciError, type CaciError } from './errors.js';
@@ -21,6 +21,8 @@ export interface ListedFact {
   readonly type: ListedType;
   /** True for a task or a question still open, and a payment still to be paid. */
   readonly open?: true;
+  /** Closed for everyone (D12), so not open; a payment already paid was never asked for. */
+  readonly closed?: true;
   /** The fact's date in words, when it has one. */
   readonly date?: string;
   /** In a brain that repeats: the one edition it is about. */
@@ -180,6 +182,7 @@ export async function listFacts(adapter: StorageAdapter, userId: string, scopes:
       summary: clip(f.data?.['summary'], SUMMARY_CHARS),
       type,
       ...(isOpenFact(f.data) ? { open: true as const } : {}),
+      ...(isClosedFact(f.data) ? { closed: true as const } : {}),
       ...(date === undefined ? {} : { date }),
       ...(typeof edition === 'string' ? { edition } : {}),
       ...(details.has(`${f.where} ${f.id}`) ? { details: details.get(`${f.where} ${f.id}`) as NonNullable<ListedFact['details']> } : {}),

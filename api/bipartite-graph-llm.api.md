@@ -143,6 +143,12 @@ export interface CategoryEntry {
 // @public
 export function checkRequest(request: unknown): LlmError | undefined;
 
+// @public
+export function closingOf(data: unknown): {
+    readonly at?: number;
+    readonly by?: string;
+} | undefined;
+
 // @public (undocumented)
 export interface ContextOptions {
     readonly includeItemContents?: boolean;

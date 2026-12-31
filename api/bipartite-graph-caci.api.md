@@ -344,6 +344,7 @@ export interface FactHit {
         readonly username: string;
         readonly displayName: string;
     };
+    readonly closedAt?: number;
     // (undocumented)
     readonly id: string;
     readonly key?: string;
@@ -452,6 +453,7 @@ export interface LedgerView {
 
 // @public (undocumented)
 export interface ListedFact {
+    readonly closed?: true;
     readonly date?: string;
     readonly details?: ReadonlyArray<{
         readonly id: string;

@@ -77,6 +77,7 @@ export function kindText(data, truncated = false) {
   if (!data || typeof data !== 'object' || (truncated && Object.keys(data).length === 0)) return '';
   const type = TYPES.includes(data.type) ? data.type : 'note';
   const name = `${type[0].toUpperCase()}${type.slice(1)}`;
+  if (data.state === 'closed') return `${name}, closed`;
   return type !== 'payment' || data.state !== undefined ? name : `${name}, ${data.open === true ? 'to be paid' : 'already paid'}`;
 }
 

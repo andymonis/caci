@@ -301,7 +301,7 @@ function statusOf(json) {
         if ((f.title !== undefined && typeof f.title !== 'string') || (f.summary !== undefined && typeof f.summary !== 'string')) return undefined;
         // what kind of thing it is, which the buttons follow (R-031 D17)
         if (f.type !== undefined && !TYPES.includes(f.type)) return undefined;
-        facts.push(Object.freeze({ scope, id: f.id, title: f.title ?? '', summary: f.summary ?? '', ...(f.type === undefined ? {} : { type: f.type }), ...(f.open === true ? { open: true } : {}), ...(f.standing === true ? { standing: true } : {}) }));
+        facts.push(Object.freeze({ scope, id: f.id, title: f.title ?? '', summary: f.summary ?? '', ...(f.type === undefined ? {} : { type: f.type }), ...(f.open === true ? { open: true } : {}), ...(f.closed === true ? { closed: true } : {}), ...(f.standing === true ? { standing: true } : {}) }));
       }
     }
     points.push(Object.freeze({ text: raw.text, sources: Object.freeze(sources), facts: Object.freeze(facts) }));

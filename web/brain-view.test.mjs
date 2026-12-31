@@ -108,6 +108,19 @@ describe('where a result is (R-009)', () => {
   });
 });
 
+describe('a closed fact on its own page (R-031 TY-10)', () => {
+  const data = { title: 't', type: 'task', state: 'closed', closedAt: Date.UTC(2027, 1, 8, 21), settledBy: 'note-abc' };
+  it('says it is closed, when and by what, in words and not as rows', async () => {
+    const { closedText, dataEntries } = await import('./brain-view.js');
+    const { kindText } = await import('./type-view.js');
+    expect(closedText(data)).toBe('Closed for everyone on 2027-02-08. Settled by note-abc.');
+    expect(closedText({ state: 'closed' })).toBe('Closed for everyone.');
+    for (const other of [undefined, { title: 't' }, { state: 'superseded', closedAt: 1 }]) expect(closedText(other)).toBe('');
+    expect(dataEntries(data).map((e) => e.key)).toEqual(['title']);
+    expect([kindText(data), kindText({ type: 'payment', open: true, state: 'closed' })]).toEqual(['Task, closed', 'Payment, closed']);
+  });
+});
+
 describe('a superseded fact on its own page (R-027 D10)', () => {
   it('gets one plain line saying it is an earlier version, by what and when; a current fact gets none', async () => {
     const { supersededText } = await import('./brain-view.js');

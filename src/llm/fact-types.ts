@@ -35,6 +35,13 @@ export const isClosedFact = (data: unknown): boolean => isObject(data) && data['
 /** Whether a fact is of a kind that can be closed (D11): a task, a question, or a payment that was asked for. A closed one is too. */
 export const canBeClosed = (data: unknown): boolean => isObject(data) && (data['state'] === undefined || isClosedFact(data)) && isOpenFact({ ...data, state: undefined });
 
+/** What to say of a closed fact, or nothing for any other: when it was closed, and the id of the fact that settled it. */
+export function closingOf(data: unknown): { readonly at?: number; readonly by?: string } | undefined {
+  if (!isObject(data) || !isClosedFact(data)) return undefined;
+  const { closedAt, settledBy } = data;
+  return Object.freeze({ ...(typeof closedAt === 'number' && Number.isSafeInteger(closedAt) && Math.abs(closedAt) <= 8.64e15 ? { at: closedAt } : {}), ...(typeof settledBy === 'string' && settledBy !== '' ? { by: settledBy } : {}) });
+}
+
 /** A closed fact's data as it was before it was closed. */
 export function withoutClosing<T extends Record<string, unknown>>(data: T): T {
   return Object.fromEntries(Object.entries(data).filter(([key]) => !['state', 'closedAt', 'settledBy'].includes(key))) as T;

@@ -37,7 +37,7 @@ async function shownPage<T>(fetch: (page: Page) => Promise<Paged<T>>, keep: (ite
 
 /**
  * A read-only view of one graph that leaves out the facts `canSee` refuses, every link to them, and every category that holds no fact the
- * person may see (an empty one too: its name may be what is left of a hidden fact). Any other graph does not exist in it. Make one for
+ * person may see (an empty one too: its name may be what is left of a hidden fact). A closed fact does not say what settled it when that is hidden. Any other graph does not exist in it. Make one for
  * each request: it remembers which facts and categories are shown for as long as it lives.
  */
 export function viewOfGraph(adapter: StorageAdapter, graphId: string, canSee: (data: JsonObject | undefined) => boolean): StorageAdapter {
@@ -82,20 +82,32 @@ export function viewOfGraph(adapter: StorageAdapter, graphId: string, canSee: (d
       for (const n of nodes) seen.push(await seenCategory(n.id));
       return seen;
     };
+    /** A closed fact's link to the one that settled it needs sight of both (R-031 D23): without it, the link is not there. */
+    const unlinked = async (nodes: readonly NodeRecord[]): Promise<NodeRecord[]> => {
+      const linked = nodes.flatMap((n) => (typeof n.data?.['settledBy'] === 'string' ? [n.data['settledBy']] : []));
+      if (linked.length === 0) return [...nodes];
+      const seen = await seenItems(linked);
+      const hidden = new Set(linked.filter((_, i) => seen[i] !== true));
+      return nodes.map((n) => (typeof n.data?.['settledBy'] === 'string' && hidden.has(n.data['settledBy']) ? { ...n, data: Object.fromEntries(Object.entries(n.data).filter(([key]) => key !== 'settledBy')) } : n));
+    };
+    const pageOf = async (paged: Promise<Paged<NodeRecord>>): Promise<Paged<NodeRecord>> => {
+      const { items: nodes, nextCursor } = await paged;
+      return { items: await unlinked(nodes), nextCursor };
+    };
     const { itemsByCategories } = tx;
     return Object.freeze({
       getNodes: async (p, ids) => {
         const nodes = await tx.getNodes(p, ids);
         const seen = await seenNodes(p, nodes);
-        return nodes.filter((_, i) => seen[i] === true);
+        return unlinked(nodes.filter((_, i) => seen[i] === true));
       },
-      listNodes: (p, page) => shownPage((inner) => tx.listNodes(p, inner), (nodes) => seenNodes(p, nodes), page),
+      listNodes: (p, page) => pageOf(shownPage((inner) => tx.listNodes(p, inner), (nodes) => seenNodes(p, nodes), page)),
       // a fact that is shown shows all its categories (each holds at least this fact); a category shows its links to shown facts only
       edgesOf: async (p, id, page) => {
         if (p === 'item') return (await seenItems([id]))[0] === true ? tx.edgesOf(p, id, page) : { items: [], nextCursor: null };
         return shownPage((inner) => tx.edgesOf(p, id, inner), (edges) => seenItems(edges.map((e) => e.item)), page);
       },
-      ...(itemsByCategories === undefined ? {} : { itemsByCategories: (clause, page) => shownPage((inner) => itemsByCategories.call(tx, clause, inner), (nodes) => seenNodes('item', nodes), page) }),
+      ...(itemsByCategories === undefined ? {} : { itemsByCategories: (clause, page) => pageOf(shownPage((inner) => itemsByCategories.call(tx, clause, inner), (nodes) => seenNodes('item', nodes), page)) }),
       putNodes: refuse,
       deleteNodes: refuse,
       putEdges: refuse,

@@ -240,8 +240,10 @@ export function createSharing(init: SharingInit): Sharing {
     for (const [key, value] of Object.entries(whole)) cut[key] = typeof value === 'string' ? clip(value, CUT_STRING) : value;
     return { data: JSON.stringify(cut).length <= MAX_DATA_CHARS ? cut : {}, truncated: true };
   }
+  /** A closed fact without the id of the one that settled it (R-031 D23), which may be outside what was shared. */
+  const withoutLink = (data: JsonObject): JsonObject => Object.fromEntries(Object.entries(data).filter(([key]) => key !== 'settledBy'));
   const itemView = (id: string, data: JsonValue | undefined): SharedItemView => {
-    const capped = capData(data);
+    const capped = capData(isObject(data) ? withoutLink(data as JsonObject) : data);
     return Object.freeze({ id, data: capped.data, ...(capped.truncated ? { dataTruncated: true as const } : {}) });
   };
 

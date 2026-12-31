@@ -3,7 +3,7 @@ import type { JsonObject, StorageAdapter } from '../graph_store/index.js';
 import { err, ok, query, type Result } from '../graph_store/index.js';
 import { isCurrentFact, levelKey, sameLevel, wordsOf } from '../app/index.js';
 import type { FactType, StatusEntry } from '../llm/index.js';
-import { editionCategoryId, factDateText, factRange, factTypeOf, isDue, isIndexCategoryId, isOpenFact, monthCategoryId, monthsOf, overlaps, type DateRange, type RepeatKind } from '../llm/index.js';
+import { closingOf, editionCategoryId, factDateText, factRange, factTypeOf, isClosedFact, isDue, isIndexCategoryId, isOpenFact, monthCategoryId, monthsOf, overlaps, type DateRange, type RepeatKind } from '../llm/index.js';
 import type { Provenance, ResolvedScope } from '../scopes/index.js';
 import type { CaciError } from './errors.js';
 
@@ -46,13 +46,15 @@ export interface FactKind {
   readonly type: FactType;
   /** Still to be done, answered or paid. */
   readonly open?: true;
+  /** Closed for everyone (D12): done, answered or settled. */
+  readonly closed?: true;
   /** The edition it is about, in a circle that repeats. */
   readonly edition?: string;
 }
 
 /** A fact's kind, from its data. */
 export const factKindOf = (data: JsonObject | undefined): FactKind =>
-  Object.freeze({ type: factTypeOf(data), ...(isOpenFact(data) ? { open: true as const } : {}), ...(typeof data?.['edition'] === 'string' ? { edition: data['edition'] } : {}) });
+  Object.freeze({ type: factTypeOf(data), ...(isOpenFact(data) ? { open: true as const } : {}), ...(isClosedFact(data) ? { closed: true as const } : {}), ...(typeof data?.['edition'] === 'string' ? { edition: data['edition'] } : {}) });
 
 /** The longest title and summary an answer carries for a cited fact (R-025 A6): the same as the change log keeps. */
 export const FACT_TITLE_MAX = 200;
@@ -166,7 +168,9 @@ const RETRIEVE_CATEGORY_READ = 5000;
 const NAME_CLIP = 60;
 const EXTRA_KEYS = 5;
 /** Fields shown in their own way, not as `key: value` extras: the stamps, the text, and the date (R-028 D10). */
-const STAMP_KEYS = ['contributedBy', 'contributedAt', 'title', 'summary', 'when', 'until', 'due'] as const;
+const STAMP_KEYS = ['contributedBy', 'contributedAt', 'title', 'summary', 'when', 'until', 'due', 'closedAt', 'settledBy'] as const;
+/** The most of a settling fact's words that go with the fact it closed (R-031 D22). */
+const SETTLED_CHARS = 200;
 
 const clip = (text: string, max: number): string => [...text].slice(0, max).join('');
 const oneLine = (text: string): string => text.replace(/\p{Cc}/gu, ' ').replace(/\s+/g, ' ').trim();
@@ -237,7 +241,14 @@ const lineOf = (value: unknown, max: number): string => (typeof value === 'strin
 /** A fact's title and summary for the page: from the data already read, never a new read. */
 const wordsFor = (data: JsonObject | undefined): FactWords => Object.freeze({ title: lineOf(data?.title, FACT_TITLE_MAX), summary: lineOf(data?.summary, FACT_SUMMARY_MAX) });
 
-function textOf(data: JsonObject | undefined, categories: readonly string[], maxChars: number, earlier: readonly Earlier[] = [], level?: string): string {
+/** What an entry says of a closed fact (R-031 D22): that it is closed, when, and in words what settled it when the asker may read that too. */
+function closedText(data: JsonObject | undefined, settled: string | undefined): string | undefined {
+  const closing = closingOf(data);
+  if (closing === undefined) return undefined;
+  return `closed for everyone${closing.at === undefined ? '' : ` on ${new Date(closing.at).toISOString().slice(0, 10)}`}, no longer to be done, answered or paid${settled === undefined ? '' : `; settled by: "${settled}"`}`;
+}
+
+function textOf(data: JsonObject | undefined, categories: readonly string[], maxChars: number, earlier: readonly Earlier[] = [], level?: string, settled?: string): string {
   const parts: string[] = [];
   const title = typeof data?.title === 'string' ? oneLine(data.title) : '';
   const summary = typeof data?.summary === 'string' ? oneLine(data.summary) : '';
@@ -246,12 +257,15 @@ function textOf(data: JsonObject | undefined, categories: readonly string[], max
   // R-028 D10: the date in words, from the data, so the model need not read it from the summary
   const date = factDateText(data);
   if (date !== undefined) parts.push(`when: ${date}`);
+  const closed = closedText(data, settled);
+  if (closed !== undefined) parts.push(closed);
   // R-029: the level, said once; its fields are then not repeated among the rest (a fact without a level shows as before)
   if (level !== undefined) parts.push(level);
   if (earlier.length > 0) parts.push(earlierText(earlier));
   let extras = 0;
   for (const [key, value] of Object.entries(data ?? {})) {
     if ((STAMP_KEYS as readonly string[]).includes(key) || extras >= EXTRA_KEYS) continue;
+    if (key === 'state' && closed !== undefined) continue;
     if (level !== undefined && (key === 'standing' || key === 'edition' || key === 'from')) continue;
     const shown = typeof value === 'string' ? oneLine(value) : JSON.stringify(value) ?? '';
     if (shown === '') continue;
@@ -288,7 +302,7 @@ export function createStatusContext(adapter: StorageAdapter, limits: StatusConte
    * The newest items of one scope, with the number read (to say how many were left out). Items are listed newest first
    * (R-027 D17: ids sort in creation order), so past `maxReadPerScope` facts it is the oldest that are not read.
    */
-  async function candidates(r: ResolvedScope, scopeIndex: number, now: number, resolvedLookup?: ResolvedLookup, undatedOnly = false): Promise<Result<{ items: Candidate[]; read: number; resolved: number; unavailable: boolean; earlier: Map<string, Earlier[]>; datedSkipped: Set<string> }, CaciError>> {
+  async function candidates(r: ResolvedScope, scopeIndex: number, now: number, resolvedLookup?: ResolvedLookup, undatedOnly = false, leaveClosed = false): Promise<Result<{ items: Candidate[]; read: number; resolved: number; unavailable: boolean; earlier: Map<string, Earlier[]>; datedSkipped: Set<string> }, CaciError>> {
     const items: Candidate[] = [];
     // a check (R-028 D9) takes its dated facts from the months; here, a dated fact is skipped and remembered
     const datedSkipped = new Set<string>();
@@ -309,6 +323,7 @@ export function createStatusContext(adapter: StorageAdapter, limits: StatusConte
           if (typeof by === 'string' && said !== '') earlier.set(by, [...(earlier.get(by) ?? []), earlierFrom(n, said, at)]);
           continue;
         }
+        if (leaveClosed && isClosedFact(n.data)) continue; // finished for everyone (R-031 D22): neither sent nor counted, like history
         if (undatedOnly && factRange(n.data) !== undefined) {
           datedSkipped.add(n.id);
           continue;
@@ -364,7 +379,7 @@ export function createStatusContext(adapter: StorageAdapter, limits: StatusConte
           continue;
         }
         const range = factRange(n.data);
-        if (range === undefined) continue;
+        if (range === undefined || isClosedFact(n.data)) continue; // a closed fact is in no check (R-031 D22)
         if (overlaps(range, span) || (isDue(n.data) && range.end < window.fromDay && range.end >= lookbackStart)) found.set(n.id, { scopeIndex, id: n.id, when: timeOf(n.id, n.data, now), data: n.data, range, due: isDue(n.data) });
         else outside.add(n.id);
       }
@@ -453,7 +468,7 @@ export function createStatusContext(adapter: StorageAdapter, limits: StatusConte
    * each newest first and at most `INDEX_READ`, so an old fact that still holds, or another year's, is not lost behind the newest 200
    * of a subject (failure 4). Superseded facts become earlier versions; facts the asker has resolved are left out. Reads only.
    */
-  async function indexed(r: ResolvedScope, scopeIndex: number, years: readonly string[], now: number, earlier: Map<string, Earlier[]>, resolvedLookup?: ResolvedLookup): Promise<Result<Candidate[], CaciError>> {
+  async function indexed(r: ResolvedScope, scopeIndex: number, years: readonly string[], now: number, earlier: Map<string, Earlier[]>, resolvedLookup?: ResolvedLookup, leaveClosed = false): Promise<Result<Candidate[], CaciError>> {
     const found = new Map<string, Candidate>();
     for (const category of [...years.map((year) => editionCategoryId({ edition: year })), editionCategoryId({ standing: true })]) {
       const listed = await read(r, { from: { partition: 'category', ids: [category] }, traverse: { depth: 1 }, filter: { partition: 'item' }, return: { shape: 'nodes', includeData: true }, page: { limit: INDEX_READ, order: 'desc' } });
@@ -466,6 +481,7 @@ export function createStatusContext(adapter: StorageAdapter, limits: StatusConte
           if (typeof by === 'string' && said !== '' && !(earlier.get(by) ?? []).some((e) => e.id === n.id)) earlier.set(by, [...(earlier.get(by) ?? []), earlierFrom(n, said, n.data?.['supersededAt'])]);
           continue;
         }
+        if (leaveClosed && isClosedFact(n.data)) continue;
         found.set(n.id, { scopeIndex, id: n.id, when: timeOf(n.id, n.data, now), data: n.data });
       }
     }
@@ -480,6 +496,21 @@ export function createStatusContext(adapter: StorageAdapter, limits: StatusConte
       }
     }
     return ok(ids.map((id) => found.get(id) as Candidate));
+  }
+
+  /** What settled the closed facts among these, in words (R-031 D22), by the settling fact's id: read as the asker, so one they may not see says nothing (D23). */
+  async function settledWords(where: ResolvedScope, facts: readonly Candidate[]): Promise<Result<Map<string, string>, CaciError>> {
+    const found = new Map<string, string>();
+    const ids = [...new Set(facts.flatMap((c) => closingOf(c.data)?.by ?? []))];
+    for (let at = 0; at < ids.length; at += BATCH) {
+      const r = await read(where, { from: { partition: 'item', ids: ids.slice(at, at + BATCH) }, traverse: { depth: 0 }, return: { shape: 'nodes', includeData: true } });
+      if (!r.ok) return r;
+      for (const n of (r.value as NodesOut).nodes) {
+        const said = lineOf(n.data?.['summary'], SETTLED_CHARS) || lineOf(n.data?.['title'], SETTLED_CHARS);
+        if (said !== '') found.set(n.id, said);
+      }
+    }
+    return ok(found);
   }
 
   /** Category names (or ids) for the given items, from edges read through named seeds. */
@@ -520,7 +551,7 @@ export function createStatusContext(adapter: StorageAdapter, limits: StatusConte
       const perScope: Array<{ items: Candidate[]; read: number; resolved: number; unavailable: boolean; earlier: Map<string, Earlier[]>; datedSkipped: Set<string> } | undefined> = [];
       for (let at = 0; at < readable.length; at += settings.maxConcurrentReads) {
         const chunk = readable.slice(at, at + settings.maxConcurrentReads);
-        const results = await Promise.all(chunk.map((r, k) => candidates(r, at + k, now, resolvedLookup, window !== undefined)));
+        const results = await Promise.all(chunk.map((r, k) => candidates(r, at + k, now, resolvedLookup, window !== undefined, question === undefined)));
         for (const [k, result] of results.entries()) {
           const r = chunk[k] as ResolvedScope;
           if (result.ok) perScope[at + k] = result.value;
@@ -541,7 +572,7 @@ export function createStatusContext(adapter: StorageAdapter, limits: StatusConte
         const years = yearsOf[index];
         const scope = perScope[index];
         if (years === undefined || scope === undefined) continue;
-        const got = await indexed(r, index, years, now, scope.earlier, resolvedLookup);
+        const got = await indexed(r, index, years, now, scope.earlier, resolvedLookup, question === undefined);
         if (!got.ok) {
           if (r.scope.kind === 'circle' && isMissingGraph(got.error)) continue;
           return got;
@@ -609,7 +640,7 @@ export function createStatusContext(adapter: StorageAdapter, limits: StatusConte
               // as for the newest facts: without the lookup nothing is left out for that reason
             }
           }
-          for (const [id, list] of got.value) companions.set(`${index}:${id}`, list.filter((f) => !hidden.has(f.id)).map((f) => ({ scopeIndex: index, id: f.id, when: timeOf(f.id, f.data, now), data: f.data })));
+          for (const [id, list] of got.value) companions.set(`${index}:${id}`, list.filter((f) => !hidden.has(f.id) && !isClosedFact(f.data)).map((f) => ({ scopeIndex: index, id: f.id, when: timeOf(f.id, f.data, now), data: f.data })));
         }
         const placed = new Set([...overdue, ...within].map((c) => `${c.scopeIndex}:${c.id}`));
         dated = [...overdue.sort(byDate)];
@@ -638,7 +669,7 @@ export function createStatusContext(adapter: StorageAdapter, limits: StatusConte
       for (const c of all) {
         const where = whereOf((readable[c.scopeIndex] as ResolvedScope).provenance);
         const edition = editions[c.scopeIndex];
-        const size = textOf(c.data, [], settings.maxEntryChars, earlierOf(c.id, perScope[c.scopeIndex]?.earlier ?? new Map(), levelKey(c.data)), edition === undefined ? undefined : levelText(c.data, askedDay(edition), undefined)).length + where.length + (edition === undefined ? 30 : 70); // 30 for the category names that may be added, 40 more for a level's notes
+        const size = textOf(c.data, [], settings.maxEntryChars, earlierOf(c.id, perScope[c.scopeIndex]?.earlier ?? new Map(), levelKey(c.data)), edition === undefined ? undefined : levelText(c.data, askedDay(edition), undefined)).length + (closingOf(c.data)?.by === undefined ? 0 : SETTLED_CHARS + 20) + where.length + (edition === undefined ? 30 : 70); // 30 for the category names that may be added, 40 more for a level's notes
         if (used + size > budget) break;
         if (window !== undefined && !isDated.has(`${c.scopeIndex}:${c.id}`)) {
           if (undatedUsed + size > settings.maxCheckUndatedChars) break; // the undated come last, so nothing after this one is taken
@@ -653,10 +684,15 @@ export function createStatusContext(adapter: StorageAdapter, limits: StatusConte
       const words: FactWords[] = [];
       const kinds: FactKind[] = [];
       const names = new Map<number, Map<string, string[]>>();
+      const settled = new Map<number, Map<string, string>>();
       for (const index of new Set(chosen.map((c) => c.scopeIndex))) {
-        const got = await categoriesOf(readable[index] as ResolvedScope, chosen.filter((c) => c.scopeIndex === index).map((c) => c.id));
+        const mine = chosen.filter((c) => c.scopeIndex === index);
+        const got = await categoriesOf(readable[index] as ResolvedScope, mine.map((c) => c.id));
         if (!got.ok) return got;
         names.set(index, got.value);
+        const by = await settledWords(readable[index] as ResolvedScope, mine);
+        if (!by.ok) return by;
+        settled.set(index, by.value);
       }
       // D9: a standing fact whose key a fact of the asked edition also has is that edition's no longer; said on the standing entry
       const keyOf = (c: Candidate): string | undefined => (typeof c.data?.['key'] === 'string' && c.data['key'].trim() !== '' ? `${c.scopeIndex}:${c.data['key'].trim().toLowerCase()}` : undefined);
@@ -672,7 +708,7 @@ export function createStatusContext(adapter: StorageAdapter, limits: StatusConte
         const edition = editions[c.scopeIndex];
         const key = keyOf(c);
         const level = edition === undefined ? undefined : levelText(c.data, askedDay(edition), key === undefined ? undefined : askedOwn.get(key));
-        entries.push(Object.freeze({ where: whereOf(scope.provenance), text: textOf(c.data, names.get(c.scopeIndex)?.get(c.id) ?? [], settings.maxEntryChars, history, level), ...(c.when === undefined ? {} : { when: c.when }) }));
+        entries.push(Object.freeze({ where: whereOf(scope.provenance), text: textOf(c.data, names.get(c.scopeIndex)?.get(c.id) ?? [], settings.maxEntryChars, history, level, settled.get(c.scopeIndex)?.get(closingOf(c.data)?.by ?? '')), ...(c.when === undefined ? {} : { when: c.when }) }));
         provenance.push(scope.provenance);
         ids.push(c.id);
         words.push(wordsFor(c.data));
