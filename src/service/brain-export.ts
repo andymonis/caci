@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { createSqliteCircleStore, createSqliteEditionStore, createSqliteEntryNoteStore, createSqliteEntryStore } from '../circles/sqlite/index.js';
 import { createSqliteAdapter, GRAPH_APPLICATION_ID } from '../graph_store/adapters/sqlite/index.js';
 import { query, type JsonObject, type NodesOutput, type SubgraphOutput } from '../graph_store/index.js';
+import type { LedgerAction } from '../ledger/index.js';
 import { createSqliteLedgerStore } from '../ledger/sqlite/index.js';
 import { factTypeOf, isOpenFact, type FactType } from '../llm/index.js';
 import { circleGraphId } from '../scopes/index.js';
@@ -50,7 +51,7 @@ export interface ExportFact {
 
 export interface ExportEntry {
   readonly at: number;
-  readonly action: 'added' | 'updated' | 'removed' | 'superseded';
+  readonly action: LedgerAction;
   readonly kind: 'item' | 'category' | 'input';
   readonly subject?: string;
   readonly by?: string;

@@ -76,7 +76,7 @@ describe('the schema', () => {
     openAt(join(dir, 'users.db'));
     const db = openDb({ path: join(dir, 'users.db') });
     stores.push(db);
-    expect(USERS_SCHEMA_VERSION).toBe(17);
+    expect(USERS_SCHEMA_VERSION).toBe(18);
     expect(db.pragma('user_version')).toBe(USERS_SCHEMA_VERSION);
     expect(db.pragma('application_id')).toBe(USERS_APPLICATION_ID);
     const names = (type: string): string[] => db.all<{ name: string }>('SELECT name FROM sqlite_master WHERE type = ? ORDER BY name', type).map((r) => r.name);
@@ -334,4 +334,68 @@ describe('upgrading from version 12 (R-027 D13)', () => {
     db.run("DELETE FROM users WHERE id = 'u0000000000000001'");
     expect(await listAll(ledger, P1)).toEqual([]);
   });
+});
+
+describe('upgrading from version 17 (R-031 D24)', () => {
+  const COLS = 'id, at, scope_kind, scope_id, actor, action, kind, subject, title, summary, text, proposal_id';
+  const rows = (db: ReturnType<typeof openDb>): unknown[] => db.all(`SELECT ${COLS} FROM ledger ORDER BY id`);
+  const named = (db: ReturnType<typeof openDb>): string[] => db.all<{ name: string }>("SELECT name FROM sqlite_master WHERE name NOT LIKE 'sqlite_%' ORDER BY type, name").map((r) => r.name);
+
+  /** A version 17 file with one entry of every action and kind, and a circle's. */
+  function version17(): { path: string; before: unknown[]; names: string[] } {
+    const path = join(tmp(), 'users.db');
+    const old = openDb({ path });
+    prepareSchema(old, { applicationId: USERS_APPLICATION_ID, migrations: USERS_MIGRATIONS.slice(0, 17), foreignCode: 'NOT_A_USERS_DATABASE' });
+    old.run("INSERT INTO users (id, username, display_name, password_hash, role, created_at, updated_at) VALUES ('u0000000000000001', 'ann', 'Ann', 'h', 'admin', 1, 1)");
+    old.run("INSERT INTO circles (id, name, created_at, updated_at, visibility) VALUES ('c0000000000000001', 'Ride', 1, 1, 'shared')");
+    const add = (id: string, scope: readonly [string, string], action: string, kind: string, text: string | null): void => {
+      old.run(`INSERT INTO ledger (${COLS}) VALUES (?, 5, ?, ?, 'u0000000000000001', ?, ?, ?, ?, ?, ?, 'prop-1')`, id, scope[0], scope[1], action, kind, JSON.stringify('s'), text === null ? JSON.stringify('Title') : null, text === null ? JSON.stringify('é "said"') : null, text);
+    };
+    const mine = ['personal', 'u0000000000000001'] as const;
+    add('l0000000000000001', mine, 'added', 'input', JSON.stringify('typed words'));
+    ['added', 'updated', 'removed', 'superseded'].forEach((action, i) => add(`l000000000000001${i}`, mine, action, i === 1 ? 'category' : 'item', null));
+    add('l0000000000000020', ['circle', 'c0000000000000001'], 'added', 'item', null);
+    expect(() => add('l0000000000000099', mine, 'closed', 'item', null)).toThrow();
+    const before = rows(old);
+    const names = named(old);
+    old.close();
+    return { path, before, names };
+  }
+
+  it('keeps every row, index and trigger as it was, then accepts closed and reopened entries', async () => {
+    const { path, before, names } = version17();
+    const ledger = openAt(path);
+    const db = openDb({ path });
+    stores.push(db);
+    expect(db.pragma('user_version')).toBe(18);
+    expect(rows(db)).toEqual(before);
+    expect(named(db)).toEqual(names); // nothing lost, and no table left over from the rebuild
+    expect((await ledger.append([entry(8, { action: 'closed', subject: 'fact-b' }), entry(9, { action: 'reopened', subject: 'fact-b' })])).ok).toBe(true);
+    db.run("DELETE FROM circles WHERE id = 'c0000000000000001'");
+    expect(db.all("SELECT id FROM ledger WHERE scope_kind = 'circle'")).toEqual([]);
+    db.run("DELETE FROM users WHERE id = 'u0000000000000001'");
+    expect(rows(db)).toEqual([]);
+  });
+
+  it('a process killed during the upgrade leaves version 17 as it was, and the next opening upgrades it', async () => {
+    const { path, before, names } = version17();
+    const child = spawn(process.execPath, ['--import', loader, join(here, '../../circles/sqlite/kill-child.mjs'), path, 'migrate-hang'], { stdio: ['ignore', 'pipe', 'inherit'] });
+    const said = await new Promise<string>((resolve, reject) => {
+      let out = '';
+      child.stdout.on('data', (d: Buffer) => {
+        out += d.toString();
+        if (out.includes('\n')) resolve(out.trim());
+      });
+      child.on('exit', () => reject(new Error('the child ended early')));
+    });
+    expect(said).toBe('ready 18'); // it really had upgraded the file inside its transaction
+    child.kill('SIGKILL');
+    await new Promise((r) => child.on('exit', r));
+    const db = openDb({ path });
+    expect(db.pragma('user_version')).toBe(17);
+    expect(rows(db)).toEqual(before);
+    expect(named(db)).toEqual(names);
+    db.close();
+    expect((await openAt(path).append([entry(9, { action: 'closed' })])).ok).toBe(true);
+  }, 30_000);
 });

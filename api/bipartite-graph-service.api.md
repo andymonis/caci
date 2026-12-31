@@ -130,8 +130,10 @@ export interface ExportCommandIo {
 
 // @public (undocumented)
 export interface ExportEntry {
+    // Warning: (ae-forgotten-export) The symbol "LedgerAction" needs to be exported by the entry point index.d.ts
+    //
     // (undocumented)
-    readonly action: 'added' | 'updated' | 'removed' | 'superseded';
+    readonly action: LedgerAction;
     // (undocumented)
     readonly at: number;
     // (undocumented)

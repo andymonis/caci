@@ -255,6 +255,19 @@ export function ledgerStoreCases(): LedgerStoreCase[] {
       },
     },
     {
+      name: 'R-031 D24: closed and reopened entries are kept and listed, and sourceOf does not take either for the fact being replaced',
+      run: async (store) => {
+        const add = entry(1, { at: NOW + 11, subject: 'fact-c', proposalId: 'prop-a', title: 'Ride: toilets', summary: 'to be resolved' });
+        const closed = entry(2, { at: NOW + 21, action: 'closed', subject: 'fact-c', proposalId: 'verb-done-1', title: 'Ride: toilets', summary: 'to be resolved' });
+        const reopened = entry(3, { at: NOW + 31, action: 'reopened', subject: 'fact-c', proposalId: 'verb-reopen-1', title: 'Ride: toilets', summary: 'to be resolved' });
+        must(await store.append([add, closed, reopened]));
+        assert.deepEqual(await everything(store, P1), [reopened, closed, add]);
+        const got = await store.sourceOf(P1, 'fact-c');
+        assert.deepEqual(got.added, add);
+        assert.equal(got.removed, undefined);
+      },
+    },
+    {
       name: 'sourceOf never uses another scope\'s entries, even for the same ids, and a category or an input with the same subject is not a fact',
       run: async (store) => {
         const mine = [entry(1, { at: NOW + 11, subject: 'same', proposalId: 'prop-1' }), entry(2, { at: NOW + 10, kind: 'input', subject: 'prop-1', proposalId: 'prop-1', text: 'mine' })];

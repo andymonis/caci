@@ -15,7 +15,7 @@ import { DEFAULT_SEARCH_RESULTS, MAX_SEARCH_RESULTS, searchFacts, type FactHit }
 import { askedEditions, createStatusContext, whereOf, type CheckWindow, type FactKind, type ResolvedLookup, type ScopeEdition, type StatusContextLimits } from './status-context.js';
 import type { UsageRecorder } from './usage-recorder.js';
 import type { UsageScope } from '../usage/index.js';
-import { capText, newLedgerId, SUMMARY_MAX, TITLE_MAX, type LedgerEntry, type LedgerScope, type LedgerStore } from '../ledger/index.js';
+import { capText, newLedgerId, SUMMARY_MAX, TITLE_MAX, type LedgerAction, type LedgerEntry, type LedgerScope, type LedgerStore } from '../ledger/index.js';
 import type { FactType, Horizon, Llm } from '../llm/index.js';
 import { horizonWindow, isDay, isIndexCategoryId, isTimeZone, localDay, type StatusEdition } from '../llm/index.js';
 
@@ -197,7 +197,7 @@ const ISO_TIME = /^\d{4}-\d{2}-\d{2}(?:T\d{2}:\d{2}(?::\d{2}(?:\.\d{1,3})?)?(?:Z
 export interface LedgerEntryView {
   readonly id: string;
   readonly at: number;
-  readonly action: 'added' | 'updated' | 'removed' | 'superseded';
+  readonly action: LedgerAction;
   readonly kind: 'item' | 'category' | 'input';
   /** The id of the note or category that changed (absent for an input, whose subject is an internal proposal id). */
   readonly subject?: string;

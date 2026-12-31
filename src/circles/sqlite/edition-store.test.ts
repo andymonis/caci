@@ -80,7 +80,7 @@ describe('editions in the user database', () => {
     expect((await editions.create({ circleId: C1, label: '2027-01-07', createdAt: 9 })).ok).toBe(true);
     const db = openDb({ path });
     expect(db.pragma('user_version')).toBe(USERS_SCHEMA_VERSION);
-    expect(USERS_SCHEMA_VERSION).toBe(17);
+    expect(USERS_SCHEMA_VERSION).toBe(18);
     db.close();
   });
 
