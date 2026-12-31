@@ -23,6 +23,7 @@
 
 import { closedWords, countedTypes, typeOfValue, typeSaid, typeWords } from './type-view.js';
 import { HELP, helpLines, listHeadline, listLines, LISTS } from './fact-lists.js';
+import { closedText, maySettleLines } from './closing-view.js';
 import { dropsSomething, formatTime, withWait } from './capture-view.js';
 import { CHECK_LABELS } from './notes-client.js';
 import { pointText, sharedSource, STATUS_NOTHING } from './status-view.js';
@@ -164,7 +165,7 @@ export function createChatSession({ notes, ledger, facts, onSignedOut, timeZone 
       say('cacci', 'error', 'Not recorded: the filing did not fit what is already there. Try again.');
       return Object.freeze({ ok: false, kind: 'refused', message: 'Not recorded' });
     }
-    if (preview || Array.isArray(proposal.editions) || dropsSomething(proposal.summary)) {
+    if (preview || Array.isArray(proposal.editions) || dropsSomething(proposal.summary) || (proposal.closes ?? []).length > 0) {
       pending = proposal;
       return Object.freeze({ ok: true, preview: true });
     }
@@ -193,9 +194,13 @@ export function createChatSession({ notes, ledger, facts, onSignedOut, timeZone 
       `Kept: ${said(c.current)}${c.kind === 'confirmed' ? ' (confirmed)' : ''}`,
       `Not used: ${said(c.proposed)}${c.kind === 'restates' ? ' (an earlier value)' : ''}. To use it, send the update again starting with !`,
     ]);
+    // R-031 D14, D15: what it closed, whose buttons here follow; or, for someone who may not close it, who can
+    const closed = proposal.closed ?? [];
+    const at = place === undefined ? { kind: 'personal' } : { kind: 'circle', circleId: place.circleId };
+    for (const c of closed) changeFact({ scope: at, id: c.id }, { closed: true, open: undefined });
     // R-031 D16: what kinds of thing were filed, so a wrong one is seen at once
     const counted = countedTypes(proposal.summary.facts);
-    say('cacci', 'recorded', counted === '' ? label : `${label}: ${counted}`, { lines: [...facts, ...replaced, ...kept] });
+    say('cacci', 'recorded', counted === '' ? label : `${label}: ${counted}`, { lines: [...facts, ...replaced, ...closed.map(closedText), ...kept, ...maySettleLines(proposal)] });
   }
 
   /** Puts a status answer (or its failure) in the thread. */
@@ -437,16 +442,16 @@ export function createChatSession({ notes, ledger, facts, onSignedOut, timeZone 
      * does, nothing is recorded, the preview here is the new one, and the answer's kind is `changed`. Any other failure keeps it waiting,
      * unless the service no longer has it.
      */
-    async approvePending(audiences, editions, newEditions, types) {
+    async approvePending(audiences, editions, newEditions, types, leaveOpen) {
       if (busy) return BUSY;
       if (pending === null) return Object.freeze({ ok: false, kind: 'invalid', message: 'There is nothing to approve.' });
       const held = pending;
       return exclusive(async (mine) => {
-        let done = await notes.approve(held.id, [], audiences, editions, newEditions, types);
+        let done = leaveOpen === undefined || leaveOpen.length === 0 ? await notes.approve(held.id, [], audiences, editions, newEditions, types) : await notes.approve(held.id, [], audiences, editions, newEditions, types, leaveOpen);
         if (mine !== epoch) return DROPPED;
         if (done.ok) {
           pending = null;
-          recorded({ ...held, summary: done.value.summary }, place === undefined ? RECORDED_PERSONAL : recordedCircle(place.circleName));
+          recorded({ ...held, summary: done.value.summary, closed: done.value.closed ?? [] }, place === undefined ? RECORDED_PERSONAL : recordedCircle(place.circleName));
           return Object.freeze({ ok: true });
         }
         if (done.error.kind === 'changed') {

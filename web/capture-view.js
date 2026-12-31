@@ -1,6 +1,7 @@
 // The words on the capture screen (R-007). Pure: no page access, so every sentence can be tested exactly.
 // `capture-page.js` only puts them on the page.
 
+import { maySettleLines } from './closing-view.js';
 import { NOTE_MAX } from './notes-client.js';
 import { formatDate } from './circles-view.js';
 
@@ -111,7 +112,7 @@ export function chatPreviewLines(proposal) {
   const listed = (proposal.audiences ?? []).length > 0 || (proposal.editions ?? []).length > 0 || (proposal.types ?? []).length > 0;
   const facts = listed ? [] : (proposal.summary.facts ?? []).map((f) => `This note records: ${f.summary !== '' ? f.summary : f.title !== '' ? f.title : f.id}`);
   const conflicts = (proposal.conflicts ?? []).map((c) => `${conflictText(c)} Approving keeps what the brain holds; to use this note's, discard it and send it again starting with !`);
-  return [...facts, ...dateLines(proposal.summary), ...replaceLines(proposal.summary), ...conflicts];
+  return [...facts, ...dateLines(proposal.summary), ...replaceLines(proposal.summary), ...conflicts, ...maySettleLines(proposal)];
 }
 
 /** The lines under "Be careful": problems first (approving may be refused), then notes. */
@@ -134,6 +135,8 @@ export function writtenText(outcome) {
   const tidied = Array.isArray(outcome.tidied) ? outcome.tidied.length : 0;
   // since R-027 a replaced note is kept as an earlier version (D9); a tidy only follows a delete
   if (gone > 0) parts.push(`kept ${plural(gone, 'old note', 'old notes')} as ${gone === 1 ? 'an earlier version' : 'earlier versions'}`);
+  const closed = Array.isArray(outcome.closed) ? outcome.closed.length : 0;
+  if (closed > 0) parts.push(`closed ${plural(closed, 'fact', 'facts')}`); // R-031 D14
   if (tidied > 0) parts.push(`removed ${plural(tidied, 'empty category', 'empty categories')}`);
   const where = outcome.scope && outcome.scope.kind === 'circle' ? ` Added to the circle "${typeof outcome.scope.circleName === 'string' && outcome.scope.circleName !== '' ? outcome.scope.circleName : 'this circle'}".` : '';
   return `Written: ${plural(outcome.applied, 'operation', 'operations')}${parts.length === 0 ? '' : ` (${parts.join(', ')})`}.${where}`;

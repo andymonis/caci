@@ -136,6 +136,10 @@ function proposalOf(json) {
   if (p.editions !== undefined && editions === undefined) return undefined;
   const types = p.types === undefined ? undefined : typesOf(p.types);
   if (p.types !== undefined && types === undefined) return undefined;
+  const closes = p.closes === undefined ? undefined : closesOf(p.closes);
+  if (p.closes !== undefined && closes === undefined) return undefined;
+  const maySettle = p.maySettle === undefined ? undefined : saidOf(p.maySettle);
+  if (p.maySettle !== undefined && maySettle === undefined) return undefined;
   const labels = (list) => Array.isArray(list) && list.length <= 400 && list.every((l) => typeof l === 'string' && LABEL.test(l));
   if (!(p.newEditions === undefined || labels(p.newEditions)) || !(p.editionOptions === undefined || labels(p.editionOptions))) return undefined;
   return Object.freeze({
@@ -143,9 +147,27 @@ function proposalOf(json) {
     ...(p.rationale === undefined || p.rationale === '' ? {} : { rationale: p.rationale }), ...(scope === undefined ? {} : { scope }), ...(conflicts === undefined ? {} : { conflicts }), ...(audiences === undefined ? {} : { audiences }),
     ...(editions === undefined ? {} : { editions }),
     ...(types === undefined ? {} : { types }),
+    ...(closes === undefined ? {} : { closes }),
+    ...(maySettle === undefined ? {} : { maySettle }),
     ...(p.newEditions === undefined ? {} : { newEditions: Object.freeze([...p.newEditions]) }),
     ...(p.editionOptions === undefined ? {} : { editionOptions: Object.freeze([...p.editionOptions]) }),
   });
+}
+
+/** What approving closes for everyone (R-031 D14), numbered from 1. */
+function closesOf(list) {
+  if (!Array.isArray(list) || list.length > 50) return undefined;
+  const out = [];
+  for (const [i, c] of list.entries()) {
+    if (!isObject(c) || c.closing !== i + 1 || typeof c.title !== 'string' || typeof c.summary !== 'string' || !(c.onlyWithNew === undefined || c.onlyWithNew === true)) return undefined;
+    out.push(Object.freeze({ closing: c.closing, title: c.title, summary: c.summary, ...(c.onlyWithNew === true ? { onlyWithNew: true } : {}) }));
+  }
+  return Object.freeze(out);
+}
+/** Facts as their words only: what a note may settle (R-031 D15). */
+function saidOf(list) {
+  if (!Array.isArray(list) || list.length > 50 || !list.every((c) => isObject(c) && typeof c.title === 'string' && typeof c.summary === 'string')) return undefined;
+  return Object.freeze(list.map((c) => Object.freeze({ title: c.title, summary: c.summary })));
 }
 
 /** An edition's label: a year, a month or a class's day (R-029 D6). */
@@ -206,7 +228,10 @@ function writtenOf(json) {
   if (summary === undefined) return undefined;
   if (w.tidied !== undefined && !(Array.isArray(w.tidied) && w.tidied.every((c) => isObject(c) && typeof c.id === 'string' && (c.name === undefined || typeof c.name === 'string')))) return undefined;
   const tidied = Object.freeze((w.tidied ?? []).map((c) => Object.freeze({ id: c.id, ...(c.name === undefined ? {} : { name: c.name }) })));
-  return Object.freeze({ id: w.id, applied: w.applied, summary, tidied });
+  // the facts it closed (R-031 D13), so the thread can say so and their buttons follow
+  if (w.closed !== undefined && !(saidOf(w.closed) !== undefined && w.closed.every((c) => isNodeId(c.id)))) return undefined;
+  const closed = Object.freeze((w.closed ?? []).map((c) => Object.freeze({ id: c.id, title: c.title, summary: c.summary })));
+  return Object.freeze({ id: w.id, applied: w.applied, summary, tidied, ...(closed.length === 0 ? {} : { closed }) });
 }
 
 const modeOf = (json) => (isObject(json) && MODES.includes(json.mode) ? Object.freeze({ mode: json.mode }) : undefined);
@@ -465,10 +490,10 @@ export function createNotesClient({ fetchFn }) {
     },
     getProposal: (id) => call({ method: 'GET', proposal: [id], path: (p) => `/api/capture/proposals/${p}`, parse: proposalOf }),
     /** Writes a proposal; `choices` (R-027 D15), when given, picks the note's value for conflicts: `[{ conflict, use: 'new' | 'current' }]`. `audiences` (R-030 D13) says who a fact is for: `[{ fact, audience, entry? or name? }]`. */
-    /** `editions` (R-029 D5) changes facts' levels: `[{ fact, standing: true } or { fact, edition }]`; `newEditions` dates the editions approving starts: `[{ edition, date }]`; `types` (R-031 D16) corrects what kind of thing a fact is: `[{ fact, type, open? }]`. */
-    approve: (id, choices, audiences, editions, newEditions, types) => {
-      const body = { ...(filled(choices) ? { choices } : {}), ...(filled(audiences) ? { audiences } : {}), ...(filled(editions) ? { editions } : {}), ...(filled(newEditions) ? { newEditions } : {}), ...(filled(types) ? { types } : {}) };
-      return call({ method: 'POST', proposal: [id], path: (p) => `/api/capture/proposals/${p}/approve`, ...(Object.keys(body).length > 0 ? { body } : {}), parse: writtenOf, fields: ['choices', 'audiences', 'editions', 'newEditions', 'types'] });
+    /** `editions` (R-029 D5) changes facts' levels: `[{ fact, standing: true } or { fact, edition }]`; `newEditions` dates the editions approving starts: `[{ edition, date }]`; `types` (R-031 D16) corrects what kind of thing a fact is: `[{ fact, type, open? }]`; `leaveOpen` (R-031 D14) numbers the closings that are to stay open. */
+    approve: (id, choices, audiences, editions, newEditions, types, leaveOpen) => {
+      const body = { ...(filled(choices) ? { choices } : {}), ...(filled(audiences) ? { audiences } : {}), ...(filled(editions) ? { editions } : {}), ...(filled(newEditions) ? { newEditions } : {}), ...(filled(types) ? { types } : {}), ...(filled(leaveOpen) ? { leaveOpen } : {}) };
+      return call({ method: 'POST', proposal: [id], path: (p) => `/api/capture/proposals/${p}/approve`, ...(Object.keys(body).length > 0 ? { body } : {}), parse: writtenOf, fields: ['choices', 'audiences', 'editions', 'newEditions', 'types', 'leaveOpen'] });
     },
     reject: (id) => call({ method: 'POST', proposal: [id], path: (p) => `/api/capture/proposals/${p}/reject`, parse: () => true }),
     categories: (page) => call({ method: 'GET', path: () => '/api/graph/categories', parse: pageOf(categoryOf), page, what: 'category', fields: ['limit', 'cursor'] }),

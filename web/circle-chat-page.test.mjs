@@ -461,6 +461,41 @@ describe('Send in a circle that repeats (R-029 D5, D7, ED-AC-09)', () => {
     expect(approvals(svc)).toEqual([{ types: [{ fact: 1, type: 'payment' }] }]);
   });
 
+  it('what it closes is listed, ticked, and the thread says what was closed (R-031 D14); a preview that changed meanwhile is read again', async () => {
+    const closes = [{ closing: 1, title: 'T', summary: 'Toilets need to be resolved' }];
+    const APPROVE = 'POST /api/capture/proposals/prop-aaa-1/approve';
+    const held = { ...proposal, scope: repeating.scope, closes };
+    const { page, svc } = await start({ 'POST /api/capture/propose': { status: 201, body: { proposal: held } }, [APPROVE]: { status: 200, body: { written: { id: 'prop-aaa-1', applied: 3, summary: SUMMARY, closed: [{ id: 'note-1', title: 'T', summary: 'Toilets need to be resolved' }] } } } });
+    await send(page, 'Arranged with Bogs-are-us');
+    expect([page.el('circle-preview').hidden, page.el('circle-preview-closes').hidden]).toEqual([false, false]);
+    expect(page.el('circle-preview-closes').children.map((r) => r.querySelector('[data-slot="text"]').textContent)).toEqual(['This closes: Toilets need to be resolved']);
+    page.el('circle-preview-approve').fire('click');
+    await settle();
+    expect(approvals(svc)).toEqual([undefined]);
+    expect(thread(page).at(-1).lines).toContain('Closed: Toilets need to be resolved');
+
+    const again = await start({ 'POST /api/capture/propose': { status: 201, body: { proposal: held } }, [APPROVE]: { status: 409, body: { error: { code: 'PREVIEW_CHANGED', message: 'something this note closes has changed' } } }, 'GET /api/capture/proposals/prop-aaa-1': { status: 200, body: { proposal: { ...held, closes: undefined } } } });
+    await send(again.page, 'Arranged with Bogs-are-us');
+    const tick = again.page.el('circle-preview-closes').children[0].querySelector('[data-slot="close"]');
+    tick.checked = false;
+    tick.fire('change');
+    again.page.el('circle-preview-approve').fire('click');
+    await settle();
+    expect(again.page.el('circle-preview-error').textContent).toContain('replaces, closes or disagrees with has changed');
+    expect(again.page.el('circle-preview-closes').children).toEqual([]);
+    again.page.el('circle-preview-approve').fire('click');
+    await settle();
+    expect(approvals(again.svc)).toEqual([{ leaveOpen: [1] }, undefined]); // what was unticked in the first preview is not carried to the second
+  });
+
+  it("a member's note files at once and the thread says who can close what it may settle (R-031 D15)", async () => {
+    const { page, svc } = await start({ 'POST /api/capture/propose': { status: 201, body: { proposal: { ...proposal, scope: repeating.scope, maySettle: [{ title: 'T', summary: 'Toilets need to be resolved.' }] } } } });
+    await send(page, 'Arranged with Bogs-are-us');
+    expect(page.el('circle-preview').hidden).toBe(true);
+    expect(approvals(svc)).toHaveLength(1);
+    expect(thread(page).at(-1).lines).toContain('This may settle: Toilets need to be resolved. An owner or manager can mark it done.');
+  });
+
   it('a new edition is shown to be started, with its date sent when one is given', async () => {
     const yearly = { ...repeating, editions: [{ fact: 1, title: 'x', summary: 'Rider1 has entered', edition: '2028', assumed: true }], newEditions: ['2028'], editionOptions: ['2027', '2028'] };
     const { page, svc } = await start({ 'POST /api/capture/propose': { status: 201, body: { proposal: yearly } } });

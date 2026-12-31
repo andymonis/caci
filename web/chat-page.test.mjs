@@ -146,6 +146,26 @@ describe('the chat on Home', () => {
       expect(thread(gone.page).at(-1).text).toContain('Not recorded');
     });
   });
+  it('a note that would close something stops at a preview, ticked; one left open is sent so (R-031 D14); a note that closes nothing does not stop', async () => {
+    const APPROVE = 'POST /api/capture/proposals/prop-aaa-1/approve';
+    const closes = [{ closing: 1, title: 'T', summary: 'Toilets need to be resolved.' }, { closing: 2, title: 'C', summary: 'A coach needs to be found' }];
+    const { page, svc } = await start(BASE({ 'POST /api/capture/propose': { status: 201, body: { proposal: { ...proposal(), closes } } } }));
+    await send(page, 'Arranged with Bogs-are-us to provide the toilets');
+    expect([page.el('chat-preview').hidden, page.focused().id, svc.keys().includes(APPROVE)]).toEqual([false, 'chat-preview-heading', false]);
+    const listed = page.el('chat-preview-closes').children;
+    expect(listed.map((r) => r.querySelector('[data-slot="text"]').textContent)).toEqual(['This closes: Toilets need to be resolved', 'This closes: A coach needs to be found']);
+    const tick = listed[1].querySelector('[data-slot="close"]');
+    expect(tick.checked).toBe(true);
+    tick.checked = false;
+    tick.fire('change');
+    page.el('chat-preview-approve').fire('click');
+    await settle();
+    expect(svc.calls.find((c) => c.key === APPROVE).body).toEqual({ leaveOpen: [2] });
+    const plain = await start(BASE());
+    await send(plain.page, 'now 2');
+    expect(plain.page.el('chat-preview').hidden).toBe(true);
+    expect(plain.svc.keys()).toContain(APPROVE);
+  });
   it('a refusal is said in the thread in the service\'s words, nothing is cleared wrongly, and the proposal is discarded', async () => {
     const { page, svc } = await start(BASE({ 'POST /api/capture/proposals/prop-aaa-1/approve': { status: 409, body: { error: { code: 'WRITE_REFUSED', message: 'could not write' } } } }));
     await send(page, 'hello');

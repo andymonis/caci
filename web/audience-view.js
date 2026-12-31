@@ -3,7 +3,7 @@
 // may say otherwise, and only what they changed is sent.
 
 export const AUDIENCE_HINT = 'Check who will see each fact before you approve it. The owners and managers see all of them.';
-export const PREVIEW_CHANGED = 'That changed what this note replaces or disagrees with. Nothing has been written: read it again, then approve.';
+export const PREVIEW_CHANGED = 'What this note replaces, closes or disagrees with has changed. Nothing has been written: read it again, then approve.';
 
 /** The value of the choice a fact has now. */
 export const valueOf = (a) => (a.audience === 'entry' ? `entry:${a.entry.handle}` : a.audience);

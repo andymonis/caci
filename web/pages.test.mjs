@@ -24,7 +24,7 @@ function code(text) {
 
 describe('the files', () => {
   it('are exactly these, which the service will list', () => {
-    expect(files.sort()).toEqual(['agent-access-page.js', 'agent-access-session.js', 'agent-tokens-client.js', 'api-client.js', 'app.js', 'audience-view.js', 'brain-page.js', 'brain-session.js', 'brain-view.js', 'capture-page.js', 'capture-session.js', 'capture-view.js', 'chat-page.js', 'chat-session.js', 'chat-view.js', 'circle-chat-page.js', 'circle-page.js', 'circle-session.js', 'circles-client.js', 'circles-pages.js', 'circles-session.js', 'circles-view.js', 'edition-view.js', 'entries-client.js', 'entries-page.js', 'fact-lists.js', 'facts-client.js', 'forms.js', 'grants-session.js', 'index.html', 'join-client.js', 'join-links-page.js', 'join-links-session.js', 'join-session.js', 'ledger-client.js', 'ledger-page.js', 'ledger-session.js', 'ledger-view.js', 'mount.js', 'notes-client.js', 'permissions.js', 'router.js', 'scope-session.js', 'session.js', 'settings-session.js', 'share-page.js', 'shared-page.js', 'shared-session.js', 'sharing-client.js', 'status-page.js', 'status-session.js', 'status-view.js', 'style.css', 'thread-view.js', 'type-view.js', 'user-app.js', 'user-circles.js', 'user-hooks.js', 'user-join.js', 'user-mount.js', 'user-style.css', 'user.html', 'view.js']);
+    expect(files.sort()).toEqual(['agent-access-page.js', 'agent-access-session.js', 'agent-tokens-client.js', 'api-client.js', 'app.js', 'audience-view.js', 'brain-page.js', 'brain-session.js', 'brain-view.js', 'capture-page.js', 'capture-session.js', 'capture-view.js', 'chat-page.js', 'chat-session.js', 'chat-view.js', 'circle-chat-page.js', 'circle-page.js', 'circle-session.js', 'circles-client.js', 'circles-pages.js', 'circles-session.js', 'circles-view.js', 'closing-view.js', 'edition-view.js', 'entries-client.js', 'entries-page.js', 'fact-lists.js', 'facts-client.js', 'forms.js', 'grants-session.js', 'index.html', 'join-client.js', 'join-links-page.js', 'join-links-session.js', 'join-session.js', 'ledger-client.js', 'ledger-page.js', 'ledger-session.js', 'ledger-view.js', 'mount.js', 'notes-client.js', 'permissions.js', 'router.js', 'scope-session.js', 'session.js', 'settings-session.js', 'share-page.js', 'shared-page.js', 'shared-session.js', 'sharing-client.js', 'status-page.js', 'status-session.js', 'status-view.js', 'style.css', 'thread-view.js', 'type-view.js', 'user-app.js', 'user-circles.js', 'user-hooks.js', 'user-join.js', 'user-mount.js', 'user-style.css', 'user.html', 'view.js']);
   });
 
   it('all the scripts import only each other, by name, from the same folder', () => {
@@ -254,8 +254,8 @@ describe('the page', () => {
 describe('the templates and the address bar', () => {
   const templates = [...html.matchAll(/<template\b[^>]*\bid="([^"]+)"[^>]*>([\s\S]*?)<\/template>/g)].map((m) => ({ id: m[1], body: m[2] }));
 
-  it('there are twenty-three row templates, with no ids (a clone would repeat them), no scripts, no handlers and no links of their own', () => {
-    expect(templates.map((t) => t.id).sort()).toEqual(['audience-row-template', 'capture-conflict-template', 'capture-line-template', 'capture-op-template', 'capture-scope-option-template', 'category-row-template', 'circle-invitation-row-template', 'circle-row-template', 'data-row-template', 'edition-row-template', 'invitation-row-template', 'item-category-row-template', 'item-row-template', 'join-link-row-template', 'join-request-row-template', 'level-row-template', 'member-row-template', 'my-request-row-template', 'new-edition-template', 'share-choice-template', 'share-row-template', 'shared-person-row-template', 'type-row-template']);
+  it('there are twenty-four row templates, with no ids (a clone would repeat them), no scripts, no handlers and no links of their own', () => {
+    expect(templates.map((t) => t.id).sort()).toEqual(['audience-row-template', 'capture-conflict-template', 'capture-line-template', 'capture-op-template', 'capture-scope-option-template', 'category-row-template', 'circle-invitation-row-template', 'circle-row-template', 'closing-row-template', 'data-row-template', 'edition-row-template', 'invitation-row-template', 'item-category-row-template', 'item-row-template', 'join-link-row-template', 'join-request-row-template', 'level-row-template', 'member-row-template', 'my-request-row-template', 'new-edition-template', 'share-choice-template', 'share-row-template', 'shared-person-row-template', 'type-row-template']);
     for (const t of templates) {
       expect(t.body, t.id).not.toMatch(/\sid\s*=/i);
       expect(t.body, t.id).not.toMatch(/<script|\son[a-z]+\s*=|\sstyle\s*=|\shref\s*=|\ssrc\s*=/i);
@@ -263,7 +263,7 @@ describe('the templates and the address bar', () => {
   });
 
   it('every slot the script fills exists in its template, and the other way round', () => {
-    const sources = ['circles-pages.js', 'circle-page.js', 'capture-page.js', 'brain-page.js', 'share-page.js', 'shared-page.js', 'join-links-page.js', 'audience-view.js', 'edition-view.js', 'type-view.js'].map((f) => code(read(f))).join('\n');
+    const sources = ['circles-pages.js', 'circle-page.js', 'capture-page.js', 'brain-page.js', 'share-page.js', 'shared-page.js', 'join-links-page.js', 'audience-view.js', 'edition-view.js', 'type-view.js', 'closing-view.js'].map((f) => code(read(f))).join('\n');
     const used = new Set([...sources.matchAll(/slot\((?:row|item), '([\w-]+)'\)/g)].map((m) => m[1]));
     expect(sources).toContain('slot(row, `opt-${r}`)'); // the four role options are filled in a loop
     expect(sources).toContain('[data-slot="text"]'); // the capture rows have one text slot, looked up by that name
@@ -275,13 +275,13 @@ describe('the templates and the address bar', () => {
     expect([...used].sort()).toEqual([...inTemplates].sort());
   });
 
-  it('the two tick boxes in templates are inside their labels, so the whole line is the label', () => {
-    // the second is "Start the 2028 edition" (R-029), beside its date, which is inside its own label
+  it('the three tick boxes in templates are inside their labels, so the whole line is the label', () => {
+    // one is "This closes: ..." (R-031), one "Start the 2028 edition" (R-029), beside its date, which is inside its own label
     const boxes = templates.flatMap((t) => [...t.body.matchAll(/<label>[\s\S]*?<input type="checkbox"[^>]*>[\s\S]*?<\/label>/g)]);
-    expect(boxes).toHaveLength(2);
+    expect(boxes).toHaveLength(3);
     expect(html).toMatch(/<label>Its date <span class="optional">\(optional\)<\/span> <input type="date" data-slot="date" autocomplete="off"><\/label>/);
     // and the one other input is an edition's date (R-029), inside its label too
-    expect(templates.flatMap((t) => [...t.body.matchAll(/<input\b/g)])).toHaveLength(4);
+    expect(templates.flatMap((t) => [...t.body.matchAll(/<input\b/g)])).toHaveLength(5);
     expect(html).toMatch(/<label>Date <input data-slot="input" type="date" autocomplete="off"><\/label>/);
   });
 

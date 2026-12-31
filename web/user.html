@@ -112,6 +112,7 @@
 
         <section id="chat-preview" aria-labelledby="chat-preview-heading" hidden>
           <h3 id="chat-preview-heading" tabindex="-1">Check this update</h3>
+          <ul id="chat-preview-closes" class="plain" hidden></ul>
           <p id="chat-preview-types-hint" class="note" hidden></p>
           <ul id="chat-preview-types" class="plain" hidden></ul>
           <ul id="chat-preview-lines" class="plain"></ul>
@@ -174,6 +175,7 @@
           <p id="circle-preview-editions-hint" class="note" hidden></p>
           <ul id="circle-preview-editions" class="plain" hidden></ul>
           <ul id="circle-preview-new-editions" class="plain" hidden></ul>
+          <ul id="circle-preview-closes" class="plain" hidden></ul>
           <p id="circle-preview-types-hint" class="note" hidden></p>
           <ul id="circle-preview-types" class="plain" hidden></ul>
           <ul id="circle-preview-lines" class="plain" hidden></ul>
@@ -204,6 +206,7 @@
         <template id="audience-row-template"><li><p data-slot="text"></p><select data-slot="who"></select><p data-slot="why" class="hint"></p></li></template>
         <template id="level-row-template"><li><p data-slot="text"></p><select data-slot="level"></select><p data-slot="why" class="hint"></p></li></template>
         <template id="new-edition-template"><li><label><input type="checkbox" data-slot="start" checked> <span data-slot="startText"></span></label> <label>Its date <span class="optional">(optional)</span> <input type="date" data-slot="date" autocomplete="off"></label></li></template>
+        <template id="closing-row-template"><li><label><input type="checkbox" data-slot="close" checked> <span data-slot="text"></span></label></li></template>
         <template id="type-row-template"><li><p data-slot="text"></p><select data-slot="type"></select></li></template>
         <template id="option-template"><option></option></template>
         <template id="preview-line-template"><li><span data-slot="text"></span></li></template>

@@ -2,6 +2,7 @@
 // attributes and the focus; thread rows come from `<template>` elements; anything the person, the service or the model wrote is text.
 // It returns the hooks `user-mount.js` calls: `route(name)` when the screen changes and `reset()` on sign-out.
 
+import { closingRows, leaveOpenOf, setLeftOpen } from './closing-view.js';
 import { chatPreviewLines } from './capture-view.js';
 import { changedTypes, TYPE_HINT, typeRows } from './type-view.js';
 import { createChatSession } from './chat-session.js';
@@ -36,6 +37,9 @@ export function mountChatPage(document, notes, onSignedOut, ledger, facts, roleI
   // R-031 D16: what kind of thing each fact is
   const typesUi = { hint: $('chat-preview-types-hint'), list: $('chat-preview-types'), row: $('type-row-template'), option: $('option-template') };
   let shown = null; // the proposal the choices below are about
+  // R-031 D14: what approving closes, ticked; the numbers of those the person unticked
+  const closesUi = { list: $('chat-preview-closes'), row: $('closing-row-template') };
+  let leftOpen = new Set();
   let types = new Map();
   const checks = { pulse: $('check-pulse'), 'coming-up': $('check-coming-up'), 'long-range': $('check-long-range') };
   const msgTemplate = $('msg-template');
@@ -73,7 +77,11 @@ export function mountChatPage(document, notes, onSignedOut, ledger, facts, roleI
     if (shown !== state.pending) {
       shown = state.pending;
       types = new Map();
+      leftOpen = new Set();
     }
+    const closes = shown?.closes ?? [];
+    closesUi.list.hidden = closes.length === 0;
+    closesUi.list.replaceChildren(...closingRows({ rowTemplate: closesUi.row, closes, leftOpen, busy: state.busy, onChange: (n, close) => setLeftOpen(leftOpen, n, close) }));
     const typed = shown?.types ?? [];
     typesUi.hint.textContent = typed.length === 0 ? '' : TYPE_HINT;
     typesUi.hint.hidden = typed.length === 0;
@@ -116,7 +124,7 @@ export function mountChatPage(document, notes, onSignedOut, ledger, facts, roleI
   });
   preview.approve.addEventListener('click', async () => {
     setError(preview.error, '');
-    const result = await chat.approvePending(undefined, undefined, undefined, changedTypes(shown?.types ?? [], types));
+    const result = await chat.approvePending(undefined, undefined, undefined, changedTypes(shown?.types ?? [], types), leaveOpenOf(leftOpen));
     if (result.ok || chat.getState().pending === null) updateText.focus();
     else if (result.kind !== 'busy' && result.kind !== 'dropped') {
       setError(preview.error, result.message);

@@ -4,6 +4,7 @@
 // focus; thread rows come from the same `<template>` elements as Home; anything anyone wrote is text.
 
 import { createChatSession } from './chat-session.js';
+import { closingRows, leaveOpenOf, setLeftOpen } from './closing-view.js';
 import { AUDIENCE_HINT, audienceRows, changedAudiences, PREVIEW_CHANGED } from './audience-view.js';
 import { changedEditions, EDITION_HINT, latestKnown, levelRows, newEditionRows } from './edition-view.js';
 import { changedTypes, TYPE_HINT, typeRows } from './type-view.js';
@@ -36,6 +37,9 @@ export function mountCircleChat(document, notes, onSignedOut, ledger, facts, ent
   const editionsUi = { hint: $('circle-preview-editions-hint'), list: $('circle-preview-editions'), starts: $('circle-preview-new-editions'), level: $('level-row-template'), start: $('new-edition-template') };
   // R-031 D16: what kind of thing each fact is
   const typesUi = { hint: $('circle-preview-types-hint'), list: $('circle-preview-types'), row: $('type-row-template') };
+  // R-031 D14: what approving closes, ticked; the numbers of those the person unticked
+  const closesUi = { list: $('circle-preview-closes'), row: $('closing-row-template') };
+  let leftOpen = new Set();
   let types = new Map();
   let levels = new Map();
   let declined = new Set();
@@ -64,8 +68,10 @@ export function mountCircleChat(document, notes, onSignedOut, ledger, facts, ent
       editionsUi.list.replaceChildren();
       editionsUi.starts.replaceChildren();
       typesUi.list.replaceChildren();
+      closesUi.list.replaceChildren();
       levels = new Map();
       types = new Map();
+      leftOpen = new Set();
       declined = new Set();
       dates = new Map();
       setPreviewError('');
@@ -76,6 +82,7 @@ export function mountCircleChat(document, notes, onSignedOut, ledger, facts, ent
       chosen = new Map();
       levels = new Map();
       types = new Map();
+      leftOpen = new Set();
       declined = new Set();
       dates = new Map();
     }
@@ -109,6 +116,9 @@ export function mountCircleChat(document, notes, onSignedOut, ledger, facts, ent
         onDate: (label, value) => void dates.set(label, value),
       }),
     );
+    const closes = p.closes ?? [];
+    closesUi.list.hidden = closes.length === 0;
+    closesUi.list.replaceChildren(...closingRows({ rowTemplate: closesUi.row, closes, leftOpen, busy: state.busy, onChange: (n, close) => setLeftOpen(leftOpen, n, close) }));
     const typed = p.types ?? [];
     typesUi.hint.textContent = typed.length === 0 ? '' : TYPE_HINT;
     typesUi.hint.hidden = typed.length === 0;
@@ -205,7 +215,7 @@ export function mountCircleChat(document, notes, onSignedOut, ledger, facts, ent
     if (active === undefined) return;
     setPreviewError('');
     const level = changedEditions(shown?.editions ?? [], levels, declined, dates, shown?.newEditions ?? [], latestKnown(shown?.editionOptions ?? [], shown?.newEditions ?? []));
-    const result = await active.approvePending(changedAudiences(shown?.audiences ?? [], chosen), level.editions, level.newEditions, changedTypes(shown?.types ?? [], types));
+    const result = await active.approvePending(changedAudiences(shown?.audiences ?? [], chosen), level.editions, level.newEditions, changedTypes(shown?.types ?? [], types), leaveOpenOf(leftOpen));
     if (result.ok) {
       text.focus();
       onRecorded?.();
