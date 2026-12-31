@@ -2,8 +2,8 @@ import { readCompanions } from './companions.js';
 import type { JsonObject, StorageAdapter } from '../graph_store/index.js';
 import { err, ok, query, type Result } from '../graph_store/index.js';
 import { isCurrentFact, levelKey, sameLevel, wordsOf } from '../app/index.js';
-import type { FactType, StatusEntry } from '../llm/index.js';
-import { closingOf, editionCategoryId, factDateText, factRange, factTypeOf, isClosedFact, isDue, isIndexCategoryId, isOpenFact, monthCategoryId, monthsOf, overlaps, type DateRange, type RepeatKind } from '../llm/index.js';
+import type { FactType, OpenCount, StatusEntry } from '../llm/index.js';
+import { closingOf, editionCategoryId, factDateText, factRange, factTypeOf, isClosedFact, isDue, isIndexCategoryId, isOpenFact, monthCategoryId, monthsOf, overlaps, typeCategoryId, type DateRange, type RepeatKind } from '../llm/index.js';
 import type { Provenance, ResolvedScope } from '../scopes/index.js';
 import type { CaciError } from './errors.js';
 
@@ -71,6 +71,8 @@ export interface StatusContext {
   readonly words: readonly FactWords[];
   /** What kind of thing each entry is, in the same order (R-031 D17). */
   readonly kinds: readonly FactKind[];
+  /** For a check (R-031 D21): each brain with facts still open, how many the asker may read and has not hidden, and how many of them are entries here. */
+  readonly open: readonly OpenCount[];
   /** Items read and not used (too old for the budget or beyond the per-scope cap). Facts the asker has resolved are not counted here. */
   readonly entriesLeftOut: number;
   /** Facts left out because the asker has resolved them (R-025 D11), counted apart from `entriesLeftOut`. */
@@ -158,6 +160,8 @@ export interface CheckWindow {
  */
 export type ResolvedLookup = (scope: ResolvedScope, ids: readonly string[]) => Promise<ReadonlySet<string>>;
 
+/** A check reads at most this many open facts of one brain through their index, newest first (R-031 D21). */
+export const MAX_OPEN_PER_SCOPE = 100;
 const PAGE = 500;
 const BATCH = 50;
 const RESOLVED_BATCH = 500;
@@ -302,7 +306,7 @@ export function createStatusContext(adapter: StorageAdapter, limits: StatusConte
    * The newest items of one scope, with the number read (to say how many were left out). Items are listed newest first
    * (R-027 D17: ids sort in creation order), so past `maxReadPerScope` facts it is the oldest that are not read.
    */
-  async function candidates(r: ResolvedScope, scopeIndex: number, now: number, resolvedLookup?: ResolvedLookup, undatedOnly = false, leaveClosed = false): Promise<Result<{ items: Candidate[]; read: number; resolved: number; unavailable: boolean; earlier: Map<string, Earlier[]>; datedSkipped: Set<string> }, CaciError>> {
+  async function candidates(r: ResolvedScope, scopeIndex: number, now: number, resolvedLookup?: ResolvedLookup, undatedOnly = false, leaveClosed = false): Promise<Result<{ items: Candidate[]; read: number; resolved: number; unavailable: boolean; earlier: Map<string, Earlier[]>; datedSkipped: Set<string>; readIds: ReadonlySet<string> }, CaciError>> {
     const items: Candidate[] = [];
     // a check (R-028 D9) takes its dated facts from the months; here, a dated fact is skipped and remembered
     const datedSkipped = new Set<string>();
@@ -348,7 +352,7 @@ export function createStatusContext(adapter: StorageAdapter, limits: StatusConte
       }
     }
     const newest = [...open].sort((a, b) => (b.when ?? -1) - (a.when ?? -1) || byText(a.id, b.id)).slice(0, settings.maxPerScope);
-    return ok({ items: newest, read: open.length, resolved, unavailable, earlier, datedSkipped });
+    return ok({ items: newest, read: open.length, resolved, unavailable, earlier, datedSkipped, readIds: new Set(open.map((c) => c.id)) });
   }
 
   /**
@@ -397,6 +401,35 @@ export function createStatusContext(adapter: StorageAdapter, limits: StatusConte
     const byDate = (a: { range: DateRange; id: string }, b: { range: DateRange; id: string }): number => byText(a.range.start, b.range.start) || byText(a.range.end, b.range.end) || byText(a.id, b.id);
     const kept = ids.map((id) => found.get(id) as Candidate & { range: DateRange; due: boolean });
     return ok({ overdue: kept.filter((c) => !overlaps(c.range, span)).sort(byDate), within: kept.filter((c) => overlaps(c.range, span)).sort(byDate), outside, found: new Set(found.keys()), capped });
+  }
+
+  /**
+   * What is still open in one scope, for a check (R-031 D21), through the index of open facts: how many there are, and the newest of those
+   * the check may use, so an old task is not lost behind newer facts. In a check with a window that is the undated ones: a day is judged by the
+   * months, which end an overdue one after a while (R-028 D8). What the asker hid is not counted.
+   */
+  async function stillOpen(r: ResolvedScope, scopeIndex: number, now: number, window: CheckWindow | undefined, resolvedLookup?: ResolvedLookup): Promise<Result<{ total: number; items: Candidate[]; more: number }, CaciError>> {
+    let all: Candidate[] = [];
+    let cursor: string | null = null;
+    do {
+      const listed = await read(r, { from: { partition: 'category', ids: [typeCategoryId('open')] }, traverse: { depth: 1 }, filter: { partition: 'item' }, return: { shape: 'nodes', includeData: true }, page: { limit: PAGE, order: 'desc', ...(cursor === null ? {} : { cursor }) } });
+      if (!listed.ok) return listed;
+      const out = listed.value as NodesOut;
+      // the data decides, not the index, as for the lists
+      for (const n of out.nodes) if (n.partition === 'item' && isCurrentFact(n.data) && isOpenFact(n.data)) all.push({ scopeIndex, id: n.id, when: timeOf(n.id, n.data, now), data: n.data });
+      cursor = out.nextCursor;
+    } while (cursor !== null);
+    if (resolvedLookup !== undefined && all.length > 0) {
+      try {
+        const done = new Set<string>();
+        for (let at = 0; at < all.length; at += RESOLVED_BATCH) for (const id of await resolvedLookup(r, all.slice(at, at + RESOLVED_BATCH).map((c) => c.id))) done.add(id);
+        all = all.filter((c) => !done.has(c.id));
+      } catch {
+        // as for the newest facts: without the lookup nothing is left out for that reason
+      }
+    }
+    const usable = all.filter((c) => window === undefined || factRange(c.data) === undefined).sort((a, b) => (b.when ?? -1) - (a.when ?? -1) || byText(b.id, a.id));
+    return ok({ total: all.length, items: usable.slice(0, MAX_OPEN_PER_SCOPE), more: Math.max(0, usable.length - MAX_OPEN_PER_SCOPE) });
   }
 
   /**
@@ -548,7 +581,7 @@ export function createStatusContext(adapter: StorageAdapter, limits: StatusConte
      * standing facts are read through the index categories and come before the newest, the asked edition first (D11, D12).
      */
     async read(readable: readonly ResolvedScope[], now: number, resolvedLookup?: ResolvedLookup, question?: string, window?: CheckWindow, editions: ReadonlyArray<ScopeEdition | undefined> = []): Promise<Result<StatusContext, CaciError>> {
-      const perScope: Array<{ items: Candidate[]; read: number; resolved: number; unavailable: boolean; earlier: Map<string, Earlier[]>; datedSkipped: Set<string> } | undefined> = [];
+      const perScope: Array<{ items: Candidate[]; read: number; resolved: number; unavailable: boolean; earlier: Map<string, Earlier[]>; datedSkipped: Set<string>; readIds: ReadonlySet<string> } | undefined> = [];
       for (let at = 0; at < readable.length; at += settings.maxConcurrentReads) {
         const chunk = readable.slice(at, at + settings.maxConcurrentReads);
         const results = await Promise.all(chunk.map((r, k) => candidates(r, at + k, now, resolvedLookup, window !== undefined, question === undefined)));
@@ -602,6 +635,25 @@ export function createStatusContext(adapter: StorageAdapter, limits: StatusConte
         // a check or a plain status: the asked edition's facts, then the standing ones, each newest first, before the newest of all
         found = fromIndex.map((c) => ({ ...c, score: 0, hits: 0 })).sort((a, b) => rankOf(a) - rankOf(b) || (b.when ?? -1) - (a.when ?? -1) || a.scopeIndex - b.scopeIndex || byText(a.id, b.id));
       }
+      // a check, or a status nobody typed (R-031 D21): what is still open, through its own index, however old it is
+      const open: Candidate[] = [];
+      const openTotals = new Map<number, number>();
+      let openRead = 0;
+      if (question === undefined) {
+        for (const [index, r] of readable.entries()) {
+          const scope = perScope[index];
+          if (scope === undefined) continue;
+          const got = await stillOpen(r, index, now, window, resolvedLookup);
+          if (!got.ok) {
+            if (r.scope.kind === 'circle' && isMissingGraph(got.error)) continue;
+            return got;
+          }
+          if (got.value.total > 0) openTotals.set(index, got.value.total);
+          open.push(...got.value.items);
+          openRead += got.value.items.filter((c) => !scope.readIds.has(c.id)).length + got.value.more;
+        }
+        open.sort((a, b) => (b.when ?? -1) - (a.when ?? -1) || a.scopeIndex - b.scopeIndex || byText(a.id, b.id));
+      }
       // a check (R-028 D8, D9): the dated facts of its window come first, read through the months
       let dated: Candidate[] = [];
       let outsideWindow = 0;
@@ -654,16 +706,17 @@ export function createStatusContext(adapter: StorageAdapter, limits: StatusConte
         }
         datedRead = overdue.length + within.length;
       }
-      const first = new Set([...dated, ...found].map((c) => `${c.scopeIndex}:${c.id}`));
+      const first = new Set([...dated, ...open, ...found].map((c) => `${c.scopeIndex}:${c.id}`));
       // a check takes its dated facts from the months only: an index fact with a date outside the window stays out, as before
       const inChecks = (c: Candidate): boolean => window === undefined || factRange(c.data) === undefined;
-      const all: Candidate[] = [...dated, ...found.filter((c) => !dated.some((d) => d.scopeIndex === c.scopeIndex && d.id === c.id) && inChecks(c)), ...newest.filter((c) => !first.has(`${c.scopeIndex}:${c.id}`))];
+      const isDated = new Set(dated.map((c) => `${c.scopeIndex}:${c.id}`));
+      const isOpen = new Set(open.map((c) => `${c.scopeIndex}:${c.id}`));
+      const all: Candidate[] = [...dated, ...open.filter((c) => !isDated.has(`${c.scopeIndex}:${c.id}`)), ...found.filter((c) => !isDated.has(`${c.scopeIndex}:${c.id}`) && !isOpen.has(`${c.scopeIndex}:${c.id}`) && inChecks(c)), ...newest.filter((c) => !first.has(`${c.scopeIndex}:${c.id}`))];
 
       // Take the facts found for the question, then the newest, until the budget is spent. Category names are read only for the
       // items that were taken.
       const chosen: Candidate[] = [];
       const budget = window === undefined ? settings.maxTotalChars : settings.maxCheckChars;
-      const isDated = new Set(dated.map((c) => `${c.scopeIndex}:${c.id}`));
       let used = 0;
       let undatedUsed = 0;
       for (const c of all) {
@@ -671,7 +724,7 @@ export function createStatusContext(adapter: StorageAdapter, limits: StatusConte
         const edition = editions[c.scopeIndex];
         const size = textOf(c.data, [], settings.maxEntryChars, earlierOf(c.id, perScope[c.scopeIndex]?.earlier ?? new Map(), levelKey(c.data)), edition === undefined ? undefined : levelText(c.data, askedDay(edition), undefined)).length + (closingOf(c.data)?.by === undefined ? 0 : SETTLED_CHARS + 20) + where.length + (edition === undefined ? 30 : 70); // 30 for the category names that may be added, 40 more for a level's notes
         if (used + size > budget) break;
-        if (window !== undefined && !isDated.has(`${c.scopeIndex}:${c.id}`)) {
+        if (window !== undefined && !isDated.has(`${c.scopeIndex}:${c.id}`) && !isOpen.has(`${c.scopeIndex}:${c.id}`)) {
           if (undatedUsed + size > settings.maxCheckUndatedChars) break; // the undated come last, so nothing after this one is taken
           undatedUsed += size;
         }
@@ -714,7 +767,7 @@ export function createStatusContext(adapter: StorageAdapter, limits: StatusConte
         words.push(wordsFor(c.data));
         kinds.push(factKindOf(c.data));
       }
-      return ok(Object.freeze({ entries: Object.freeze(entries), provenance: Object.freeze(provenance), ids: Object.freeze(ids), words: Object.freeze(words), kinds: Object.freeze(kinds), entriesLeftOut: Math.max(0, totalRead + datedRead - chosen.length), entriesResolved: perScope.reduce((n, s) => n + (s?.resolved ?? 0), 0), resolutionsUnavailable: perScope.some((s) => s?.unavailable === true), entriesOutsideWindow: outsideWindow, monthsCapped }));
+      return ok(Object.freeze({ entries: Object.freeze(entries), provenance: Object.freeze(provenance), ids: Object.freeze(ids), words: Object.freeze(words), kinds: Object.freeze(kinds), open: Object.freeze([...openTotals].map(([index, total]) => Object.freeze({ where: whereOf((readable[index] as ResolvedScope).provenance), total, shown: chosen.filter((c) => c.scopeIndex === index && isOpenFact(c.data)).length }))), entriesLeftOut: Math.max(0, totalRead + datedRead + openRead - chosen.length), entriesResolved: perScope.reduce((n, s) => n + (s?.resolved ?? 0), 0), resolutionsUnavailable: perScope.some((s) => s?.unavailable === true), entriesOutsideWindow: outsideWindow, monthsCapped }));
     },
   };
 }

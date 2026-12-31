@@ -1,5 +1,5 @@
 export { buildStatusPrompt, describeDay, describeTime, isTimeZone } from './prompt.js';
-export type { BuiltStatusPrompt, StatusEntry, StatusPromptInput, StatusPromptOptions } from './prompt.js';
+export type { BuiltStatusPrompt, OpenCount, StatusEntry, StatusPromptInput, StatusPromptOptions } from './prompt.js';
 export { guardStatusReply, inspectStatusReply, statusGuardSettingsOf } from './guard.js';
 export type { GuardedStatus, StatusGuardContext, StatusGuardSettings } from './guard.js';
 export { DEFAULT_STATUS_OPTIONS, status } from './status.js';

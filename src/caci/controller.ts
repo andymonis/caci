@@ -1097,7 +1097,7 @@ export function createCaciController(init: CaciControllerInit): CaciController {
             const e = editions[i];
             return e === undefined || e.repeats === undefined ? [] : [{ where: whereOf(r.provenance), repeats: e.repeats, asked: askedEditions(e, check === undefined && pulse !== true ? text : undefined) }];
           });
-          answered = await statusLlm.status({ text, entries: context.value.entries, timeZone, ...(horizon === undefined ? {} : { horizon }), ...(repeating.length === 0 ? {} : { editions: repeating }) }, call === undefined ? undefined : { trace: call.trace });
+          answered = await statusLlm.status({ text, entries: context.value.entries, timeZone, ...(horizon === undefined ? {} : { horizon }), ...(repeating.length === 0 ? {} : { editions: repeating }), ...(context.value.open.length === 0 ? {} : { open: context.value.open }) }, call === undefined ? undefined : { trace: call.trace });
         } finally {
           await call?.done();
         }

@@ -22,6 +22,16 @@ export interface StatusEntry {
   readonly when?: number;
 }
 
+/** How many facts of one readable brain are still open, and how many of them are among the entries (R-031 D21). */
+export interface OpenCount {
+  /** The brain, named as its entries name it. */
+  readonly where: string;
+  readonly total: number;
+  readonly shown: number;
+}
+const isCount = (v: unknown): boolean => typeof v === 'number' && Number.isSafeInteger(v) && v >= 0;
+const openLine = (o: OpenCount): string => `${o.where.replace(/[\r\n]+/g, ' ')}: ${o.total} still to be done, answered or paid in all; ${o.shown === o.total ? 'every one is' : `${o.shown} of them ${o.shown === 1 ? 'is' : 'are'}`} among the entries below.`;
+
 export interface StatusPromptInput {
   /** What the person typed ("Give me a morning status check"). */
   readonly text: string;
@@ -34,6 +44,8 @@ export interface StatusPromptInput {
   readonly horizon?: Horizon;
   /** The readable brains that repeat (R-029 D11), with the editions the request is about. Absent or empty: today's prompt, unchanged. */
   readonly editions?: readonly StatusEdition[];
+  /** For a check, the brains with facts still open and how many (R-031 D21). Absent or empty: today's prompt, unchanged. */
+  readonly open?: readonly OpenCount[];
 }
 
 export interface StatusPromptOptions {
@@ -119,13 +131,14 @@ function formatEntry(entry: StatusEntry, number: number, timeZone: string): stri
 
 /**
  * The two blocks of the user message: the numbered entries (part 2) and the request (part 1), each escaped, in its own block. With
- * brains that repeat (R-029 D11) an escaped `<editions>` block comes before the entries, in the same part; without, nothing changes.
+ * brains that repeat (R-029 D11) an escaped `<editions>` block comes before the entries, in the same part; without, nothing changes. So with an `<open>` block for what is still open.
  */
-export function statusBlocks(entries: readonly StatusEntry[], text: string, timeZone: string, editions: readonly StatusEdition[] = []): { readonly entriesBlock: string; readonly requestBlock: string } {
+export function statusBlocks(entries: readonly StatusEntry[], text: string, timeZone: string, editions: readonly StatusEdition[] = [], open: readonly OpenCount[] = []): { readonly entriesBlock: string; readonly requestBlock: string } {
   const lines = entries.map((e, i) => formatEntry(e, i + 1, timeZone).replace(/[\r\n]+/g, ' '));
   const repeating = editions.length === 0 ? '' : `<editions>\n${escapeForBlock(editions.map(statusEditionLine).join('\n'))}\n</editions>\n`;
+  const counted = open.length === 0 ? '' : `<open>\n${escapeForBlock(open.map(openLine).join('\n'))}\n</open>\n`;
   return {
-    entriesBlock: `${repeating}<entries>\n${lines.length === 0 ? '(there are no entries)' : escapeForBlock(lines.join('\n'))}\n</entries>`,
+    entriesBlock: `${repeating}${counted}<entries>\n${lines.length === 0 ? '(there are no entries)' : escapeForBlock(lines.join('\n'))}\n</entries>`,
     requestBlock: `<request>\n${escapeForBlock(text)}\n</request>`,
   };
 }
@@ -165,7 +178,7 @@ export function buildStatusOutputSchema(settings: StatusSettings, entryCount: nu
 
 function check(input: unknown, options: unknown): LlmError | undefined {
   if (!isObject(input)) return llmError('CONFIG', 'prompt input: must be an object like { text, entries, now, timeZone }');
-  const { text, entries, now, timeZone, horizon, editions, ...extra } = input;
+  const { text, entries, now, timeZone, horizon, editions, open, ...extra } = input;
   const unknownField = Object.keys(extra)[0];
   if (unknownField !== undefined) return llmError('CONFIG', `prompt input: unknown field "${unknownField}"`);
   if (typeof text !== 'string') return llmError('CONFIG', 'prompt input.text: must be text');
@@ -187,6 +200,10 @@ function check(input: unknown, options: unknown): LlmError | undefined {
       const problem = statusEditionProblem(e);
       if (problem !== undefined) return llmError('CONFIG', `prompt input.editions[${i}]: ${problem}`);
     }
+  }
+  if (open !== undefined) {
+    if (!Array.isArray(open) || open.length > 1000) return llmError('CONFIG', 'prompt input.open: must be a list of { where, total, shown }');
+    for (const [i, o] of open.entries()) if (!isObject(o) || Object.keys(o).some((k) => !['where', 'total', 'shown'].includes(k)) || typeof o.where !== 'string' || o.where.trim() === '' || o.where.length > 200 || !isCount(o.total) || !isCount(o.shown) || (o.shown as number) > (o.total as number)) return llmError('CONFIG', `prompt input.open[${i}]: must be { where, total, shown } with shown no more than total`);
   }
   if (options !== undefined) {
     if (!isObject(options)) return llmError('CONFIG', 'prompt options: must be an object');
@@ -231,7 +248,7 @@ export function buildStatusPrompt(controls: StatusControls, input: StatusPromptI
     const editions = input.editions ?? [];
     // R-029 D9 to D11: the edition rules follow the instructions only when a brain that repeats is read
     const system = editions.length === 0 ? rules : `${rules.trimEnd()}\n\nEditions\n${controls.settings.editionRules}`;
-    const blocks = statusBlocks(input.entries, input.text, input.timeZone, editions);
+    const blocks = statusBlocks(input.entries, input.text, input.timeZone, editions, input.open ?? []);
     return ok({
       system,
       messages: [{ role: 'user', content: renderTemplate(controls.frame, blocks) }],

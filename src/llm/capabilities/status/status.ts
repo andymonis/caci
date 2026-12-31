@@ -8,7 +8,7 @@ import { makeEmitter, type Emit, type TraceEvent } from '../../trace.js';
 import { addUsage, isValidUsage, NO_USAGE, type TokenUsage } from '../../usage.js';
 import type { Controls } from '../../controls/controls.js';
 import { inspectStatusReply, statusGuardSettingsOf, type GuardedStatus } from './guard.js';
-import { buildStatusPrompt, isTimeZone, type StatusEntry } from './prompt.js';
+import { buildStatusPrompt, isTimeZone, type OpenCount, type StatusEntry } from './prompt.js';
 import { horizonWindow, isHorizon, type Horizon } from './window.js';
 
 /** What the controller hands over for one status request. */
@@ -23,6 +23,8 @@ export interface StatusInput {
   readonly horizon?: Horizon;
   /** The readable brains that repeat (R-029 D11), with the editions the request is about. Leave out when none does. */
   readonly editions?: readonly StatusEdition[];
+  /** For a check, the brains with facts still open and how many (R-031 D21). Leave out when there are none. */
+  readonly open?: readonly OpenCount[];
 }
 
 export interface StatusOptions {
@@ -69,7 +71,7 @@ export interface StatusDeps {
 // The deep tier thinks before it answers, and thinking counts against the output limit and takes time (2026-12-10).
 export const DEFAULT_STATUS_OPTIONS = Object.freeze({ timeoutMs: 60_000, maxOutputTokens: 8000 });
 
-const INPUT_FIELDS: readonly string[] = Object.freeze(['text', 'entries', 'timeZone', 'horizon', 'editions']);
+const INPUT_FIELDS: readonly string[] = Object.freeze(['text', 'entries', 'timeZone', 'horizon', 'editions', 'open']);
 const OPTION_FIELDS: readonly string[] = Object.freeze(['model', 'tier', 'signal', 'timeoutMs', 'maxOutputTokens', 'maxRequestChars', 'maxEntries', 'maxEntryChars', 'maxTotalChars', 'trace']);
 const NUMBER_OPTIONS: readonly string[] = Object.freeze(['timeoutMs', 'maxOutputTokens', 'maxRequestChars', 'maxEntries', 'maxEntryChars', 'maxTotalChars']);
 const ECHO_LIMIT = 4000;
@@ -146,7 +148,7 @@ async function run(deps: StatusDeps, input: StatusInput, options: StatusOptions 
 
   const prompt = buildStatusPrompt(
     deps.controls.status,
-    { text: input.text, entries: input.entries, now: started, timeZone: input.timeZone ?? 'UTC', ...(input.horizon === undefined ? {} : { horizon: input.horizon }), ...(input.editions === undefined || input.editions.length === 0 ? {} : { editions: input.editions }) },
+    { text: input.text, entries: input.entries, now: started, timeZone: input.timeZone ?? 'UTC', ...(input.horizon === undefined ? {} : { horizon: input.horizon }), ...(input.editions === undefined || input.editions.length === 0 ? {} : { editions: input.editions }), ...(input.open === undefined || input.open.length === 0 ? {} : { open: input.open }) },
     {
       ...(options?.maxRequestChars === undefined ? {} : { maxRequestChars: options.maxRequestChars }),
       ...(options?.maxEntries === undefined ? {} : { maxEntries: options.maxEntries }),

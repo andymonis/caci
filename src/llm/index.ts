@@ -3,7 +3,7 @@
 
 export type { CategoriseEvent, CategoriseInput, CategoriseOptions, CategoryEntry, ContextOptions, ExistingNote, Proposal } from './capabilities/categorise/index.js';
 export { horizonWindow, HORIZONS, isHorizon, isTimeZone } from './capabilities/status/index.js';
-export type { Horizon, HorizonWindow, StatusAnswer, StatusEntry, StatusInput, StatusOptions } from './capabilities/status/index.js';
+export type { Horizon, HorizonWindow, OpenCount, StatusAnswer, StatusEntry, StatusInput, StatusOptions } from './capabilities/status/index.js';
 export { createLlm } from './create-llm.js';
 export { factDateProblems, factDateText, factRange, isDay, isDue, isMonthCategoryId, localDay, MAX_RANGE_DAYS, monthCategoryId, monthName, MONTH_CATEGORY_PREFIX, monthsOf, overlaps, parseFactDate, weekdayOf } from './fact-dates.js';
 export type { DateRange } from './fact-dates.js';

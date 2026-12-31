@@ -458,6 +458,15 @@ export const NO_USAGE: TokenUsage;
 export function occurrenceProblem(edition: Pick<EditionContext, 'repeats' | 'weekday'>, label: unknown): string | undefined;
 
 // @public
+export interface OpenCount {
+    // (undocumented)
+    readonly shown: number;
+    // (undocumented)
+    readonly total: number;
+    readonly where: string;
+}
+
+// @public
 export const overlaps: (a: DateRange, b: DateRange) => boolean;
 
 // @public
@@ -578,6 +587,7 @@ export interface StatusInput {
     readonly editions?: readonly StatusEdition[];
     readonly entries: readonly StatusEntry[];
     readonly horizon?: Horizon;
+    readonly open?: readonly OpenCount[];
     readonly text: string;
     readonly timeZone?: string;
 }
