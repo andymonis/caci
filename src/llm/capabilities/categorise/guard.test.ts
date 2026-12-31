@@ -38,6 +38,7 @@ describe('a good reply', () => {
       },
       rationale: 'It is about a doctor.',
       replaces: [],
+      closes: [],
     });
   });
 

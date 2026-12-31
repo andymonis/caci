@@ -2,7 +2,7 @@ import { err, ok, query, type GraphError, type GraphOptions, type JsonObject, ty
 import { audienceKey } from './audience.js';
 import { levelKey } from './editions.js';
 import { isCurrentFact } from './fact-state.js';
-import { isOpenFact } from '../llm/index.js';
+import { factTypeOf, isOpenFact, typeCategoryId, type FactType } from '../llm/index.js';
 
 // Candidate items (R-014 D7): the existing items of ONE scope that a new note may be replacing. Found by the controller, not the
 // model, with a deterministic word-overlap search, so the model can only ever be shown (and so only ever name) what is here.
@@ -24,6 +24,19 @@ export interface Candidate {
   /** True for an open task, question or payment (R-031 D11): replacing it takes it out of the open index. Not shown to the model. */
   readonly open?: true;
 }
+
+/** An open task, question or payment a new note may settle (R-031 D13): what the model is shown of it, and what decides whether it may. */
+export interface OpenCandidate {
+  readonly id: string;
+  readonly title: string;
+  readonly summary: string;
+  readonly type: FactType;
+  /** Its level in a brain that repeats (R-029), as `levelKey` says it; absent for a fact with none. */
+  readonly level?: string;
+}
+
+/** The most open facts a note is judged against (R-031 D21), newest first. */
+export const MAX_OPEN_SHOWN = 40;
 
 /** A superseded fact that has a key (R-027 D14 b): an earlier value of that key, which a new note must not quietly bring back. */
 export interface EarlierFact {
@@ -216,4 +229,24 @@ export async function readCandidatesAndHistory(adapter: StorageAdapter, graphId:
     history.push({ id: row.id, key: clip(row.data.key, KEY_CLIP), summary: clip(row.data.summary, SUMMARY_CLIP), ...(audience === undefined ? {} : { audience }), ...(level === undefined ? {} : { level }) });
   }
   return ok({ candidates: rankCandidates(note, rows, options), history, counts });
+}
+
+/** The newest facts still open in one graph (R-031 D21), through their index, so an old one is found however many facts were filed since. Writes nothing. */
+export async function readOpenFacts(adapter: StorageAdapter, graphId: string, graphOptions?: GraphOptions): Promise<Result<OpenCandidate[], GraphError>> {
+  const found: OpenCandidate[] = [];
+  let cursor: string | null = null;
+  do {
+    const r = await query(adapter, { version: 1, graphId, from: { partition: 'category', ids: [typeCategoryId('open')] }, traverse: { depth: 1 }, filter: { partition: 'item' }, return: { shape: 'nodes', includeData: true }, page: { limit: PAGE, cursor, order: 'desc' } } as Query, graphOptions);
+    if (!r.ok) return r;
+    if (!('nodes' in r.value)) return err({ code: 'STORAGE_ERROR', message: 'an open facts listing did not return nodes' });
+    for (const node of r.value.nodes) {
+      // the data decides, not the index
+      if (node.partition !== 'item' || !isCurrentFact(node.data) || !isOpenFact(node.data) || found.length >= MAX_OPEN_SHOWN) continue;
+      const level = levelKey(node.data);
+      const text = (name: string, max: number): string => (typeof node.data?.[name] === 'string' ? clip(node.data[name], max) : '');
+      found.push({ id: node.id, title: text('title', TITLE_CLIP), summary: text('summary', SUMMARY_CLIP), type: factTypeOf(node.data), ...(level === undefined ? {} : { level }) });
+    }
+    cursor = found.length >= MAX_OPEN_SHOWN ? null : r.value.nextCursor;
+  } while (cursor !== null);
+  return ok(found);
 }

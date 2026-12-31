@@ -1539,6 +1539,7 @@ export function createCaciController(init: CaciControllerInit): CaciController {
       let circle: Held['circle'];
       let people: FilingPeople | undefined;
       let edition: EditionFiling | undefined;
+      let reader: ResolvedScope['reader'] | undefined; // what this person may read of a circle (R-031 D23)
       // whose change log holds the words of the notes, when this person may read them: as for `source` (R-030 D17)
       let log: LedgerScope | undefined = { kind: 'personal', userId };
       if (parsed.value.kind === 'circle') {
@@ -1546,6 +1547,7 @@ export function createCaciController(init: CaciControllerInit): CaciController {
         const resolved = await scopes.resolve(token, parsed.value, 'capture');
         if (!resolved.ok) return err((resolved.error.code === 'NOT_FOUND' ? await readsOnly(token, parsed.value) : undefined) ?? scopeProblem(resolved.error));
         graphId = resolved.value.graphId;
+        reader = resolved.value.reader;
         circle = Object.freeze({ scope: resolved.value.scope, graphId, provenance: resolved.value.provenance });
         log = resolved.value.whole ? { kind: 'circle', circleId: parsed.value.circleId } : undefined;
         if (resolved.value.visibility !== 'shared') {
@@ -1583,7 +1585,7 @@ export function createCaciController(init: CaciControllerInit): CaciController {
       reserved.set(reservation, userId);
       const usageScope: UsageScope = circle === undefined ? { kind: 'personal' } : { kind: 'circle', circleId: (circle.provenance as { circleId: string }).circleId };
       const call = init.usage?.begin({ userId, capability: 'categorise', scope: usageScope });
-      const proposeOptions = { ...(circle === undefined ? {} : { stamp: { contributedBy: userId } }), ...(people === undefined ? {} : { people }), ...(call === undefined ? {} : { categorise: { trace: call.trace } }), ...(typeof input.timeZone === 'string' ? { timeZone: input.timeZone } : {}), ...(edition === undefined ? {} : { edition }), ...(init.sourceWords !== true || init.ledger === undefined || log === undefined ? {} : { wordsOf: sourceWordsIn(init.ledger, log) }) };
+      const proposeOptions = { ...(circle === undefined ? {} : { stamp: { contributedBy: userId } }), ...(people === undefined ? {} : { people }), ...(reader === undefined ? {} : { reader }), ...(call === undefined ? {} : { categorise: { trace: call.trace } }), ...(typeof input.timeZone === 'string' ? { timeZone: input.timeZone } : {}), ...(edition === undefined ? {} : { edition }), ...(init.sourceWords !== true || init.ledger === undefined || log === undefined ? {} : { wordsOf: sourceWordsIn(init.ledger, log) }) };
       try {
         let made;
         try {

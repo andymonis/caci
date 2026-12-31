@@ -16,11 +16,16 @@ export interface GuardContext {
   readonly requestId?: string;
   /** How many existing notes the model was shown (R-014); the numbers it may name in `replaces` are 1 to this. 0 or absent means none. */
   readonly existingCount?: number;
+  /** How many open facts the model was shown (R-031 D13); the numbers it may name in `closes` are 1 to this. 0 or absent means none. */
+  readonly openCount?: number;
   /** Whether the reply may say who each fact is for (R-030 D11), in `data.for`. */
   readonly audiences?: boolean;
   /** For a brain that repeats (R-029 D5): how, so each fact may be `standing` or name its `occurrence` in this brain's form. */
   readonly edition?: EditionContext;
 }
+
+/** The most open facts one note may settle (R-031 D13). */
+export const MAX_CLOSES = 10;
 
 /** The longest `data.for`: as long as an entry's name may be. */
 export const FOR_MAX_CHARS = 80;
@@ -55,6 +60,8 @@ export interface GuardedReply {
   readonly rationale?: string;
   /** The numbers (1 to the count shown) of the existing notes the reply says the new note replaces, ascending, each once. Empty for none. */
   readonly replaces: readonly number[];
+  /** The numbers (1 to the count shown) of the open facts the reply says the note settles (R-031 D13), ascending, each once. Empty for none. */
+  readonly closes: readonly number[];
 }
 
 /** The fields the model may set on each operation. Everything else is the controller's. */
@@ -114,11 +121,11 @@ function readValue(output: ModelOutput, maxChars: number): Result<unknown, strin
 }
 
 /** Checks everything about the shape of the reply that depends on the controller, collecting every problem. */
-function checkShape(value: unknown, context: GuardContext, options: Required<GuardOptions>): { problems: string[]; ops: Array<Record<string, unknown>>; rationale?: string; replaces: number[] } {
+function checkShape(value: unknown, context: GuardContext, options: Required<GuardOptions>): { problems: string[]; ops: Array<Record<string, unknown>>; rationale?: string; replaces: number[]; closes: number[] } {
   const problems: string[] = [];
-  const none = { problems, ops: [] as Array<Record<string, unknown>>, replaces: [] as number[] };
+  const none = { problems, ops: [] as Array<Record<string, unknown>>, replaces: [] as number[], closes: [] as number[] };
   if (!isObject(value)) return { ...none, problems: ['the reply must be a JSON object like {"ops": [...], "rationale": "..."}'] };
-  for (const key of Object.keys(value)) if (key !== 'ops' && key !== 'rationale' && key !== 'replaces') problems.push(unknownKey('reply', key));
+  for (const key of Object.keys(value)) if (key !== 'ops' && key !== 'rationale' && key !== 'replaces' && key !== 'closes') problems.push(unknownKey('reply', key));
 
   let rationale: string | undefined;
   if ('rationale' in value) {
@@ -127,26 +134,29 @@ function checkShape(value: unknown, context: GuardContext, options: Required<Gua
     else if (value.rationale.trim().length > 0) rationale = value.rationale.trim();
   }
 
-  const replaces: number[] = [];
-  if ('replaces' in value) {
-    const shown = options.maxReplaces > 0 ? (context.existingCount ?? 0) : 0;
-    const list = value.replaces;
-    if (shown === 0) problems.push('replaces: there are no existing notes to replace here; leave it out');
-    else if (!Array.isArray(list)) problems.push('replaces: must be a list of numbers');
+  /** The numbers under `name` of what the model was shown, `shown` of them; every bad one is a problem. */
+  const numbersOf = (name: 'replaces' | 'closes', shown: number, most: number, nothing: string): number[] => {
+    const taken: number[] = [];
+    if (!(name in value)) return taken;
+    const list = value[name];
+    if (shown === 0) problems.push(`${name}: ${nothing}; leave it out`);
+    else if (!Array.isArray(list)) problems.push(`${name}: must be a list of numbers`);
     else {
-      if (list.length > options.maxReplaces) problems.push(`replaces: ${list.length} numbers, over the limit of ${options.maxReplaces}`);
+      if (list.length > most) problems.push(`${name}: ${list.length} numbers, over the limit of ${most}`);
       const seen = new Set<number>();
       list.forEach((n: unknown, i) => {
-        if (typeof n !== 'number' || !Number.isInteger(n) || n < 1 || n > shown) problems.push(`replaces[${i}]: must be a whole number from 1 to ${shown}`);
-        else if (seen.has(n)) problems.push(`replaces[${i}]: ${n} is repeated`);
+        if (typeof n !== 'number' || !Number.isInteger(n) || n < 1 || n > shown) problems.push(`${name}[${i}]: must be a whole number from 1 to ${shown}`);
+        else if (seen.has(n)) problems.push(`${name}[${i}]: ${n} is repeated`);
         else {
           seen.add(n);
-          replaces.push(n);
+          taken.push(n);
         }
       });
     }
-  }
-  replaces.sort((a, b) => a - b);
+    return taken.sort((a, b) => a - b);
+  };
+  const replaces = numbersOf('replaces', options.maxReplaces > 0 ? (context.existingCount ?? 0) : 0, options.maxReplaces, 'there are no existing notes to replace here');
+  const closes = numbersOf('closes', context.openCount ?? 0, MAX_CLOSES, 'nothing here is still open');
 
   if (!Array.isArray(value.ops)) return { ...none, problems: [...problems, 'ops: must be a list of operations'] };
   const ops = value.ops.map(withoutNullDate);
@@ -206,7 +216,7 @@ function checkShape(value: unknown, context: GuardContext, options: Required<Gua
     for (const fact of facts) if (!linked.has(fact)) problems.push(`the fact ${JSON.stringify(fact)} has no link to a category`);
   }
   if (links === 0) problems.push('there must be at least one link from the note to a category');
-  return { problems, ops: ops as Array<Record<string, unknown>>, replaces, ...(rationale === undefined ? {} : { rationale }) };
+  return { problems, ops: ops as Array<Record<string, unknown>>, replaces, closes, ...(rationale === undefined ? {} : { rationale }) };
 }
 
 /**
@@ -223,7 +233,7 @@ export function inspectReply(output: ModelOutput, context: GuardContext, options
     const settings = options;
     const raw = readValue(output, settings.maxOutputChars);
     if (!raw.ok) return raw;
-    const { problems, ops, rationale, replaces } = checkShape(raw.value, context, settings);
+    const { problems, ops, rationale, replaces, closes } = checkShape(raw.value, context, settings);
     if (problems.length > 0) return err(problems);
 
     const parsed = parseMutation(
@@ -241,7 +251,7 @@ export function inspectReply(output: ModelOutput, context: GuardContext, options
       const path = parsed.error.path?.length ? `${parsed.error.path.join('.')}: ` : '';
       return err([`${path}${parsed.error.message}`]);
     }
-    return ok({ mutation: parsed.value, replaces, ...(rationale === undefined ? {} : { rationale }) });
+    return ok({ mutation: parsed.value, replaces, closes, ...(rationale === undefined ? {} : { rationale }) });
   } catch {
     return err(['the reply could not be read']);
   }

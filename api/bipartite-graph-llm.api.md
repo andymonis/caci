@@ -50,6 +50,7 @@ export interface CategoriseInput {
     readonly existing?: readonly ExistingNote[];
     readonly graphId: string;
     readonly itemId: string;
+    readonly open?: readonly OpenFact[];
     // (undocumented)
     readonly requestId?: string;
     readonly text: string;
@@ -79,6 +80,7 @@ export interface CategoriseSettings {
     readonly audienceRules: string;
     // (undocumented)
     readonly categoryNameMaxChars: number;
+    readonly closeRules: string;
     // (undocumented)
     readonly descriptions: {
         readonly title: string;
@@ -467,6 +469,15 @@ export interface OpenCount {
 }
 
 // @public
+export interface OpenFact {
+    readonly edition?: string;
+    // (undocumented)
+    readonly text: string;
+    // (undocumented)
+    readonly type: FactType;
+}
+
+// @public
 export const overlaps: (a: DateRange, b: DateRange) => boolean;
 
 // @public
@@ -487,6 +498,7 @@ export function parseTemplate(file: string, source: unknown, rules: TemplateRule
 // @public
 export interface Proposal {
     readonly attempts: 1 | 2;
+    readonly closes: readonly number[];
     readonly model: string;
     // Warning: (ae-forgotten-export) The symbol "GuardedReply" needs to be exported by the entry point index.d.ts
     readonly mutation: GuardedReply['mutation'];
@@ -747,7 +759,7 @@ export function withTidyType<T extends Record<string, unknown>>(data: T): T;
 
 // Warnings were encountered during analysis:
 //
-// dist/llm/controls/settings.d.ts:78:5 - (ae-forgotten-export) The symbol "Range" needs to be exported by the entry point index.d.ts
+// dist/llm/controls/settings.d.ts:80:5 - (ae-forgotten-export) The symbol "Range" needs to be exported by the entry point index.d.ts
 // dist/llm/model-client.d.ts:55:5 - (ae-forgotten-export) The symbol "JsonValue" needs to be exported by the entry point index.d.ts
 // dist/llm/trace.d.ts:26:5 - (ae-forgotten-export) The symbol "PromptParts" needs to be exported by the entry point index.d.ts
 

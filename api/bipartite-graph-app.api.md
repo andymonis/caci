@@ -359,6 +359,9 @@ export interface Link {
 export function madeAt(id: string, data: JsonObject | undefined): number;
 
 // @public
+export const MAX_OPEN_SHOWN = 40;
+
+// @public
 export interface NamedPerson {
     readonly handles: readonly string[];
     // (undocumented)
@@ -380,6 +383,19 @@ export interface Normalisers {
 
 // @public
 export const normaliseText: InputNormaliser<TextInput>;
+
+// @public
+export interface OpenCandidate {
+    // (undocumented)
+    readonly id: string;
+    readonly level?: string;
+    // (undocumented)
+    readonly summary: string;
+    // (undocumented)
+    readonly title: string;
+    // (undocumented)
+    readonly type: FactType;
+}
 
 // @public
 export function parseInput(value: unknown): Result<Input, AppError>;
@@ -468,6 +484,7 @@ export interface ProposeOptions {
     readonly categorise?: CategoriseOptions;
     readonly edition?: EditionFiling;
     readonly people?: FilingPeople;
+    readonly reader?: (adapter: StorageAdapter) => StorageAdapter;
     readonly stamp?: {
         readonly contributedBy: string;
     };
@@ -487,6 +504,9 @@ export function readCandidatesAndHistory(adapter: StorageAdapter, graphId: strin
     history: EarlierFact[];
     counts: ReadonlyMap<string, number>;
 }, GraphError>>;
+
+// @public
+export function readOpenFacts(adapter: StorageAdapter, graphId: string, graphOptions?: GraphOptions): Promise<Result<OpenCandidate[], GraphError>>;
 
 // @public
 export interface Removed {

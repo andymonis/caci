@@ -1,6 +1,6 @@
 import { err, ok, parseMutation, query, write, type GraphError, type GraphOptions, type JsonValue, type Mutation, type Result, type StorageAdapter, type WriteOutput } from '../graph_store/index.js';
-import { canBeClosed, FACT_TYPES, factEditionProblems, factTypeOf, isClosedFact, isDay, isFactType, type FactType, isIndexCategoryId, isTimeZone, localDay, type CategoriseOptions, type Llm, type LlmError } from '../llm/index.js';
-import { readCandidatesAndHistory, wordsOf, type Candidate, type CandidateOptions, type EarlierFact } from './candidates.js';
+import { canBeClosed, FACT_TYPES, factEditionProblems, factTypeOf, isClosedFact, isDay, isFactType, type FactType, isIndexCategoryId, isTimeZone, localDay, type CategoriseOptions, type Llm, type LlmError, type OpenFact } from '../llm/index.js';
+import { readCandidatesAndHistory, readOpenFacts, wordsOf, type Candidate, type CandidateOptions, type EarlierFact, type OpenCandidate } from './candidates.js';
 import { audienceKey, chooseAudiences, describeAudiences, takeFor, withAudiences, type FactAudienceChoice, type FilingPeople } from './audience.js';
 import { describeConflicts, findConflicts, keepCurrent, proposedFacts } from './conflicts.js';
 import { appError, type AppError } from './errors.js';
@@ -74,6 +74,8 @@ export interface ProposeOptions {
    * offered without words, as when this is left out.
    */
   readonly wordsOf?: (ids: readonly string[]) => Promise<ReadonlyMap<string, string>>;
+  /** What the person filing may read (R-031 D21, D23): the open facts shown to the model are read through it. Left out, all of the brain. */
+  readonly reader?: (adapter: StorageAdapter) => StorageAdapter;
 }
 
 /** What a successful approval returns. */
@@ -211,12 +213,21 @@ interface Draft extends Pick<NewProposal, 'id' | 'graphId' | 'itemId' | 'note' |
   readonly asserted: boolean;
   readonly mutation: Mutation;
   readonly replaced: readonly Candidate[];
+  /** The open facts the model says this note settles (R-031 D13), as they were when it was asked. */
+  readonly settles: readonly OpenCandidate[];
   readonly candidates: readonly Candidate[];
   readonly history: readonly EarlierFact[];
   /** How the brain repeats (R-029), when it does. */
   readonly edition?: EditionFiling;
   /** The yearly editions the note itself would start (R-029 D7): a person may move a fact to one of these, or one the brain has. */
   readonly offered?: readonly string[];
+}
+
+/** An open fact as the model is shown it: 40 of these stay well inside the prompt's limit. */
+const OPEN_TEXT_CHARS = 200;
+function openShown(f: OpenCandidate): OpenFact {
+  const edition = f.level?.startsWith('edition:') === true ? f.level.slice('edition:'.length) : undefined;
+  return { text: [...(f.summary || f.title)].slice(0, OPEN_TEXT_CHARS).join(''), type: f.type, ...(edition === undefined ? {} : { edition }) };
 }
 
 /** The ids of the items and categories a mutation touches, each once. */
@@ -428,6 +439,10 @@ export function createController(init: ControllerInit): Controller {
       const shownCategories = ordered.slice(0, settings.maxCategories);
       const categoriesCapped = read.value.capped || ordered.length > settings.maxCategories;
 
+      // what is still open here, which the note may settle though they share no word (R-031 D13, D21)
+      const stillOpen = await readOpenFacts(options?.reader?.(adapter) ?? adapter, graphId, graphOptions);
+      if (!stillOpen.ok) return graph(stillOpen.error);
+
       let words: ReadonlyMap<string, string> = new Map();
       if (options?.wordsOf !== undefined && candidates.length > 0) {
         try {
@@ -444,7 +459,7 @@ export function createController(init: ControllerInit): Controller {
       const id = proposalIds();
       const itemId = itemIds();
       const proposed = await llm.categorise(
-        { text: forModel, graphId, itemId, requestId: id, categories: shownCategories, existing: candidates.map((c) => ({ title: c.title, summary: c.summary, ...(c.key === undefined ? {} : { key: c.key }), ...wordsFor(c) })), ...todayOf(now(), options?.timeZone), ...(options?.people === undefined ? {} : { audiences: true }), ...(options?.edition === undefined ? {} : { edition: { repeats: options.edition.repeats, current: options.edition.current, ...(options.edition.weekday === undefined ? {} : { weekday: options.edition.weekday }) } }) },
+        { text: forModel, graphId, itemId, requestId: id, categories: shownCategories, existing: candidates.map((c) => ({ title: c.title, summary: c.summary, ...(c.key === undefined ? {} : { key: c.key }), ...wordsFor(c) })), ...(stillOpen.value.length === 0 ? {} : { open: stillOpen.value.map(openShown) }), ...todayOf(now(), options?.timeZone), ...(options?.people === undefined ? {} : { audiences: true }), ...(options?.edition === undefined ? {} : { edition: { repeats: options.edition.repeats, current: options.edition.current, ...(options.edition.weekday === undefined ? {} : { weekday: options.edition.weekday }) } }) },
         options?.categorise,
       );
       if (!proposed.ok) return err({ source: 'llm', error: proposed.error });
@@ -470,6 +485,7 @@ export function createController(init: ControllerInit): Controller {
         id, graphId, itemId, asserted, mutation, candidates, history,
         note: note.value,
         replaced: proposed.value.replaces.map((n) => candidates[n - 1] as Candidate),
+        settles: proposed.value.closes.map((n) => stillOpen.value[n - 1] as OpenCandidate),
         ...(rationale === undefined ? {} : { rationale }),
         usage, model, attempts,
         context: { categoriesRead: shownCategories.length, capped: categoriesCapped },

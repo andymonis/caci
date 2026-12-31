@@ -7,10 +7,10 @@ import type { ModelMessage } from '../../model-client.js';
 import { escapeForBlock } from '../../text-blocks.js';
 import { isDay, weekdayOf } from '../../fact-dates.js';
 import { editionContextProblem, editionLine, occurrencePattern, type EditionContext } from '../../fact-editions.js';
-import { FACT_TYPES } from '../../fact-types.js';
+import { FACT_TYPES, isFactType, type FactType } from '../../fact-types.js';
 import type { PromptParts } from '../../trace.js';
 import { CATEGORISE_OPS, type AllowedOp } from './context.js';
-import { FOR_MAX_CHARS } from './guard.js';
+import { FOR_MAX_CHARS, MAX_CLOSES } from './guard.js';
 
 /** What the controller hands over for one note. The note's item id is minted by the controller, never chosen by the model. */
 export interface PromptInput {
@@ -31,6 +31,19 @@ export interface PromptInput {
   readonly audiences?: boolean;
   /** For a brain that repeats (R-029 D5): how, and this note's edition. Each fact may then say it is standing or name its edition. */
   readonly edition?: EditionContext;
+  /**
+   * What is still open in this brain (R-031 D13, D21), as the controller found it. The model sees it numbered from 1 in an `<open>` block and
+   * may name some of those numbers in `closes`; it never sees their ids. Leave out or empty for none, and the prompt is as it was.
+   */
+  readonly open?: readonly OpenFact[];
+}
+
+/** One fact still to be done, answered or paid, as the categoriser is shown it. */
+export interface OpenFact {
+  readonly text: string;
+  readonly type: FactType;
+  /** In a brain that repeats: the one edition it is about, by its label. */
+  readonly edition?: string;
 }
 
 /** One already-filed note, as the categoriser is shown it. */
@@ -179,15 +192,21 @@ export function existingLines(existing: readonly ExistingNote[]): string {
     .join('\n');
 }
 
+/** What is still open, one numbered line each: `[1] task: A coach needs to be found (edition 2027)`. */
+export function openLines(open: readonly OpenFact[]): string {
+  return open.map((f, i) => `[${i + 1}] ${f.type}: ${oneLine(f.text) || '(no text)'}${f.edition === undefined ? '' : ` (edition ${oneLine(f.edition)})`}`).join('\n');
+}
+
 /**
  * The two blocks of the user message: the category context (part 2) and the note (part 1), each escaped, in its own block. When there
  * are existing notes, their block follows the categories inside the same part, so the template and the three parts do not change.
  */
-export function userBlocks(context: string, text: string, existing: readonly ExistingNote[] = [], today?: string, edition?: EditionContext): { readonly contextBlock: string; readonly requestBlock: string } {
+export function userBlocks(context: string, text: string, existing: readonly ExistingNote[] = [], today?: string, edition?: EditionContext, open: readonly OpenFact[] = []): { readonly contextBlock: string; readonly requestBlock: string } {
   // R-028 D5: today's date, written by the controller (never by a person), before the categories; absent, the message is as before.
   // R-029 D11: how the brain repeats and this note's edition, likewise written by code, after it.
   const categories = `${today === undefined ? '' : `<today>\n${today}, a ${weekdayOf(today)}\n</today>\n`}${edition === undefined ? '' : `<edition>\n${editionLine(edition)}\n</edition>\n`}<categories>\n${escapeForBlock(context)}\n</categories>`;
-  const contextBlock = existing.length === 0 ? categories : `${categories}\n<existing>\n${escapeForBlock(existingLines(existing))}\n</existing>`;
+  const withExisting = existing.length === 0 ? categories : `${categories}\n<existing>\n${escapeForBlock(existingLines(existing))}\n</existing>`;
+  const contextBlock = open.length === 0 ? withExisting : `${withExisting}\n<open>\n${escapeForBlock(openLines(open))}\n</open>`;
   return { contextBlock, requestBlock: `<note>\n${escapeForBlock(text)}\n</note>` };
 }
 
@@ -203,7 +222,7 @@ type Json = Record<string, unknown>;
  * cannot drift from it: the same operation definitions, narrowed to the allowed operations and
  * with the fields the model may not choose removed.
  */
-export function buildOutputSchema(settings: CategoriseSettings, allowedOps: readonly AllowedOp[], maxOps: number, existingCount = 0, audiences = false, edition?: EditionContext): Result<JsonObject, LlmError> {
+export function buildOutputSchema(settings: CategoriseSettings, allowedOps: readonly AllowedOp[], maxOps: number, existingCount = 0, audiences = false, edition?: EditionContext, openCount = 0): Result<JsonObject, LlmError> {
   const full = structuredClone(mutationJsonSchema()) as Json;
   const variants = ((full.properties as Json | undefined)?.ops as Json | undefined)?.items as Json | undefined;
   const all = variants?.oneOf;
@@ -237,6 +256,7 @@ export function buildOutputSchema(settings: CategoriseSettings, allowedOps: read
       ...(existingCount > 0 && settings.maxReplaces > 0
         ? { replaces: { type: 'array', items: { type: 'integer', minimum: 1, maximum: existingCount }, maxItems: Math.min(settings.maxReplaces, existingCount), uniqueItems: true } }
         : {}),
+      ...(openCount > 0 ? { closes: { type: 'array', items: { type: 'integer', minimum: 1, maximum: openCount }, maxItems: Math.min(MAX_CLOSES, openCount), uniqueItems: true } } : {}),
     },
     required: ['ops'],
     additionalProperties: false,
@@ -246,7 +266,7 @@ export function buildOutputSchema(settings: CategoriseSettings, allowedOps: read
 
 function check(input: unknown, options: unknown): LlmError | undefined {
   if (!isObject(input)) return llmError('CONFIG', 'prompt input: must be an object like { text, context, itemId }');
-  const { text, context, itemId, existing, today, audiences, edition, ...extra } = input;
+  const { text, context, itemId, existing, today, audiences, edition, open, ...extra } = input;
   if (audiences !== undefined && typeof audiences !== 'boolean') return llmError('CONFIG', 'prompt input.audiences: must be true or false');
   const editionProblem = edition === undefined ? undefined : editionContextProblem(edition);
   if (editionProblem !== undefined) return llmError('CONFIG', `prompt input.edition: ${editionProblem}`);
@@ -262,6 +282,12 @@ function check(input: unknown, options: unknown): LlmError | undefined {
     if (!Array.isArray(existing)) return llmError('CONFIG', 'prompt input.existing: must be a list of { title, summary }');
     for (const [i, note] of existing.entries()) {
       if (!isObject(note) || typeof note.title !== 'string' || typeof note.summary !== 'string' || Object.keys(note).some((k) => k !== 'title' && k !== 'summary' && k !== 'key' && k !== 'words') || (note.key !== undefined && typeof note.key !== 'string') || (note.words !== undefined && typeof note.words !== 'string')) return llmError('CONFIG', `prompt input.existing[${i}]: must be { title, summary } (both text) and optionally a text key and words`);
+    }
+  }
+  if (open !== undefined) {
+    if (!Array.isArray(open) || open.length > 100) return llmError('CONFIG', 'prompt input.open: must be a list of at most 100 { text, type }');
+    for (const [i, f] of open.entries()) {
+      if (!isObject(f) || typeof f.text !== 'string' || !isFactType(f.type) || (f.edition !== undefined && typeof f.edition !== 'string') || Object.keys(f).some((k) => k !== 'text' && k !== 'type' && k !== 'edition')) return llmError('CONFIG', `prompt input.open[${i}]: must be an object like { text, type, edition? }`);
     }
   }
   if (options !== undefined) {
@@ -293,14 +319,19 @@ export function buildPrompt(controls: CategoriseControls, input: PromptInput, op
     const given = input.existing ?? [];
     const existingChars = given.reduce((n, note) => n + note.title.length + note.summary.length, 0);
     if (existingChars > settings.maxContextChars) return bad('prompt input.existing', `the existing notes are ${existingChars} characters, over the limit of ${settings.maxContextChars}`);
+    const open = input.open ?? [];
+    const openChars = open.reduce((n, f) => n + f.text.length, 0);
+    if (openChars > settings.maxContextChars) return bad('prompt input.open', `the open facts are ${openChars} characters, over the limit of ${settings.maxContextChars}`);
     const existing = withSourceWords(given, controls.settings.maxSourceChars, settings.maxContextChars - existingChars);
-    const schema = buildOutputSchema(controls.settings, CATEGORISE_OPS, settings.maxOps, existing.length, input.audiences === true, input.edition);
+    const schema = buildOutputSchema(controls.settings, CATEGORISE_OPS, settings.maxOps, existing.length, input.audiences === true, input.edition, open.length);
     if (!schema.ok) return schema;
     const rules = buildSystemPrompt(controls, input.itemId, CATEGORISE_OPS, settings.maxOps);
     const withAudiences = input.audiences === true ? `${rules.trimEnd()}\n\nWho each fact is for\n${controls.settings.audienceRules}` : rules;
     const withEdition = input.edition === undefined ? withAudiences : `${withAudiences.trimEnd()}\n\nStanding facts and editions\n${controls.settings.editionRules}`;
-    const system = existing.some((note) => note.words !== undefined) ? `${withEdition.trimEnd()}\n\nThe words of earlier notes\n${controls.settings.sourceRules}` : withEdition;
-    const blocks = userBlocks(input.context, input.text, existing, input.today, input.edition);
+    // R-031 D13: with nothing open the instructions are exactly as before
+    const withOpen = open.length === 0 ? withEdition : `${withEdition.trimEnd()}\n\nWhat is still open\n${controls.settings.closeRules}\nIn the reply, "closes" comes last: the numbers (from <open>) of what this note settles, at most ${MAX_CLOSES}. Leave it out when there are none.`;
+    const system = existing.some((note) => note.words !== undefined) ? `${withOpen.trimEnd()}\n\nThe words of earlier notes\n${controls.settings.sourceRules}` : withOpen;
+    const blocks = userBlocks(input.context, input.text, existing, input.today, input.edition, open);
     return ok({
       system,
       messages: [{ role: 'user', content: renderTemplate(controls.frame, blocks) }],

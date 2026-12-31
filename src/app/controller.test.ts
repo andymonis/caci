@@ -197,10 +197,10 @@ describe('propose: graph options', () => {
     expect(client.callCount).toBe(0);
   });
 
-  it('reach the read of which ids exist (a short id limit refuses the minted id there, after the model has answered)', async () => {
+  it('reach the read of what is still open (a short id limit refuses its index there, before the model is asked)', async () => {
     const { controller, client } = await setup({ existing: EXISTING, init: { graphOptions: { limits: { maxIdLength: 5 } } } });
     expect(await controller.propose('notes', NOTE)).toMatchObject({ ok: false, error: { source: 'graph', error: { code: 'VALIDATION_ERROR' } } });
-    expect(client.callCount).toBe(1);
+    expect(client.callCount).toBe(0);
   });
 });
 
