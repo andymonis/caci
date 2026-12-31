@@ -45,6 +45,16 @@ describe('the request sent to the provider', () => {
     });
   });
 
+  it('sends the effort when one is asked for, beside the schema or alone, and refuses an unknown one unsent (T-500)', async () => {
+    const p = ok200('{}');
+    await make(p).complete(request({ effort: 'medium' }));
+    expect(p.seen[0]?.body.output_config).toEqual({ effort: 'medium' });
+    await make(p).complete(request({ effort: 'low', outputSchema: { type: 'object' } }));
+    expect(p.seen[1]?.body.output_config).toMatchObject({ effort: 'low', format: { type: 'json_schema' } });
+    expect(await make(p).complete(request({ effort: 'lots' as never }))).toMatchObject({ ok: false, error: { code: 'CONFIG' } });
+    expect(p.seen).toHaveLength(2);
+  });
+
   it('names the model on every request: there is no default', async () => {
     const p = ok200();
     const client = make(p);

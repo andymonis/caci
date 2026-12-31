@@ -7,7 +7,7 @@
 //
 // The key is read here, from the environment, and handed to the client; it is never printed.
 
-import { createLlm } from '../dist/llm/index.js';
+import { createLlm, createLlmConfig } from '../dist/llm/index.js';
 import { defaultControlsDir, loadControlsFolder, loadModels } from '../dist/service/controls-files.js';
 import { createAnthropicClient, readAnthropicKey } from '../dist/llm/anthropic/index.js';
 
@@ -42,8 +42,8 @@ if (!models.ok) {
   console.error(`The models are not valid:\n${models.error.map((p) => `  - ${p}`).join('\n')}`);
   process.exit(1);
 }
-const llm = createLlm({ client: createAnthropicClient({ apiKey: key.value }), controls: controls.value, config: models.value });
-console.log(`Sending one sample note to Anthropic${model ? ` (model ${model})` : tier ? ` (tier ${tier})` : ` (${models.value.capabilities.categorise.model}, from controls/models.json)`}...`);
+const llm = createLlm({ client: createAnthropicClient({ apiKey: key.value }), controls: controls.value, config: createLlmConfig({ capabilities: models.value }).value });
+console.log(`Sending one sample note to Anthropic${model ? ` (model ${model})` : tier ? ` (tier ${tier})` : ` (${models.value.categorise.model}, from controls/models.json)`}...`);
 
 const started = Date.now();
 const result = await llm.categorise(

@@ -13,8 +13,12 @@ export type ModelTier = (typeof MODEL_TIERS)[number];
 export const CAPABILITIES = ['categorise', 'status'] as const;
 export type Capability = (typeof CAPABILITIES)[number];
 
-/** A capability uses either a tier (resolved through the tier table) or one exact model id. */
-export type CapabilityRoute = { readonly tier: ModelTier } | { readonly model: string };
+/** How much a model thinks before it answers. More is slower and costs more, and counts toward the output limit. */
+export const EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'] as const;
+export type Effort = (typeof EFFORTS)[number];
+
+/** A capability uses either a tier (resolved through the tier table) or one exact model id. Without an `effort` none is sent, and the model uses its own default. */
+export type CapabilityRoute = ({ readonly tier: ModelTier } | { readonly model: string }) & { readonly effort?: Effort };
 
 /** What a caller may give: everything is optional, and anything left out takes its default. */
 export interface LlmConfigInput {
@@ -54,6 +58,7 @@ export interface ModelChoice {
 const bad = (where: string, message: string) => err(llmError('CONFIG', `${where}: ${message}`));
 const isObject = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value);
 const isTier = (value: unknown): value is ModelTier => (MODEL_TIERS as readonly unknown[]).includes(value);
+export const isEffort = (value: unknown): value is Effort => (EFFORTS as readonly unknown[]).includes(value);
 const isCapability = (value: unknown): value is Capability => (CAPABILITIES as readonly unknown[]).includes(value);
 
 /** A model id as providers write them: non-empty, no whitespace or control characters, a sane length. */
@@ -71,10 +76,11 @@ const known = (list: readonly string[]) => `known: ${list.join(', ')}`;
 
 function checkRoute(where: string, route: unknown): LlmError | undefined {
   if (!isObject(route)) return llmError('CONFIG', `${where}: a route must be an object like { tier: "fast" } or { model: "some-model-id" }`);
-  const { tier, model, ...extra } = route;
+  const { tier, model, effort, ...extra } = route;
   const unknownKey = Object.keys(extra)[0];
-  if (unknownKey !== undefined) return llmError('CONFIG', `${where}: unknown field "${unknownKey}" (use tier or model)`);
+  if (unknownKey !== undefined) return llmError('CONFIG', `${where}: unknown field "${unknownKey}" (use tier or model, and effort)`);
   if ((tier === undefined) === (model === undefined)) return llmError('CONFIG', `${where}: give exactly one of tier or model`);
+  if (effort !== undefined && !isEffort(effort)) return llmError('CONFIG', `${where}.effort: unknown effort ${JSON.stringify(effort)} (${known(EFFORTS)})`);
   if (tier !== undefined && !isTier(tier)) return llmError('CONFIG', `${where}.tier: unknown tier ${JSON.stringify(tier)} (${known(MODEL_TIERS)})`);
   if (model !== undefined) {
     const problem = modelIdProblem(model);
@@ -113,8 +119,8 @@ export function createLlmConfig(input?: LlmConfigInput): Result<LlmConfig, LlmEr
         if (!isCapability(name)) return bad('config.capabilities', `unknown capability ${JSON.stringify(name)} (${known(CAPABILITIES)})`);
         const problem = checkRoute(`config.capabilities.${name}`, route);
         if (problem !== undefined) return err(problem);
-        const r = route as { tier?: ModelTier; model?: string };
-        resolvedRoutes[name] = Object.freeze(r.tier !== undefined ? { tier: r.tier } : { model: r.model as string });
+        const r = route as { tier?: ModelTier; model?: string; effort?: Effort };
+        resolvedRoutes[name] = Object.freeze({ ...(r.tier !== undefined ? { tier: r.tier } : { model: r.model as string }), ...(r.effort === undefined ? {} : { effort: r.effort }) });
       }
     }
     return ok(Object.freeze({ tiers: Object.freeze(resolvedTiers), capabilities: Object.freeze(resolvedRoutes) }));
@@ -146,4 +152,9 @@ export function resolveModel(config: LlmConfig, capability: Capability, choice: 
   } catch {
     return bad('config', 'could not be read');
   }
+}
+
+/** The effort for a call: the route's, unless the call chose its own model or tier, which the route's effort was not meant for. */
+export function resolveEffort(config: LlmConfig, capability: Capability, choice: ModelChoice = {}): Effort | undefined {
+  return choice.model !== undefined || choice.tier !== undefined ? undefined : config.capabilities[capability].effort;
 }

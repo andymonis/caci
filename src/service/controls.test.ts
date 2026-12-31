@@ -228,7 +228,7 @@ describe('an edited folder is what the model is told (through a stand-in provide
 
 describe('the models file (T-499)', () => {
   it('a missing or bad models file stops the start, names the file and leaves no data folder behind', async () => {
-    for (const content of [undefined, '{', '{"categorise":"opus 5.6","status":"claude-opus-5-6"}']) {
+    for (const content of [undefined, '{', '{"categorise":{"model":"opus 5.6"},"status":{"model":"claude-opus-5-6"}}']) {
       const data = join(tmp(), 'data');
       const dir = folder();
       rmSync(join(dir, 'models.json'));
@@ -240,14 +240,14 @@ describe('the models file (T-499)', () => {
     }
   });
 
-  it('each job asks the model the file names, Opus 5.6 for one and another for the other', async () => {
+  it('each job asks the model the file names with its effort, medium when none is given', async () => {
     const dir = folder();
-    writeFileSync(join(dir, 'models.json'), '{"categorise":"claude-opus-5-6","status":"claude-haiku-5-5"}');
+    writeFileSync(join(dir, 'models.json'), '{"categorise":{"model":"claude-opus-5-6"},"status":{"model":"claude-haiku-5-5","effort":"low"}}');
     const demo = createDemoModelClient();
     const asked: string[] = [];
-    const service = await startService(baseConfig(join(tmp(), 'data')), { controlsDir: dir, llmClient: { complete: (r) => (asked.push(r.model), demo.complete(r)) } });
+    const service = await startService(baseConfig(join(tmp(), 'data')), { controlsDir: dir, llmClient: { complete: (r) => (asked.push(`${r.model} ${r.effort}`), demo.complete(r)) } });
     try {
-      expect(service.models).toEqual({ categorise: 'claude-opus-5-6', status: 'claude-haiku-5-5' });
+      expect(service.models).toEqual({ categorise: { model: 'claude-opus-5-6', effort: 'medium' }, status: { model: 'claude-haiku-5-5', effort: 'low' } });
       let cookie = '';
       const post = async (path: string, body: unknown): Promise<number> => {
         const r = await fetch(`http://127.0.0.1:${service.port}${path}`, { method: 'POST', headers: { 'content-type': 'application/json', ...(cookie === '' ? {} : { cookie }) }, body: JSON.stringify(body) });
@@ -258,9 +258,9 @@ describe('the models file (T-499)', () => {
       await post('/api/register', { username: 'ann', displayName: 'Ann', password: 'correct horse 7 staple' });
       expect(await post('/api/login', { username: 'ann', password: 'correct horse 7 staple' })).toBe(200);
       expect(await post('/api/capture/propose', { text: 'Medals need to be ordered.' })).toBe(201);
-      expect(asked).toEqual(['claude-opus-5-6']);
+      expect(asked).toEqual(['claude-opus-5-6 medium']);
       expect(await post('/api/status', { text: 'What about the medals?' })).toBe(200);
-      expect(asked).toEqual(['claude-opus-5-6', 'claude-haiku-5-5']);
+      expect(asked).toEqual(['claude-opus-5-6 medium', 'claude-haiku-5-5 low']);
     } finally {
       await service.close();
     }

@@ -23,10 +23,12 @@ export const CAPABILITIES: readonly ["categorise", "status"];
 export type Capability = (typeof CAPABILITIES)[number];
 
 // @public
-export type CapabilityRoute = {
+export type CapabilityRoute = ({
     readonly tier: ModelTier;
 } | {
     readonly model: string;
+}) & {
+    readonly effort?: Effort;
 };
 
 // @public (undocumented)
@@ -226,6 +228,12 @@ export interface EditionContext {
 // @public
 export function editionLine(edition: EditionContext): string;
 
+// @public (undocumented)
+export type Effort = (typeof EFFORTS)[number];
+
+// @public
+export const EFFORTS: readonly ["low", "medium", "high", "xhigh", "max"];
+
 // @public
 export interface ExistingNote {
     readonly key?: string;
@@ -415,6 +423,7 @@ export type ModelOutput = {
 
 // @public
 export interface ModelRequest {
+    readonly effort?: Effort;
     // (undocumented)
     readonly maxOutputTokens: number;
     // (undocumented)
@@ -760,7 +769,7 @@ export function withTidyType<T extends Record<string, unknown>>(data: T): T;
 // Warnings were encountered during analysis:
 //
 // dist/llm/controls/settings.d.ts:80:5 - (ae-forgotten-export) The symbol "Range" needs to be exported by the entry point index.d.ts
-// dist/llm/model-client.d.ts:55:5 - (ae-forgotten-export) The symbol "JsonValue" needs to be exported by the entry point index.d.ts
+// dist/llm/model-client.d.ts:58:5 - (ae-forgotten-export) The symbol "JsonValue" needs to be exported by the entry point index.d.ts
 // dist/llm/trace.d.ts:26:5 - (ae-forgotten-export) The symbol "PromptParts" needs to be exported by the entry point index.d.ts
 
 // (No @packageDocumentation comment for this package)

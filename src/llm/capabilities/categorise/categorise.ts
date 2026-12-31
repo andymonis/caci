@@ -1,6 +1,6 @@
 import { err, ok, type Result } from '../../../graph_store/index.js';
 import type { Controls } from '../../controls/controls.js';
-import { resolveModel, type LlmConfig, type ModelTier } from '../../config.js';
+import { resolveEffort, resolveModel, type LlmConfig, type ModelTier } from '../../config.js';
 import { llmError, type LlmError } from '../../errors.js';
 import { isDay } from '../../fact-dates.js';
 import { editionContextProblem, type EditionContext } from '../../fact-editions.js';
@@ -193,10 +193,12 @@ async function run(
   if (inputProblem !== undefined) return err(inputProblem);
   const settings = { ...DEFAULT_CATEGORISE_OPTIONS, maxOps: limits.maxOps, ...options };
 
-  const model = resolveModel(deps.config, 'categorise', {
+  const choice = {
     ...(settings.model === undefined ? {} : { model: settings.model }),
     ...(settings.tier === undefined ? {} : { tier: settings.tier }),
-  });
+  };
+  const model = resolveModel(deps.config, 'categorise', choice);
+  const effort = resolveEffort(deps.config, 'categorise', choice);
   if (!model.ok) return model;
 
   const context = buildContext({ categories: input.categories, allowedOps: CATEGORISE_OPS }, options?.context);
@@ -231,6 +233,7 @@ async function run(
     try {
       result = await deps.client.complete({
         model: model.value,
+        ...(effort === undefined ? {} : { effort }),
         system: prompt.value.system,
         messages,
         outputSchema: prompt.value.outputSchema,

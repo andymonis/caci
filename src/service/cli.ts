@@ -1,4 +1,5 @@
 import { readAnthropicKey } from '../llm/index.js';
+import type { JobModel } from './controls-files.js';
 import type { ReconcileReport, ScopesResult } from '../scopes/index.js';
 import { parseServiceConfig, type ConfigError } from './config.js';
 import { startService, type RunningService } from './service.js';
@@ -21,6 +22,8 @@ export function describeReconcile(result: ScopesResult<ReconcileReport>): { out?
     err: skipped.length > 0 ? [`Warning: ${skipped.length} circle graphs belong to no circle but were not removed (more than the safety limit); look at the data before removing them.\n`] : [],
   };
 }
+
+const describeModel = (m: JobModel): string => (m.effort === undefined ? m.model : `${m.model} (effort ${m.effort})`);
 
 /**
  * What `npm run serve` does, with the environment and the output passed in so it can be tested:
@@ -54,7 +57,7 @@ export async function serve(env: Readonly<Record<string, string | undefined>>, i
     io.stdout(
       config.value.llm === 'anthropic'
         ? "Model: Anthropic (the real model). Every account's notes, and the names of their categories, are sent to Anthropic, and nothing is anonymised.\n" +
-            `Models (controls/models.json): ${service.models.categorise} files the notes, ${service.models.status} answers.\n`
+            `Models (controls/models.json): ${describeModel(service.models.categorise)} files the notes, ${describeModel(service.models.status)} answers.\n`
         : 'Model: the free demo model. Nothing leaves this machine.\n',
     );
     io.stdout(config.value.allowRegistration ? 'Registration is open: the first account made becomes the admin, so register yourself first.\n' : 'Registration is closed.\n');

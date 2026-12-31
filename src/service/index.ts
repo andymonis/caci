@@ -14,7 +14,7 @@ export type { RestoreIo } from './restore.js';
 export { recoverAdmin, USAGE as RECOVER_USAGE } from './recover.js';
 export type { RecoverIo } from './recover.js';
 export { CHECK_FILES, CHECK_NAMES, defaultControlsDir, loadCheckTexts, loadControlsFolder, loadModels, loadOtherControls, loadPulseText, loadVerbs, MAX_PULSE_CHARS, MAX_VERBS_BYTES, MODELS_FILE } from './controls-files.js';
-export type { CheckName, CheckTexts } from './controls-files.js';
+export type { CheckName, CheckTexts, JobModel, JobModels } from './controls-files.js';
 export { EXPORT_FORMAT, EXPORT_VERSION, exportBrain } from './brain-export.js';
 export type { BrainExport, ExportEntry, ExportFact, ExportPerson, ExportResult, ExportTarget } from './brain-export.js';
 export { EXPORT_USAGE, exportBrainCommand } from './export-command.js';

@@ -264,25 +264,32 @@ describe('loading the models file (T-499)', () => {
       rmSync(dir, { recursive: true, force: true });
     }
   };
-  const both = (model: unknown) => JSON.stringify({ categorise: model, status: 'claude-opus-5-6' });
+  const other = { model: 'claude-opus-5-6', effort: 'high' };
+  const both = (categorise: unknown) => JSON.stringify({ categorise, status: other });
 
-  it('the shipped file loads, and gives each job its model', () => {
-    const r = loadModels(defaultControlsDir());
-    expect(r.ok && r.value.capabilities).toEqual({ categorise: { model: 'claude-opus-5-5' }, status: { model: 'claude-opus-5-5' } });
+  it('the shipped file loads: Opus 5.5 at medium effort for both jobs', () => {
+    const shipped = { model: 'claude-opus-5-5', effort: 'medium' };
+    expect(loadModels(defaultControlsDir())).toEqual({ ok: true, value: { categorise: shipped, status: shipped } });
   });
 
-  it.each(['claude-opus-5-6', 'claude-sonnet-5-5', 'claude-haiku-4-5-20251001'])('accepts %s', (model) => {
-    const r = load(both(model));
-    expect(r.ok && r.value.capabilities.categorise).toEqual({ model });
+  it('effort is medium when left out, any of the five when given, and none for a model that takes none', () => {
+    expect(load(both({ model: 'claude-opus-5-6' }))).toEqual({ ok: true, value: { categorise: { model: 'claude-opus-5-6', effort: 'medium' }, status: other } });
+    for (const effort of ['low', 'medium', 'high', 'xhigh', 'max']) expect(load(both({ model: 'claude-opus-5-6', effort }))).toMatchObject({ ok: true, value: { categorise: { effort } } });
+    for (const effort of ['Medium', 'none', '', 5, null]) expect(load(both({ model: 'claude-opus-5-6', effort })), String(effort)).toEqual({ ok: false, error: ['models.json: the "effort" of "categorise" must be one of low, medium, high, xhigh, max'] });
+    const haiku = 'claude-haiku-4-5-20251001';
+    expect(load(both({ model: haiku }))).toEqual({ ok: true, value: { categorise: { model: haiku }, status: other } });
+    expect(load(both({ model: haiku, effort: 'low' }))).toEqual({ ok: false, error: [`models.json: "categorise": ${haiku} takes no "effort"; leave it out`] });
   });
 
-  it.each(['opus-5.6', 'Claude Opus 5.6', 'claude-opus-5.6', 'claude-opus-5-6 ', 'claude', '', 'deep', 5, null, { model: 'claude-opus-5-6' }])('refuses %j as a model, showing how one is written', (model) => {
-    expect(load(both(model))).toEqual({ ok: false, error: ['models.json: "categorise" must be a model id as Anthropic writes it, for example "claude-opus-5-6"'] });
+  it.each(['opus-5.6', 'Claude Opus 5.6', 'claude-opus-5.6', 'claude-opus-5-6 ', 'claude', '', 'deep', 5, null, undefined])('refuses %j as a model, showing how one is written', (model) => {
+    expect(load(both({ model }))).toEqual({ ok: false, error: ['models.json: the "model" of "categorise" must be a model id as Anthropic writes it, for example "claude-opus-5-6"'] });
   });
 
-  it('a job left out, an unknown one and a file that is not an object are refused by name, all at once', () => {
-    expect(load('{"filing":"claude-opus-5-6","status":"claude-opus-5-6"}')).toEqual({ ok: false, error: ['models.json: unknown field "filing" (known: categorise, status)', 'models.json: "categorise" is missing; it must be a model id as Anthropic writes it, for example "claude-opus-5-6"'] });
-    for (const text of ['[]', 'null', '"x"']) expect(load(text)).toMatchObject({ ok: false, error: [expect.stringContaining('models.json: must be an object')] });
+  it('a job left out, anything unknown and a file that is not an object are refused by name, all at once', () => {
+    const like = 'like { "model": "claude-opus-5-6", "effort": "medium" }';
+    expect(load(JSON.stringify({ filing: other, status: { ...other, speed: 1 } }))).toEqual({ ok: false, error: ['models.json: unknown field "filing" (known: categorise, status)', `models.json: "categorise" is missing, ${like}`, 'models.json: "status" has an unknown field "speed" (known: model, effort)'] });
+    expect(load(both('claude-opus-5-6'))).toEqual({ ok: false, error: [`models.json: "categorise" must be an object, ${like}`] });
+    for (const text of ['[]', 'null', '"x"']) expect(load(text)).toEqual({ ok: false, error: ['models.json: must be an object with "categorise" and "status"'] });
     expect(load('{')).toEqual({ ok: false, error: ['models.json: is not valid JSON'] });
     expect(load(`{${' '.repeat(2000)}}`)).toMatchObject({ ok: false, error: [expect.stringContaining('over the limit of 2000')] });
   });

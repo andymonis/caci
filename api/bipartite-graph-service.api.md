@@ -230,6 +230,21 @@ export type ExportTarget = {
 // @public (undocumented)
 export const isLoopbackAddress: (bind: string) => boolean;
 
+// @public
+export interface JobModel {
+    // Warning: (ae-forgotten-export) The symbol "Effort" needs to be exported by the entry point index.d.ts
+    //
+    // (undocumented)
+    readonly effort?: Effort;
+    // (undocumented)
+    readonly model: string;
+}
+
+// Warning: (ae-forgotten-export) The symbol "Capability" needs to be exported by the entry point index.d.ts
+//
+// @public (undocumented)
+export type JobModels = Readonly<Record<Capability, JobModel>>;
+
 // Warning: (ae-forgotten-export) The symbol "Result" needs to be exported by the entry point index.d.ts
 //
 // @public
@@ -240,10 +255,8 @@ export function loadCheckTexts(dir: string): Result<CheckTexts, readonly string[
 // @public
 export function loadControlsFolder(dir: string): Result<Controls, readonly string[]>;
 
-// Warning: (ae-forgotten-export) The symbol "LlmConfig" needs to be exported by the entry point index.d.ts
-//
 // @public
-export function loadModels(dir: string): Result<LlmConfig, readonly string[]>;
+export function loadModels(dir: string): Result<JobModels, readonly string[]>;
 
 // @public
 export function loadOtherControls(dir: string): Result<CheckTexts, readonly string[]>;
@@ -311,8 +324,7 @@ export interface RunningService {
     readonly dataDir: string;
     // (undocumented)
     readonly host: string;
-    // Warning: (ae-forgotten-export) The symbol "Capability" needs to be exported by the entry point index.d.ts
-    readonly models: Readonly<Record<Capability, string>>;
+    readonly models: JobModels;
     readonly port: number;
 }
 

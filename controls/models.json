@@ -1,4 +1,4 @@
 {
-  "categorise": "claude-opus-5-5",
-  "status": "claude-opus-5-5"
+  "categorise": { "model": "claude-opus-5-5", "effort": "medium" },
+  "status": { "model": "claude-opus-5-5", "effort": "medium" }
 }

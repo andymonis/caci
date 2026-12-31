@@ -1,8 +1,8 @@
-import { modelIdProblem } from './config.js';
+import { EFFORTS, isEffort, modelIdProblem } from './config.js';
 import { llmError, type LlmError } from './errors.js';
 import { editionContextProblem } from './fact-editions.js';
 
-const REQUEST_FIELDS: readonly string[] = Object.freeze(['model', 'system', 'messages', 'outputSchema', 'maxOutputTokens', 'timeoutMs', 'signal', 'meta']);
+const REQUEST_FIELDS: readonly string[] = Object.freeze(['model', 'effort', 'system', 'messages', 'outputSchema', 'maxOutputTokens', 'timeoutMs', 'signal', 'meta']);
 
 const isObject = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value);
 const positiveInteger = (value: unknown): boolean => typeof value === 'number' && Number.isSafeInteger(value) && value >= 1;
@@ -53,6 +53,7 @@ export function checkRequest(request: unknown): LlmError | undefined {
     const modelProblem = modelIdProblem(request.model);
     if (modelProblem !== undefined) return bad('model', modelProblem);
 
+    if (request.effort !== undefined && !isEffort(request.effort)) return bad('effort', `must be one of ${EFFORTS.join(', ')} when given`);
     const { system, messages, outputSchema, maxOutputTokens, timeoutMs, signal } = request;
     if (system !== undefined && typeof system !== 'string') return bad('system', 'must be text when given');
     if (!Array.isArray(messages) || messages.length === 0) return bad('messages', 'must be a non-empty list');

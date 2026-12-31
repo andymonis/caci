@@ -551,9 +551,10 @@ An owner or manager marks a task done, a question answered or a payment request 
 
 ## M1 Models in a file (light spec; asked for by the owner 2026-12-31; T-499)
 
-`controls/models.json` names the exact model for filing (`categorise`) and for answers and checks (`status`), read at start like the other controls: a bad file stops the start, naming it. It ships with Opus 5.5 for both, so nothing changes until it is edited. Opus 5.6 is supported: its stop for a reply that never matched the schema is handled, and it has prices. No setting for effort, no change to the tiers of the library.
+`controls/models.json` names the exact model for filing (`categorise`) and for answers and checks (`status`), read at start like the other controls: a bad file stops the start, naming it. It ships with Opus 5.5 for both, so nothing changes until it is edited. Opus 5.6 is supported: its stop for a reply that never matched the schema is handled, and it has prices. Each job also has an `effort`, how much the model thinks, `medium` unless the file says otherwise (owner, 2026-12-31). No change to the tiers of the library.
 
 - [x] T-499 (R-012) The models file and Opus 5.6 — acceptance: each job asks the model the file names; a missing file, a missing or unknown job and a badly written id stop the start and fail the doctor, by name; the start says which models are used; `schema_enforcement_failed` is an error that may be tried again, never read as an answer; the README says how to change it and what Opus 5.6 keeps
+- [x] T-500 (R-012) How much the model thinks — acceptance: `effort` per job in the models file (low to max), medium when left out, sent with every filing and answer; an unknown one, or one on a model that takes none, stops the start by name; one chosen for a job is not carried to a model chosen for one call
 
 ## O1 The communication log, repeatable tests and saved chats (R-034; T-485 to T-498; planned 2026-12-31, for the owner's review; proposed after Y1 and before Y2)
 

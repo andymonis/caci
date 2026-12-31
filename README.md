@@ -1162,13 +1162,14 @@ The **shape of the reply** and **every check of the guard** (only the operations
 
 ```json
 {
-  "categorise": "claude-opus-5-5",
-  "status": "claude-opus-5-5"
+  "categorise": { "model": "claude-opus-5-5", "effort": "medium" },
+  "status": { "model": "claude-opus-5-5", "effort": "medium" }
 }
 ```
 
-`categorise` files the notes; `status` answers questions and does the checks (the Pulse). Write the exact model id: `claude-opus-5-6`, `claude-opus-5-5`, `claude-sonnet-5-5` or `claude-haiku-5-5`, for example. Then restart the service, which prints the two models it uses. A missing file, a job left out or something that is not a model id stops the start, naming the file, and `npm run doctor` checks it too; an id that is well written but does not exist is only found by the first call, which says the model was not found. On the Pi change it through a commit, as below: a deploy refuses a checkout with local changes. Give a new model its prices in `usage-prices.json`, or its use is listed as unpriced.
+`categorise` files the notes; `status` answers questions and does the checks (the Pulse). Write the exact model id: `claude-opus-5-6`, `claude-opus-5-5`, `claude-sonnet-5-5` or `claude-haiku-5-5`, for example. Then restart the service, which prints the two models it uses. A missing file, a job left out, an unknown effort or something that is not a model id stops the start, naming the file, and `npm run doctor` checks it too; an id that is well written but does not exist is only found by the first call, which says the model was not found. On the Pi change it through a commit, as below: a deploy refuses a checkout with local changes. Give a new model its prices in `usage-prices.json`, or its use is listed as unpriced.
 
+- **`effort` is how much the model thinks before it answers**: `low`, `medium`, `high`, `xhigh` or `max`, and **`medium` if you leave it out**. It is a level, not a time: more is slower and costs more. Each call still has 60 seconds and 8,000 output tokens in all, and thinking counts toward both, so above `medium` a long note or answer may be cut off and fail. Haiku 4.5 takes no effort: leave it out.
 - **It ships with Opus 5.5**, the model every paid run so far measured. Try another on the scenarios before relying on it: `npm run brain-eval` takes `--file-with` and `--answer-with`.
 - **Opus 5.6** costs the same. **Anthropic keeps what is sent to it for 30 days**, which Opus 5.5 does not require; under an agreement for zero retention it is refused. It has not been measured here.
 

@@ -1,4 +1,5 @@
 import type { JsonObject, JsonValue, Result } from '../graph_store/index.js';
+import type { Effort } from './config.js';
 import type { LlmError } from './errors.js';
 import type { TokenUsage } from './usage.js';
 import type { EditionContext } from './fact-editions.js';
@@ -23,6 +24,8 @@ export type ModelMeta =
 export interface ModelRequest {
   /** The model to use, as the provider names it (for example `claude-haiku-4-5-20251001`). */
   readonly model: string;
+  /** How much the model should think. Left out, the model's own default. */
+  readonly effort?: Effort;
   readonly system?: string;
   readonly messages: readonly ModelMessage[];
   /** When set, the reply must be JSON matching this JSON Schema, and is returned parsed. */

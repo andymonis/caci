@@ -12,11 +12,11 @@ import { afterAccountDeletion, createScopeResolver, reconcileCircleGraphs, withC
 import { createSharing } from '../sharing/index.js';
 import { createSqliteCircleStore, createSqliteEditionStore, createSqliteEntryNoteStore, createSqliteEntryStore } from '../circles/sqlite/index.js';
 import { createSqliteAdapter } from '../graph_store/adapters/sqlite/index.js';
-import { createDemoModelClient, createLlm, resolveModel, type Capability, type ModelClient } from '../llm/index.js';
+import { createDemoModelClient, createLlm, createLlmConfig, type ModelClient } from '../llm/index.js';
 import { createUserController } from '../users/index.js';
 import { createSqliteAgentTokenStore, createSqliteSessionStore, createSqliteUserStore } from '../users/sqlite/index.js';
 import type { ServiceConfig } from './config.js';
-import { defaultControlsDir, loadControlsFolder, loadCheckTexts, loadModels, loadVerbs } from './controls-files.js';
+import { defaultControlsDir, loadControlsFolder, loadCheckTexts, loadModels, loadVerbs, type JobModels } from './controls-files.js';
 import { defaultWebDir, WEB_FILE_SPECS } from './web-app.js';
 import { loadWebFiles } from './web-files.js';
 
@@ -28,8 +28,8 @@ export interface RunningService {
   readonly dataDir: string;
   /** The folder the LLM controls were read from (R-012). */
   readonly controlsDir: string;
-  /** The model each job uses when the real model is on (`controls/models.json`, T-499). */
-  readonly models: Readonly<Record<Capability, string>>;
+  /** The model each job uses when the real model is on, and its effort (`controls/models.json`, T-499). */
+  readonly models: JobModels;
   /** Stops listening, then closes both databases. Safe to call twice. */
   close(): Promise<void>;
 }
@@ -88,12 +88,8 @@ export async function startService(config: ServiceConfig, options: ServiceOption
   // and which model does each job (T-499)
   const models = loadModels(controlsDir);
   if (!models.ok) throw new Error(`the models in ${controlsDir} are not valid:\n${models.error.map((p) => `  - ${p}`).join('\n')}`);
-  const modelOf = (job: Capability): string => {
-    const r = resolveModel(models.value, job);
-    if (!r.ok) throw new Error(r.error.message);
-    return r.value;
-  };
-  const modelNames = Object.freeze({ categorise: modelOf('categorise'), status: modelOf('status') });
+  const llmConfig = createLlmConfig({ capabilities: models.value });
+  if (!llmConfig.ok) throw new Error(llmConfig.error.message);
   // the controls must allow at least what the API itself accepts, or a valid request would fail inside the LLM component (R-012 D12)
   const { categorise, status } = controls.value;
   const tooLow = [
@@ -177,7 +173,7 @@ export async function startService(config: ServiceConfig, options: ServiceOption
     };
     const baseUsers = createUserController({ users, sessions, graphAdapter: graphs, config: { allowRegistration: config.allowRegistration }, clock, ...(agentTokens === undefined ? {} : { agentTokens }) });
     const controller = afterAccountDeletion(baseUsers, reconcile); // deleting an account can dissolve a circle, which leaves its graph behind
-    const llm = createLlm({ client, controls: controls.value, config: models.value, now: clock }); // one model component for filing notes and for status updates
+    const llm = createLlm({ client, controls: controls.value, config: llmConfig.value, now: clock }); // one model component for filing notes and for status updates
     const capture = createController({ adapter: graphs, llm, now: clock, onWarning: warn, candidates: controls.value.categorise.settings.maxReplaces > 0 ? {} : false });
     const caci = createCaciController({
       users: controller,
@@ -264,7 +260,7 @@ export async function startService(config: ServiceConfig, options: ServiceOption
     closers.push(() => api.close());
 
     let closing: Promise<void> | undefined;
-    return { port, host: config.bind, dataDir, controlsDir, models: modelNames, close: () => (closing ??= closeAll()) };
+    return { port, host: config.bind, dataDir, controlsDir, models: models.value, close: () => (closing ??= closeAll()) };
   } catch (cause) {
     await closeAll();
     throw cause;

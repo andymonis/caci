@@ -56,7 +56,9 @@ export function createAnthropicClient(options: AnthropicClientOptions): ModelCli
           max_tokens: request.maxOutputTokens,
           messages: request.messages.map((m) => ({ role: m.role, content: m.content })),
           ...(request.system === undefined ? {} : { system: request.system }),
-          ...(schema === undefined ? {} : { output_config: { format: { type: 'json_schema' as const, schema } } }),
+          ...(schema === undefined && request.effort === undefined
+            ? {}
+            : { output_config: { ...(request.effort === undefined ? {} : { effort: request.effort }), ...(schema === undefined ? {} : { format: { type: 'json_schema' as const, schema } }) } }),
         },
         { signal },
       );

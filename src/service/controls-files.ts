@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { err, ok, type Result } from '../graph_store/index.js';
 import { parseVerbs, VERBS_FILE, type Verbs } from '../caci/index.js';
-import { CAPABILITIES, CONTROL_FILES, createLlmConfig, parseControls, type Capability, type Controls, type LlmConfig } from '../llm/index.js';
+import { CAPABILITIES, CONTROL_FILES, createLlmConfig, EFFORTS, parseControls, type Capability, type Controls, type Effort } from '../llm/index.js';
 
 // Reading the controls folder (R-012). The LLM component's controls model is pure and is given the text of the
 // six files; reading them is the service's and the dev tools' job. Exactly the six names are read, each through a
@@ -162,17 +162,29 @@ function readJsonText(dir: string, file: string, maxBytes: number): Result<strin
   }
 }
 
-/** Which model does each job (T-499). */
+/** Which model does each job, and how much it thinks (T-499, T-500). */
 export const MODELS_FILE = 'models.json';
 const MAX_MODELS_BYTES = 2_000;
 /** Anthropic's model ids, the only provider there is: `claude-opus-5-6`, not "opus 5.6". Whether the id exists only a call can tell. */
 const MODEL_ID = /^claude-[a-z0-9]+(-[a-z0-9]+)+$/;
+/** These refuse a request that sets an effort. */
+const NO_EFFORT = /^claude-(haiku|sonnet)-4-5(-|$)/;
+const DEFAULT_EFFORT: Effort = 'medium';
+
+/** The model of one job and its effort; none only for a model that takes none. */
+export interface JobModel {
+  readonly model: string;
+  readonly effort?: Effort;
+}
+export type JobModels = Readonly<Record<Capability, JobModel>>;
+
+const isObject = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value);
 
 /**
- * Reads `controls/models.json` (T-499): the exact model id for each job, `categorise` (filing notes) and `status` (answers and
- * checks), both required and nothing else. Used by the real model only. Every problem names the file; never throws.
+ * Reads `controls/models.json`: for each job, `categorise` (filing notes) and `status` (answers and checks), the exact model id
+ * and optionally its `effort` (medium if left out). Used by the real model only. Every problem names the file; never throws.
  */
-export function loadModels(dir: string): Result<LlmConfig, readonly string[]> {
+export function loadModels(dir: string): Result<JobModels, readonly string[]> {
   const text = readJsonText(dir, MODELS_FILE, MAX_MODELS_BYTES);
   if (!text.ok) return text;
   let given: unknown;
@@ -181,18 +193,32 @@ export function loadModels(dir: string): Result<LlmConfig, readonly string[]> {
   } catch {
     return err([`${MODELS_FILE}: is not valid JSON`]);
   }
-  if (typeof given !== 'object' || given === null || Array.isArray(given)) return err([`${MODELS_FILE}: must be an object like { "categorise": "claude-opus-5-5", "status": "claude-opus-5-5" }`]);
-  const entries = new Map<string, unknown>(Object.entries(given));
-  const problems = [...entries.keys()].filter((k) => !(CAPABILITIES as readonly string[]).includes(k)).map((k) => `${MODELS_FILE}: unknown field ${JSON.stringify(k)} (known: ${CAPABILITIES.join(', ')})`);
-  const routes: Partial<Record<Capability, { model: string }>> = {};
+  if (!isObject(given)) return err([`${MODELS_FILE}: must be an object with "${CAPABILITIES.join('" and "')}"`]);
+  const jobs = new Map(Object.entries(given));
+  const problems: string[] = [];
+  const bad = (message: string): void => void problems.push(`${MODELS_FILE}: ${message}`);
+  for (const key of jobs.keys()) if (!(CAPABILITIES as readonly string[]).includes(key)) bad(`unknown field ${JSON.stringify(key)} (known: ${CAPABILITIES.join(', ')})`);
+  const routes: Partial<Record<Capability, JobModel>> = {};
   for (const job of CAPABILITIES) {
-    const model = entries.get(job);
-    if (typeof model === 'string' && model.length <= 100 && MODEL_ID.test(model)) routes[job] = { model };
-    else problems.push(`${MODELS_FILE}: "${job}" ${model === undefined ? 'is missing; it' : ''} must be a model id as Anthropic writes it, for example "claude-opus-5-6"`.replace('  ', ' '));
+    const entry = jobs.get(job);
+    if (!isObject(entry)) {
+      bad(`"${job}" ${entry === undefined ? 'is missing' : 'must be an object'}, like { "model": "claude-opus-5-6", "effort": "medium" }`);
+      continue;
+    }
+    const { model, effort, ...extra } = entry;
+    for (const key of Object.keys(extra)) bad(`"${job}" has an unknown field ${JSON.stringify(key)} (known: model, effort)`);
+    if (typeof model !== 'string' || model.length > 100 || !MODEL_ID.test(model)) {
+      bad(`the "model" of "${job}" must be a model id as Anthropic writes it, for example "claude-opus-5-6"`);
+      continue;
+    }
+    const known = EFFORTS.find((e) => e === effort);
+    if (effort !== undefined && known === undefined) bad(`the "effort" of "${job}" must be one of ${EFFORTS.join(', ')}`);
+    else if (effort !== undefined && NO_EFFORT.test(model)) bad(`"${job}": ${model} takes no "effort"; leave it out`);
+    else routes[job] = Object.freeze(NO_EFFORT.test(model) ? { model } : { model, effort: known ?? DEFAULT_EFFORT });
   }
   if (problems.length > 0) return err(problems);
   const config = createLlmConfig({ capabilities: routes });
-  return config.ok ? config : err([`${MODELS_FILE}: ${config.error.message}`]);
+  return config.ok ? ok(Object.freeze({ ...routes }) as JobModels) : err([`${MODELS_FILE}: ${config.error.message}`]);
 }
 
 /**

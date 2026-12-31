@@ -729,3 +729,6 @@ Opus 5.5, one repeat, $1.91 of $2, in `brain-eval-results/y2-paid-2026-12-31/`. 
 
 ## 2026-12-31 Models in a file, and Opus 5.6 (T-499, owner)
 `controls/models.json` names an exact model per job, not a tier: one line to read and one to change. It ships with Opus 5.5, as every paid run measured that; **Opus 5.6 is supported but not measured or called yet.** It costs the same but needs Anthropic's 30-day retention, which matters for the family's notes, so switching is the owner's choice. New in it: a reply can stop with `schema_enforcement_failed`, which SDK 0.131.0 does not type.
+
+## 2026-12-31 Effort is set, medium by default (T-500, owner)
+None was sent before, so each model used its own default: medium on Opus 5.5 and 5.6, but high on Sonnet 5.5. Now the service always sends it, medium unless `controls/models.json` says otherwise, so **nothing changes for Opus 5.5 and the paid runs still stand**. The evaluation tools still send none.

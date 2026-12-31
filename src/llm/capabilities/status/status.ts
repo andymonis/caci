@@ -1,6 +1,6 @@
 import type { StatusEdition } from '../../fact-editions.js';
 import { err, ok, type Result } from '../../../graph_store/index.js';
-import { resolveModel, type LlmConfig, type ModelTier } from '../../config.js';
+import { resolveEffort, resolveModel, type LlmConfig, type ModelTier } from '../../config.js';
 import { llmError, type LlmError } from '../../errors.js';
 import type { ModelClient, ModelMessage, ModelOutput, ModelResponse } from '../../model-client.js';
 import { rejectionError } from '../../text-blocks.js';
@@ -140,10 +140,12 @@ async function run(deps: StatusDeps, input: StatusInput, options: StatusOptions 
   if (inputProblem !== undefined) return err(inputProblem);
   const settings = { ...DEFAULT_STATUS_OPTIONS, ...options };
 
-  const model = resolveModel(deps.config, 'status', {
+  const choice = {
     ...(settings.model === undefined ? {} : { model: settings.model }),
     ...(settings.tier === undefined ? {} : { tier: settings.tier }),
-  });
+  };
+  const model = resolveModel(deps.config, 'status', choice);
+  const effort = resolveEffort(deps.config, 'status', choice);
   if (!model.ok) return model;
 
   const prompt = buildStatusPrompt(
@@ -177,6 +179,7 @@ async function run(deps: StatusDeps, input: StatusInput, options: StatusOptions 
     try {
       result = await deps.client.complete({
         model: model.value,
+        ...(effort === undefined ? {} : { effort }),
         system: prompt.value.system,
         messages,
         outputSchema: prompt.value.outputSchema,
