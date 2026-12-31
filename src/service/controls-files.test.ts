@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { validFiles } from '../llm/controls/fixtures.test-util.js';
-import { CHECK_FILES, CHECK_NAMES, defaultControlsDir, loadCheckTexts, loadCheckTextsAndVerbs, loadControlsFolder, loadPulseText, loadVerbs, MAX_PULSE_CHARS, MAX_VERBS_BYTES } from './controls-files.js';
+import { CHECK_FILES, CHECK_NAMES, defaultControlsDir, loadCheckTexts, loadControlsFolder, loadModels, loadOtherControls, loadPulseText, loadVerbs, MAX_PULSE_CHARS, MAX_VERBS_BYTES } from './controls-files.js';
 
 const dirs: string[] = [];
 afterEach(() => {
@@ -254,15 +254,50 @@ describe('loading the verbs file (R-025 D9)', () => {
   });
 });
 
-describe('the doctor check of texts and verbs (R-025 D9)', () => {
-  it('is good with the shipped folder and reports the problems of both files at once', () => {
-    expect(loadCheckTextsAndVerbs(defaultControlsDir()).ok).toBe(true);
+describe('loading the models file (T-499)', () => {
+  const load = (text: string) => {
+    const dir = mkdtempSync(join(tmpdir(), 'caci-models-'));
+    try {
+      writeFileSync(join(dir, 'models.json'), text);
+      return loadModels(dir);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  };
+  const both = (model: unknown) => JSON.stringify({ categorise: model, status: 'claude-opus-5-6' });
+
+  it('the shipped file loads, and gives each job its model', () => {
+    const r = loadModels(defaultControlsDir());
+    expect(r.ok && r.value.capabilities).toEqual({ categorise: { model: 'claude-opus-5-5' }, status: { model: 'claude-opus-5-5' } });
+  });
+
+  it.each(['claude-opus-5-6', 'claude-sonnet-5-5', 'claude-haiku-4-5-20251001'])('accepts %s', (model) => {
+    const r = load(both(model));
+    expect(r.ok && r.value.capabilities.categorise).toEqual({ model });
+  });
+
+  it.each(['opus-5.6', 'Claude Opus 5.6', 'claude-opus-5.6', 'claude-opus-5-6 ', 'claude', '', 'deep', 5, null, { model: 'claude-opus-5-6' }])('refuses %j as a model, showing how one is written', (model) => {
+    expect(load(both(model))).toEqual({ ok: false, error: ['models.json: "categorise" must be a model id as Anthropic writes it, for example "claude-opus-5-6"'] });
+  });
+
+  it('a job left out, an unknown one and a file that is not an object are refused by name, all at once', () => {
+    expect(load('{"filing":"claude-opus-5-6","status":"claude-opus-5-6"}')).toEqual({ ok: false, error: ['models.json: unknown field "filing" (known: categorise, status)', 'models.json: "categorise" is missing; it must be a model id as Anthropic writes it, for example "claude-opus-5-6"'] });
+    for (const text of ['[]', 'null', '"x"']) expect(load(text)).toMatchObject({ ok: false, error: [expect.stringContaining('models.json: must be an object')] });
+    expect(load('{')).toEqual({ ok: false, error: ['models.json: is not valid JSON'] });
+    expect(load(`{${' '.repeat(2000)}}`)).toMatchObject({ ok: false, error: [expect.stringContaining('over the limit of 2000')] });
+  });
+});
+
+describe('the doctor check of texts, verbs and models (R-025 D9, T-499)', () => {
+  it('is good with the shipped folder and reports the problems of every file at once', () => {
+    expect(loadOtherControls(defaultControlsDir()).ok).toBe(true);
     const dir = folder();
     for (const name of CHECK_NAMES) writeFileSync(join(dir, CHECK_FILES[name]), 'Fine.');
-    expect(loadCheckTextsAndVerbs(dir)).toEqual({ ok: false, error: [`verbs.json: is missing in ${dir}`] });
+    expect(loadOtherControls(dir)).toEqual({ ok: false, error: [`verbs.json: is missing in ${dir}`, `models.json: is missing in ${dir}`] });
+    writeFileSync(join(dir, 'models.json'), '{');
     writeFileSync(join(dir, 'verbs.json'), '{"verbs":[]}');
     writeFileSync(join(dir, 'pulse.txt'), '');
-    const r = loadCheckTextsAndVerbs(dir);
-    expect(!r.ok && r.error).toEqual(['pulse.txt: is empty', 'verbs.json: "verbs" must not be empty']);
+    const r = loadOtherControls(dir);
+    expect(!r.ok && r.error).toEqual(['pulse.txt: is empty', 'verbs.json: "verbs" must not be empty', 'models.json: is not valid JSON']);
   });
 });

@@ -168,6 +168,12 @@ describe('the answer', () => {
     expect(!r.ok && r.error.message).toContain('cut off at the limit of 300 output tokens');
   });
 
+  it('a reply that never matched the schema is refused even if it reads as JSON, and may be tried again (Opus 5.6, T-499)', async () => {
+    const p = fakeProvider(() => jsonResponse(200, { ...messageBody('claude-opus-5-6', '{"ops":[]}', { input: 1, output: 3 }), stop_reason: 'schema_enforcement_failed' }));
+    const r = await make(p).complete(request({ model: 'claude-opus-5-6', outputSchema: { type: 'object' } }));
+    expect(r).toMatchObject({ ok: false, error: { code: 'BAD_OUTPUT', retryable: true } });
+  });
+
   it('text cut off at the limit is still returned when no JSON was asked for', async () => {
     const p = fakeProvider(() => jsonResponse(200, { ...messageBody('m', 'partial', { input: 1, output: 300 }), stop_reason: 'max_tokens' }));
     const r = await make(p).complete(request());

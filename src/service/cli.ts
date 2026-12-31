@@ -53,7 +53,8 @@ export async function serve(env: Readonly<Record<string, string | undefined>>, i
     io.stdout(`Model instructions and limits: ${service.controlsDir} (six text files).\n`);
     io.stdout(
       config.value.llm === 'anthropic'
-        ? "Model: Anthropic (the real model). Every account's notes, and the names of their categories, are sent to Anthropic, and nothing is anonymised.\n"
+        ? "Model: Anthropic (the real model). Every account's notes, and the names of their categories, are sent to Anthropic, and nothing is anonymised.\n" +
+            `Models (controls/models.json): ${service.models.categorise} files the notes, ${service.models.status} answers.\n`
         : 'Model: the free demo model. Nothing leaves this machine.\n',
     );
     io.stdout(config.value.allowRegistration ? 'Registration is open: the first account made becomes the admin, so register yourself first.\n' : 'Registration is closed.\n');

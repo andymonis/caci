@@ -73,6 +73,10 @@ export function createAnthropicClient(options: AnthropicClientOptions): ModelCli
       };
       const text = textOf(message.content as Array<{ type: string; text?: string }>);
       if (schema === undefined) return ok({ model: message.model, output: { kind: 'text', text }, usage });
+      // newer models (Opus 5.6 on) stop so when the reply never matched the schema; the SDK's types do not know it yet. What came is not to be read; asking again can succeed
+      if ((message.stop_reason as string | null) === 'schema_enforcement_failed') {
+        return err(llmError('BAD_OUTPUT', 'the model could not give its reply in the form asked for; try again', { retryable: true }));
+      }
       if (message.stop_reason === 'max_tokens') {
         return err(llmError('BAD_OUTPUT', `the reply was cut off at the limit of ${request.maxOutputTokens} output tokens, so the JSON is incomplete`));
       }

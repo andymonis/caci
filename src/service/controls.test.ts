@@ -2,7 +2,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'no
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { parseControls } from '../llm/index.js';
+import { createDemoModelClient, parseControls } from '../llm/index.js';
 import { shippedFiles } from '../llm/testing/shipped-controls.test-util.js';
 import { serve } from './cli.js';
 import { baseConfig } from './service.test-util.js';
@@ -27,7 +27,7 @@ const folder = (change: (files: Record<string, string>) => void = () => {}): str
   change(files);
   const dir = tmp();
   writeControls(dir, files);
-  for (const name of ['pulse.txt', 'coming-up.txt', 'long-range.txt', 'verbs.json']) writeFileSync(join(dir, name), readFileSync(new URL(`../../controls/${name}`, import.meta.url), 'utf8'));
+  for (const name of ['pulse.txt', 'coming-up.txt', 'long-range.txt', 'verbs.json', 'models.json']) writeFileSync(join(dir, name), readFileSync(new URL(`../../controls/${name}`, import.meta.url), 'utf8'));
   return dir;
 };
 const message = async (promise: Promise<unknown>): Promise<string> => {
@@ -223,6 +223,47 @@ describe('an edited folder is what the model is told (through a stand-in provide
     expect(sent?.user).toBe('EDITED-FRAME-S\n<request>\nHow are things?\n</request>\n<entries>\n(there are no entries)\n</entries>');
     expect(sent?.schema).toContain('EDITED-HEADLINE-WORDS');
     expect(JSON.stringify(seen)).not.toContain(KEY);
+  });
+});
+
+describe('the models file (T-499)', () => {
+  it('a missing or bad models file stops the start, names the file and leaves no data folder behind', async () => {
+    for (const content of [undefined, '{', '{"categorise":"opus 5.6","status":"claude-opus-5-6"}']) {
+      const data = join(tmp(), 'data');
+      const dir = folder();
+      rmSync(join(dir, 'models.json'));
+      if (content !== undefined) writeFileSync(join(dir, 'models.json'), content);
+      const m = await message(startService(baseConfig(data), { controlsDir: dir }));
+      expect(m, String(content)).toContain(`the models in ${dir} are not valid`);
+      expect(m).toContain('models.json');
+      expect(existsSync(data)).toBe(false);
+    }
+  });
+
+  it('each job asks the model the file names, Opus 5.6 for one and another for the other', async () => {
+    const dir = folder();
+    writeFileSync(join(dir, 'models.json'), '{"categorise":"claude-opus-5-6","status":"claude-haiku-5-5"}');
+    const demo = createDemoModelClient();
+    const asked: string[] = [];
+    const service = await startService(baseConfig(join(tmp(), 'data')), { controlsDir: dir, llmClient: { complete: (r) => (asked.push(r.model), demo.complete(r)) } });
+    try {
+      expect(service.models).toEqual({ categorise: 'claude-opus-5-6', status: 'claude-haiku-5-5' });
+      let cookie = '';
+      const post = async (path: string, body: unknown): Promise<number> => {
+        const r = await fetch(`http://127.0.0.1:${service.port}${path}`, { method: 'POST', headers: { 'content-type': 'application/json', ...(cookie === '' ? {} : { cookie }) }, body: JSON.stringify(body) });
+        cookie = r.headers.get('set-cookie')?.split(';')[0] ?? cookie;
+        await r.text();
+        return r.status;
+      };
+      await post('/api/register', { username: 'ann', displayName: 'Ann', password: 'correct horse 7 staple' });
+      expect(await post('/api/login', { username: 'ann', password: 'correct horse 7 staple' })).toBe(200);
+      expect(await post('/api/capture/propose', { text: 'Medals need to be ordered.' })).toBe(201);
+      expect(asked).toEqual(['claude-opus-5-6']);
+      expect(await post('/api/status', { text: 'What about the medals?' })).toBe(200);
+      expect(asked).toEqual(['claude-opus-5-6', 'claude-haiku-5-5']);
+    } finally {
+      await service.close();
+    }
   });
 });
 

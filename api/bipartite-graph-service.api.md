@@ -235,13 +235,18 @@ export const isLoopbackAddress: (bind: string) => boolean;
 // @public
 export function loadCheckTexts(dir: string): Result<CheckTexts, readonly string[]>;
 
-// @public
-export function loadCheckTextsAndVerbs(dir: string): Result<CheckTexts, readonly string[]>;
-
 // Warning: (ae-forgotten-export) The symbol "Controls" needs to be exported by the entry point index.d.ts
 //
 // @public
 export function loadControlsFolder(dir: string): Result<Controls, readonly string[]>;
+
+// Warning: (ae-forgotten-export) The symbol "LlmConfig" needs to be exported by the entry point index.d.ts
+//
+// @public
+export function loadModels(dir: string): Result<LlmConfig, readonly string[]>;
+
+// @public
+export function loadOtherControls(dir: string): Result<CheckTexts, readonly string[]>;
 
 // @public
 export function loadPulseText(dir: string): Result<string, readonly string[]>;
@@ -259,6 +264,9 @@ export const MAX_PULSE_CHARS = 500;
 
 // @public
 export const MAX_VERBS_BYTES = 8000;
+
+// @public
+export const MODELS_FILE = "models.json";
 
 // @public
 export function parseServiceConfig(env: Readonly<Record<string, string | undefined>>): Result<ServiceConfig, readonly ConfigError[]>;
@@ -303,6 +311,8 @@ export interface RunningService {
     readonly dataDir: string;
     // (undocumented)
     readonly host: string;
+    // Warning: (ae-forgotten-export) The symbol "Capability" needs to be exported by the entry point index.d.ts
+    readonly models: Readonly<Record<Capability, string>>;
     readonly port: number;
 }
 

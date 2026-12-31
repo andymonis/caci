@@ -86,7 +86,7 @@ Task format in `PLAN.md`:
 
 ## Choosing models for the LLM component
 
-Which model does a job is configuration. `src/llm/` has three tiers, `fast` (Haiku 4.5), `balanced` (Sonnet 5.5) and `deep` (Opus 5.5), and routes each capability to a tier or to one exact model id. Both capabilities, categorising (filing notes) and status (answers and the Pulse), run on `deep` (Opus 5.5) since 2026-12-10: filing decides what the brain holds and what a note replaces, so it must be right, and on the hardest notes Haiku 4.5 made wrong replacements the newer models did not. The deep tier thinks before it answers, so each call may take up to 60 seconds and 8,000 output tokens. Cheaper tiers are a later optimisation, to be measured first. `createLlmConfig({ tiers, capabilities })` checks what you give (an unknown tier, capability or field, or an empty model id, is a `CONFIG` error that says where) and fills in the rest; `resolveModel` picks the model for a call, with the order: a model chosen for that call, then a tier chosen for that call, then the capability's route. Changing a tier's model changes every capability routed to it. The library never reads environment variables or files: the application and the dev tools do that and pass the result in.
+Which model does a job is configuration. `src/llm/` has three tiers, `fast` (Haiku 4.5), `balanced` (Sonnet 5.5) and `deep` (Opus 5.5), and routes each capability to a tier or to one exact model id. **In the service, [`controls/models.json`](#which-model-does-each-job) names the model for each.** Both capabilities, categorising (filing notes) and status (answers and the Pulse), run on `deep` (Opus 5.5) since 2026-12-10: filing decides what the brain holds and what a note replaces, so it must be right, and on the hardest notes Haiku 4.5 made wrong replacements the newer models did not. The deep tier thinks before it answers, so each call may take up to 60 seconds and 8,000 output tokens. Cheaper tiers are a later optimisation, to be measured first. `createLlmConfig({ tiers, capabilities })` checks what you give (an unknown tier, capability or field, or an empty model id, is a `CONFIG` error that says where) and fills in the rest; `resolveModel` picks the model for a call, with the order: a model chosen for that call, then a tier chosen for that call, then the capability's route. Changing a tier's model changes every capability routed to it. The library never reads environment variables or files: the application and the dev tools do that and pass the result in.
 
 ## Testing code that uses a model
 
@@ -1076,7 +1076,7 @@ One record per **attempt** (a note that needed a repair is two), saved after the
 
 It prints the cost and tokens per group and in total, the **average cost of one note, status or check** (repairs included), how often a call needed a repair, was refused by the checks or failed, **who the top spenders are and how the spend is spread** (mean, median, 90th percentile, and the share of the top tenth), what deleted accounts cost, and any model with no price.
 
-**Prices.** `usage-prices.json` holds a price per million tokens for each model (input, output, and optionally cache read and write), typed by you from your provider's price page. **It ships with `demo` (free), Haiku 4.5, Haiku 5.5, Sonnet 5.5 and Opus 5.5** (prices as of 2026-12-10): a model with no entry is listed as **unpriced**, with its tokens, and is never counted as free. Add the models you use. Prices change, which is why records hold tokens and not money: change the table and the same history is re-costed.
+**Prices.** `usage-prices.json` holds a price per million tokens for each model (input, output, and optionally cache read and write), typed by you from your provider's price page. **It ships with `demo` (free), Haiku 4.5, Haiku 5.5, Sonnet 5.5, Opus 5.5 and Opus 5.6** (prices as of 2026-12-10): a model with no entry is listed as **unpriced**, with its tokens, and is never counted as free. Add the models you use. Prices change, which is why records hold tokens and not money: change the table and the same history is re-costed.
 
 A CSV file is created owner-only, is never allowed to overwrite a file, to be made in a folder that does not exist, or to be written inside the project or data folder; a cell that starts like a spreadsheet formula is made harmless.
 
@@ -1155,6 +1155,22 @@ The **shape of the reply** and **every check of the guard** (only the operations
 ### The pulse text
 
 `controls/pulse.txt` is the one predefined request the **Pulse** (the week check) sends (see [The minimal user app](#the-minimal-user-app)): by default *"What needs my attention this week? Keep it factual and brief, and say so plainly if nothing does."* Two more files do the same for the other checks of R-018: `controls/coming-up.txt` (the month) and `controls/long-range.txt` (the year). Each is **one paragraph of plain text, 1 to 500 characters**; the service reads all three at start-up and **a missing, blank, too long or multi-line file stops the start**, naming the file (`npm run doctor` checks them too). A member's browser sends only which check it wants and where, never the words, so nobody can send their own text as a check; change a file and update as below to change what every check asks. The window of a check (this week, this month, this year) is worked out by the code and stated in the system prompt, not in these files. They are published with the package and never served.
+
+### Which model does each job
+
+`controls/models.json` names the model for each of the two jobs, used when `CACI_LLM=anthropic` (the demo model ignores it):
+
+```json
+{
+  "categorise": "claude-opus-5-5",
+  "status": "claude-opus-5-5"
+}
+```
+
+`categorise` files the notes; `status` answers questions and does the checks (the Pulse). Write the exact model id: `claude-opus-5-6`, `claude-opus-5-5`, `claude-sonnet-5-5` or `claude-haiku-5-5`, for example. Then restart the service, which prints the two models it uses. A missing file, a job left out or something that is not a model id stops the start, naming the file, and `npm run doctor` checks it too; an id that is well written but does not exist is only found by the first call, which says the model was not found. On the Pi change it through a commit, as below: a deploy refuses a checkout with local changes. Give a new model its prices in `usage-prices.json`, or its use is listed as unpriced.
+
+- **It ships with Opus 5.5**, the model every paid run so far measured. Try another on the scenarios before relying on it: `npm run brain-eval` takes `--file-with` and `--answer-with`.
+- **Opus 5.6** costs the same. **Anthropic keeps what is sent to it for 30 days**, which Opus 5.5 does not require; under an agreement for zero retention it is refused. It has not been measured here.
 
 `controls/verbs.json` is the vocabulary of verbs a person can apply to a fact they have dealt with (`/clear`, `/paid`, `/remove`; see R-025). Each verb has a `name` (1 to 20 characters of `a-z`, `0-9` and `-`, and not one of the quick commands `tasks`, `questions`, `payments`, `events` and `help`, R-031), an `effect` (`clear` hides the fact for you, or deletes it in your own brain; `remove` deletes it for everyone and only the owner of the brain may), a one-line `help`, and optionally a `label` of 1 to 30 characters, which is what its button says; **a verb without a label has no button** and can still be typed. A verb is a signal: CaCi records that you did something and never pays or calls anything outside. The file is read at start-up (a missing or bad file stops the service, naming the file) and the doctor checks it with the check texts.
 

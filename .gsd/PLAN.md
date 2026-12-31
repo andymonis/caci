@@ -549,6 +549,12 @@ An owner or manager marks a task done, a question answered or a payment request 
 - [x] T-479 (R-031) The security review (after T-473, T-474, T-477) — acceptance: every row of the spec's threats names its covering test, including a note that says "close everything", two people acting at once and a hidden settling fact; a journey over HTTP with an owner, a manager, a member, an observer and a stranger (TY-AC-08); the gaps found are fixed or listed
 - [ ] T-480 (R-031) The measured run and closing Y2 (after all; needs the owner's key and word) — acceptance: the estimate is printed first and the run stops at $2; T-478's scenario on Opus closes nothing the notes do not settle (TY-AC-13), and Y1's and C1's scenarios are no worse, or each miss is explained; README, LOG and STATE; the owner's hand check; **R-031 complete but for `/summary`** — **all done 2026-12-31 ($1.91) but the owner's hand check**
 
+## M1 Models in a file (light spec; asked for by the owner 2026-12-31; T-499)
+
+`controls/models.json` names the exact model for filing (`categorise`) and for answers and checks (`status`), read at start like the other controls: a bad file stops the start, naming it. It ships with Opus 5.5 for both, so nothing changes until it is edited. Opus 5.6 is supported: its stop for a reply that never matched the schema is handled, and it has prices. No setting for effort, no change to the tiers of the library.
+
+- [x] T-499 (R-012) The models file and Opus 5.6 — acceptance: each job asks the model the file names; a missing file, a missing or unknown job and a badly written id stop the start and fail the doctor, by name; the start says which models are used; `schema_enforcement_failed` is an error that may be tried again, never read as an answer; the README says how to change it and what Opus 5.6 keeps
+
 ## O1 The communication log, repeatable tests and saved chats (R-034; T-485 to T-498; planned 2026-12-31, for the owner's review; proposed after Y1 and before Y2)
 
 Part A shows what was sent and received, Part B turns it into tests that repeat, Part C keeps a person's chats. Each part can ship alone. No paid run is needed to build it; T-490 asks a few questions on the real model (about 10 cents, with the owner's word).
