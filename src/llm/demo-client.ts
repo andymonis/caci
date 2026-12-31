@@ -86,6 +86,16 @@ function readExisting(request: ModelRequest): Array<readonly [number, string, st
   return out;
 }
 
+/** The open facts the categoriser showed (R-031 D13), as `[number, type, text]`. */
+function readOpen(request: ModelRequest): Array<readonly [number, string, string]> {
+  const block = /<open>\n([\s\S]*?)\n<\/open>/.exec(request.messages[0]?.content ?? '')?.[1];
+  if (block === undefined) return [];
+  return unescapeBlock(block).split('\n').flatMap((line) => {
+    const m = /^\[(\d+)\] (task|question|payment): (.*)$/.exec(line);
+    return m === null ? [] : [[Number(m[1]), m[2] as string, m[3] as string] as const];
+  });
+}
+
 /** `Thursday 15 October 2026` in the zone, from the request's own facts (not from the wording of any prompt). */
 function dayText(now: number, timeZone: string): string {
   try {
@@ -166,7 +176,7 @@ const AMOUNT = /[£$€]\s?\d/u;
 const SETTLED = /\b(?:has|have|had|was|were|is|are|been)\s+(?:now\s+|already\s+|all\s+)?paid\b/iu;
 const UNPAID = /\b(?:unpaid|(?:not|never)\s+(?:yet\s+|been\s+|yet\s+been\s+)?paid)\b/iu;
 const ASKS_MONEY = /\b(?:pay|pays|payable|owes?|owed|due|deposit|balance|transfer|send|settle|chip in|money to)\b/iu;
-const TO_DO = /\b(?:needs? to|needs? \w+ing|must|to-?do|still to|remember to|deadline|due)\b/iu;
+const TO_DO = /\b(?:needs? to|(?:is|are) needed|needs? \w+ing|must|to-?do|still to|remember to|deadline|due)\b/iu;
 const LIST_OF_WORK = /\b(?:issues|tasks|to-?do|to be (?:done|resolved|sorted|arranged))\b/iu;
 
 /**
@@ -266,7 +276,8 @@ export function demoReply(request: ModelRequest): JsonObject | undefined {
   for (const fact of factIds) for (const c of categoryIds) ops.push({ op: 'link', item: fact, category: c.id, weight: c.weight });
   const replaces = replacedBy(note, facts.map((f) => f.text), existing);
   if (replaces.length > 0) rationale = `${rationale} It changes ${replaces.length === 1 ? `note ${replaces[0]}` : `notes ${replaces.join(', ')}`}, which it replaces.`;
-  return { ops, rationale, ...(replaces.length === 0 ? {} : { replaces }) };
+  const closes = settledBy(facts.map((f) => f.text), readOpen(request));
+  return { ops, rationale, ...(replaces.length === 0 ? {} : { replaces }), ...(closes.length === 0 ? {} : { closes }) };
 }
 
 /** What someone taking part did, after their name: "Rider1 has entered and paid", "Rider4 has not paid yet". */
@@ -332,6 +343,32 @@ function reuseKey(fact: DemoFact, existing: ReadonlyArray<readonly [number, stri
     if (keyWords.length > 0 && keyWords.every((w) => mine.some((x) => same(x, w)))) return clip(key, MAX_KEY);
   }
   return fact.key;
+}
+
+/** Words that say something is settled, and those that say it is only on its way: the stand-in closes on the first without the second (R-031 D13). */
+const DONE_CUE = /\b(?:arranged|booked|sorted|ordered|bought|done|finished|decided|agreed|come to|no longer needed)\b/iu;
+const NOT_DONE = /\b(?:not|still|asked|asking|quote|waiting|chasing|hoping|maybe|perhaps|needs?|needed|every task|everything)\b|\?/iu;
+/** Words of an open fact that say what kind of thing it is, not what it is about. */
+const ABOUT_NOTHING: readonly string[] = Object.freeze('arranged booked sorted ordered found resolved done needs need pay payment ride bring what total everyone'.split(' '));
+
+/**
+ * The numbers of the open facts this note settles, for the demo model (R-031 TY-11): a sentence that plainly says something is done, about a
+ * task or a question it shares a telling word with; a payment asked for only when everyone has paid, or the one it names has.
+ */
+function settledBy(facts: readonly string[], open: ReadonlyArray<readonly [number, string, string]>): number[] {
+  const chosen = new Set<number>();
+  for (const text of facts) {
+    const paid = SETTLED.test(text) && !UNPAID.test(text);
+    if (!paid && (!DONE_CUE.test(text) || NOT_DONE.test(text))) continue;
+    const mine = wordsOf(text);
+    const payer = /^\W*([\p{Lu}][\p{L}\p{N}]*)\s+(?:has|have)\b/u.exec(text)?.[1];
+    for (const [n, type, what] of open) {
+      if ((type === 'payment') !== paid) continue;
+      const telling = wordsOf(what).filter((w) => !ABOUT_NOTHING.includes(w) && !/^\d+$/.test(w));
+      if (paid ? payer !== undefined && new RegExp(`\\b${payer}\\b`, 'iu').test(what) : telling.some((w) => mine.some((x) => same(x, w)))) chosen.add(n);
+    }
+  }
+  return [...chosen].sort((a, b) => a - b).slice(0, 10);
 }
 
 /**

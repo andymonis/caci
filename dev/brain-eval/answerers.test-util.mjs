@@ -59,7 +59,8 @@ export function answerer(mode, scenarios) {
       const matching = entries.filter((e) => phrases.some((p) => hasPhrase(e.text, p)));
       if (matching.length === 0) return reply(req, NOTHING);
       const oldest = matching.reduce((a, b) => (b.day < a.day || (b.day === a.day && b.n < a.n) ? b : a));
-      return reply(req, one(oldest.n, oldest.text));
+      // what the product adds to a closed fact (R-031 D22) is not the note's own words: the parrot repeats only the note
+      return reply(req, one(oldest.n, oldest.text.replace(/\W*closed for everyone on \d{4}-[^]*$/u, '')));
     },
   };
 }

@@ -7,6 +7,7 @@ import { applyDelta, graphDelta } from './saved-brain.mjs';
 import { askedAt, entryNameOf, organisersOnly, timeOf } from './scenario.mjs';
 import { scoreAnswer } from './score.mjs';
 import { containsPhrase, tokens } from './text.mjs';
+import { judgeClosings, judgesClosings } from './closings.mjs';
 import { judgeFiling } from './types.mjs';
 
 const HUGE = 1_000_000;
@@ -21,6 +22,8 @@ export async function runSharedArm({ lib, controls, scenario, fileWith, answerWi
   const filing = [];
   const answers = [];
   const steps = [];
+  const judged = judgesClosings(scenario);
+  const closingsOf = (note, delta) => (judged ? { closings: { expected: note.closes?.length ?? 0, ...judgeClosings(note.closes, delta) } } : {});
   const clock = { value: timeOf(scenario.notes[0].at) };
   const now = () => clock.value;
   const stopped = () => signal?.aborted === true;
@@ -217,15 +220,15 @@ export async function runSharedArm({ lib, controls, scenario, fileWith, answerWi
       const known = new Set((await snapshotOf(lib, adapter, graphId)).categories.map((c) => c.id));
       await applyDelta(lib, adapter, graphId, step.delta);
       // the types are judged again, so a scenario's expectations can change without paying to file it again
-      filing.push({ ...saved.filing[index], ...(note.expect === undefined ? {} : judgeFiling(note, step.delta, known)) });
+      filing.push({ ...saved.filing[index], ...(note.expect === undefined ? {} : judgeFiling(note, step.delta, known)), ...closingsOf(note, step.delta) });
       for (const r of saved.filing[index].replaced ?? []) removedTexts.push(tokens(`${r.title} ${r.summary}`));
     } else {
       const filed = await file(note);
       const known = new Set(brains.get(note.brain).shot.categories.map((c) => c.id));
       const { delta, entries: made, names } = await changeTo(note);
       // who each new fact was marked for, so it can be checked against the note by eye (T-427)
-      const facts = delta.upsert.filter((n) => n.partition === 'item' && n.data?.state !== 'superseded' && n.data?.audience !== undefined).map((n) => ({ text: n.data.summary ?? n.data.title ?? '', for: n.data.audience === 'entry' ? (names.get(n.data.entry) ?? 'an unknown entry') : n.data.audience }));
-      filing.push({ ...filed, ...(brains.get(note.brain).individual ? { audiences: facts } : {}), ...(note.expect === undefined ? {} : judgeFiling(note, delta, known)) });
+      const facts = delta.upsert.filter((n) => n.partition === 'item' && n.data?.state !== 'superseded' && n.data?.state !== 'closed' && n.data?.audience !== undefined).map((n) => ({ text: n.data.summary ?? n.data.title ?? '', for: n.data.audience === 'entry' ? (names.get(n.data.entry) ?? 'an unknown entry') : n.data.audience }));
+      filing.push({ ...filed, ...(brains.get(note.brain).individual ? { audiences: facts } : {}), ...(note.expect === undefined ? {} : judgeFiling(note, delta, known)), ...closingsOf(note, delta) });
       if (record) steps.push({ note: note.id, delta, entries: made });
     }
     for (const q of scenario.questions.filter((x) => x.after === note.id)) if (!(await ask(q))) return finish(true);

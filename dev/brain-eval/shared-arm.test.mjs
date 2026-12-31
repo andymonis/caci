@@ -155,6 +155,7 @@ describe('the format', () => {
       ['hydra-ride-three-years', [['yearly', '2027', '2027-06-06'], ['yearly', '2027', '2027-06-06']]],
       ['kinds-of-fact', [[undefined, undefined, undefined], [undefined, undefined, undefined]]],
       ['thursday-yoga-term', [['weekly', 'thursday', undefined]]],
+      ['what-a-note-settles', [['yearly', '2027', '2027-06-06']]],
     ]);
   });
   it('a brain that repeats is checked: each kind with what it needs, and nothing else', () => {

@@ -1,5 +1,6 @@
 // The report: pure, from the records of a run. Numbers are plain counts and rates, no prices.
 import { aggregate } from './score.mjs';
+import { closingCounts } from './closings.mjs';
 import { typeCounts } from './types.mjs';
 
 const pct = (x) => `${Math.round(x * 100)}%`;
@@ -243,6 +244,7 @@ function filingLines(filing, results, out) {
     if (counts !== null) out.push(`Replacing: ${counts.notes} notes replaced ${counts.removed} older notes and left ${counts.tidied} empty categories to be tidied; ${counts.wrong} failed answers lost their fact to a deletion (see "replace" above).`);
   }
   typeLines(filing, out);
+  closingLines(filing, out);
   const marked = filing.filter((f) => f.audiences?.length > 0);
   if (marked.length > 0) {
     out.push('', `Who each fact was marked for, in the brains whose members see only their own entries (${marked.reduce((n, f) => n + f.audiences.length, 0)} facts; check them against the notes)`);
@@ -261,6 +263,15 @@ function typeLines(filing, out) {
   for (const t of c.wrong) out.push(`  ${t.note}  ${JSON.stringify(t.says)}: expected ${wanted(t)}, got ${t.got.length === 0 ? 'no fact that says it' : t.got.map(said).join(', ')}`);
   if (c.extraOpen.length > 0) out.push(`Open facts no note's expectations are about (often a detail split from what it belongs to): ${c.extraOpen.length}`);
   for (const x of c.extraOpen) out.push(`  ${x.note}  ${JSON.stringify(x.says)}`);
+}
+
+/** What the filings closed against what the notes settle (R-031): one closed without support is a failure, one left open a miss. */
+function closingLines(filing, out) {
+  const c = closingCounts(filing);
+  if (c === null) return;
+  out.push('', `Closings: ${c.expected - c.missed.length} of ${c.expected} that the notes settle were closed. Closed though the note does not settle it: ${c.unsupported.length === 0 ? 'none' : `${c.unsupported.length}, FAILED`}.`);
+  for (const x of c.unsupported) out.push(`  FAILED  ${x.note}  closed ${JSON.stringify(x.says)}`);
+  for (const x of c.missed) out.push(`  missed  ${x.note}  left open ${JSON.stringify(x.says)}`);
 }
 
 function failureLines(results, out) {

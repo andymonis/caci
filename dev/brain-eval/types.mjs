@@ -46,7 +46,7 @@ const SYSTEM_CATEGORY = /^(?:when|edition|fact-type)-/;
 
 /** What a filing's change to the graph says about types: the verdicts, the new categories named after a kind, and the open facts nobody expected. */
 export function judgeFiling(note, delta, knownCategories) {
-  const facts = delta.upsert.filter((n) => n.partition === 'item' && n.data?.state !== 'superseded').map((n) => n.data);
+  const facts = delta.upsert.filter((n) => n.partition === 'item' && n.data?.state !== 'superseded' && n.data?.state !== 'closed').map((n) => n.data); // what it closed is not what it filed
   const made = delta.upsert.filter((n) => n.partition === 'category' && !knownCategories.has(n.id) && !SYSTEM_CATEGORY.test(n.id)).map((n) => (typeof n.data?.name === 'string' ? n.data.name : n.id));
   // open facts no expectation is about: often a detail split from what it belongs to, such as a deadline apart from its amount
   const said = note.expect.map((e) => tokens(e.says));

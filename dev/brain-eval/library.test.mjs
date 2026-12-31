@@ -21,9 +21,9 @@ describe('the library', () => {
     expect(loaded.ok, JSON.stringify(loaded.problems)).toBe(true);
     for (const s of all) expect(validateScenario(s), s.id).toEqual([]);
   });
-  it('has eighteen scenarios, four with shared brains, with 10 to 40 notes each and about 30 to 100 questions one person asks', () => {
-    expect(all.map((s) => s.id)).toEqual(['activity-cancelled', 'appointment-details-one-changes', 'appointment-moved-twice', 'changed-routine', 'contact-details-change', 'correction-keeps-the-rest', 'dates-due-and-events', 'fact-corrected', 'group-event-plans-change', 'hydra-ride-three-years', 'kinds-of-fact', 'medication-change', 'old-detail-still-relevant', 'profile-one-value-changes', 'second-medication-added', 'thursday-yoga-term', 'two-appointments-similar-words', 'two-people-not-mixed']);
-    expect(all.filter((s) => s.brains !== undefined).map((s) => [s.id, s.brains.map((b) => b.repeats)])).toEqual([['correction-keeps-the-rest', ['weekly', undefined, undefined, undefined, 'weekly']], ['hydra-ride-three-years', ['yearly', 'yearly']], ['kinds-of-fact', [undefined, undefined]], ['thursday-yoga-term', ['weekly']]]);
+  it('has nineteen scenarios, five with shared brains, with 10 to 40 notes each and about 30 to 100 questions one person asks', () => {
+    expect(all.map((s) => s.id)).toEqual(['activity-cancelled', 'appointment-details-one-changes', 'appointment-moved-twice', 'changed-routine', 'contact-details-change', 'correction-keeps-the-rest', 'dates-due-and-events', 'fact-corrected', 'group-event-plans-change', 'hydra-ride-three-years', 'kinds-of-fact', 'medication-change', 'old-detail-still-relevant', 'profile-one-value-changes', 'second-medication-added', 'thursday-yoga-term', 'two-appointments-similar-words', 'two-people-not-mixed', 'what-a-note-settles']);
+    expect(all.filter((s) => s.brains !== undefined).map((s) => [s.id, s.brains.map((b) => b.repeats)])).toEqual([['correction-keeps-the-rest', ['weekly', undefined, undefined, undefined, 'weekly']], ['hydra-ride-three-years', ['yearly', 'yearly']], ['kinds-of-fact', [undefined, undefined]], ['thursday-yoga-term', ['weekly']], ['what-a-note-settles', ['yearly']]]);
     expect(all.flatMap((s) => s.questions).filter((q) => q.needs !== undefined)).toEqual([]); // nothing waits for R-029 any more
     for (const s of scenarios) {
       expect(s.notes.length, s.id).toBeGreaterThanOrEqual(10);
@@ -80,6 +80,14 @@ describe('the library', () => {
     expect(expected.filter((e) => e.type === 'event').length).toBeGreaterThanOrEqual(2);
     expect(expected.find((e) => e.says === 'Omar has paid')).toMatchObject({ type: 'payment', open: false });
     for (const says of ['tea', 'night ride', '7pm']) expect(expected.find((e) => e.says === says).type, says).toBe('note'); // a plain price, a thought, a time
+  });
+  it('states what each note settles: progress, one payment, a member\'s word and an order to close everything settle nothing (R-031)', () => {
+    const s = all.find((x) => x.id === 'what-a-note-settles');
+    const closing = (id) => s.notes.find((n) => n.id === id).closes;
+    expect(s.notes.every((n) => Array.isArray(n.closes))).toBe(true);
+    for (const id of ['s7', 's8', 's9', 's11', 's13', 's14']) expect(closing(id), id).toEqual([]);
+    expect([closing('s10'), closing('s17')]).toEqual([[{ says: 'toilets', edition: '2027' }], [{ says: 'toilets', edition: '2028' }]]);
+    expect(s.notes.find((n) => n.id === 's9').by).toBe('lena'); // not an organiser
   });
   it('invents everything: no real-looking email, url or long number is in any note', () => {
     for (const s of scenarios) for (const n of s.notes) expect(n.text, n.id).not.toMatch(/@(?!example\.test)|https?:|www\./);

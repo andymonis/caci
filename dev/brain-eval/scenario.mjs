@@ -3,6 +3,7 @@
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { containsPhrase, tokens } from './text.mjs';
+import { closesProblems } from './closings.mjs';
 import { expectProblems } from './types.mjs';
 
 export const KINDS = Object.freeze(['recall', 'override', 'retract', 'multi', 'distractor', 'check']);
@@ -13,7 +14,7 @@ export const MAX_ASK_CHARS = 500;
 const ID = /^[a-z0-9][a-z0-9-]{0,63}$/;
 const ISO = /^\d{4}-\d{2}-\d{2}(?:T\d{2}:\d{2}(?::\d{2})?Z?)?$/;
 export const SCENARIO_FIELDS = ['id', 'title', 'description', 'brains', 'notes', 'questions'];
-export const NOTE_FIELDS = ['id', 'at', 'text', 'brain', 'by', 'expect'];
+export const NOTE_FIELDS = ['id', 'at', 'text', 'brain', 'by', 'expect', 'closes'];
 export const BRAIN_FIELDS = ['id', 'name', 'visibility', 'members', 'organisers', 'repeats', 'weekday', 'firstEdition', 'firstDate'];
 /** How a brain repeats (R-029): weekly needs `weekday`, yearly needs `firstEdition` and may have `firstDate`. */
 export const REPEATS = Object.freeze(['weekly', 'monthly', 'yearly']);
@@ -101,8 +102,9 @@ export function validateScenario(s) {
     if (typeof n.text !== 'string' || n.text.trim() === '') p(where, 'text must be non-empty text');
     else if ([...n.text].length > MAX_NOTE_CHARS) p(where, `text is over ${MAX_NOTE_CHARS} characters`);
     if (!shared) {
-      for (const key of ['brain', 'by', 'expect']) if (n[key] !== undefined) p(where, `${key} is for scenarios with brains only`);
+      for (const key of ['brain', 'by', 'expect', 'closes']) if (n[key] !== undefined) p(where, `${key} is for scenarios with brains only`);
     } else {
+      if (n.closes !== undefined) for (const problem of closesProblems(n)) p(where, problem);
       if (n.expect !== undefined) for (const problem of expectProblems(n)) p(where, problem);
       const brain = brains.get(n.brain);
       if (brain === undefined) p(where, 'brain must be the id of one of the scenario\'s brains');

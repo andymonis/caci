@@ -18,8 +18,8 @@ export function statusLimitsOf(args) {
 }
 
 export const hashOf = (scenario) => createHash('sha256').update(JSON.stringify(scenario)).digest('hex').slice(0, 16);
-/** What a saved brain depends on (R-027 D22): the scenario's id and notes, so adding or changing a question, or the types a note expects (R-031), keeps its saved brains usable. */
-export const notesHashOf = (scenario) => hashOf({ id: scenario.id, notes: scenario.notes.map((note) => ({ ...note, expect: undefined })), ...(scenario.brains === undefined ? {} : { brains: scenario.brains }) });
+/** What a saved brain depends on (R-027 D22): the scenario's id and notes, so adding or changing a question, or what a note expects or settles (R-031), keeps its saved brains usable. */
+export const notesHashOf = (scenario) => hashOf({ id: scenario.id, notes: scenario.notes.map((note) => ({ ...note, expect: undefined, closes: undefined })), ...(scenario.brains === undefined ? {} : { brains: scenario.brains }) });
 
 /**
  * @param io.argv  arguments after the command

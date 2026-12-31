@@ -58,6 +58,7 @@ The draft has the **words that were typed** as dated notes (older facts from bef
 | `text.mjs`, `score.mjs` | the scoring rules: normalisation, whole-word phrase matching, stale phrases and the cues that excuse them |
 | `brain-arm.mjs` | the brain arm: the real stack in memory, notes filed at their dates, questions as status requests, and the diagnostic |
 | `shared-arm.mjs` | the brain arm for a scenario with shared brains and several people (R-030): notes filed by their writer to their brain, entries linked, questions asked as their person |
+| `closings.mjs` | whether each note closed what it settles, and nothing else (R-031) |
 | `types.mjs` | whether each fact was filed as the type its note states, and which new categories are named after a kind (R-031) |
 | `replay-arm.mjs` | the replay arm: the same capability, shown every raw note |
 | `replay.mjs`, `built-pieces.mjs` | one scenario run through the brain arm with a running commentary (the graph after each note, where each needed fact stands, what each answer was shown), for the explorer's Replay tab; and the built product pieces both the command and that tab load |

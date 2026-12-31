@@ -19,6 +19,7 @@ export function formatListing(scenarios) {
     out.push('', `## ${s.id}: ${s.title}`, '', s.description ?? '', '', '### Notes', '');
     for (const n of s.notes) {
       out.push(`- ${n.id} · ${n.at} · ${n.text}`);
+      if (n.closes?.length > 0) out.push(`  - settles: ${n.closes.map((e) => `${JSON.stringify(e.says)}${e.edition === undefined ? '' : ` of ${e.edition}`}`).join('; ')}`);
       if (n.expect !== undefined) out.push(`  - types: ${n.expect.map((e) => `${JSON.stringify(e.says)} ${[e.type].flat().join(' or ')}${e.open === undefined ? '' : e.open ? ' (open)' : ' (not open)'}${e.when === undefined ? '' : ` ${[e.when].flat().join(' or ')}`}${e.due === true ? ' due' : ''}`).join('; ')}`);
     }
     out.push('', '### Questions', '');
