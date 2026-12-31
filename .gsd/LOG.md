@@ -708,3 +708,12 @@ The first fix, naming the fields in the instructions, was wrong: 0 of 4 dated, $
 
 ## 2026-12-30 Y1 measured, but for the hand check (T-469)
 After T-484, on Opus 5.5, one repeat, $1.11: 42 of 42 types and dates, 14 of 14 answers, nothing refused; twenty requests made exactly twenty rows, and "before Friday" and "by Easter" were dated too. With the failed attempt, $1.35 of the owner's further $1.50, and $2.32 for Y1 in all against the $1 planned. Corrections: quiz, trips and yoga as in C1; choir (4 answers) did not fit. The answers were read by hand. The review of Y1 is in R-031, its test names held by `review.test.ts`; the rest comes with Y2.
+
+## 2026-12-30 The Y1 scenarios on Opus, Sonnet and Haiku 5.5 (owner's question, $1.97)
+Each model filed and answered the same 33 notes and 18 questions, one repeat, with today's instructions and reply schema; results in `brain-eval-results/models-2026-12-30/`. By the rules: answers 18 of 18 on all three; types and dates 42, 41 and 41 of 42 (Sonnet and Haiku made "Raffle: return the £10" a task); nothing refused or repaired; $1.28, $0.65 and $0.04. **Read by hand they differ:** after yoga or choir moved to Fridays, Sonnet said "Friday 7 January 2027" in 3 answers and Haiku in 3 (the 7th is a Thursday); Opus made no such mistake and said to check the day. Sonnet filed "7pm every Thursday" as one fact, so its later choir answers doubted the day. Haiku filed "bring your own mat" for one class only, not as standing. **Owner: Opus stays for development; no optimising yet.** Haiku 4.5, still the `fast` tier, was not run.
+
+## 2026-12-31 The communication log and saved chats (R-034, owner)
+Owner: the administrator may read everything in the log for now, personal brains included, and it must be removed or locked down before production; it also runs on the Pi, in step with development; 14 days for the log, 90 for chats. It will also help prove that names no longer leave (R-033). Planned as O1 (T-485 to T-498). The missing 6pm answer (LizzysFridayYoga) is not to be fixed until the log shows whether the fact was sent.
+
+## 2026-12-31 Y1 closed, Y2 before O1 (owner)
+Y1's hand check passed on the real model (LizzysFridayYoga); `y1-types` merged to `main` locally. The owner chose Y2 (Done) next, all its tasks including the paid run within its $2; O1 follows. Seen at the hand check and left in the Backlog: no next date in `/events`, January's 6pm filed on one class, "I've paid" is not shown to the organiser.

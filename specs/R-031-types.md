@@ -146,7 +146,7 @@ Only what Y1 built; the threats of closing (D12 to D15) are reviewed with Y2. A 
 | TY-AC-11 | `src/service/types-end-to-end.test.ts` — "a team files its issues, corrects a kind before and after filing, and finds each in its list with no model, after a restart too" |
 | TY-AC-12 | For the list: `src/service/types-end-to-end.test.ts` — "a team files its issues, corrects a kind before and after filing, and finds each in its list with no model, after a restart too" |
 
-**Not covered, with the reason.** The paid runs are one repeat of invented notes in shared circles: filing in an **individual** circle has not been run on Opus since types, though its reply schema changed most. C1's choir corrections (4 answers) did not fit the money.
+**Not covered, with the reason.** The paid runs are one repeat of invented notes in shared circles: filing in an **individual** circle has not been run on Opus since types, though its reply schema changed most. C1's choir corrections ran on 2026-12-30 with the model comparison: 4 of 4 on Opus.
 
 ## Residual risks
 
