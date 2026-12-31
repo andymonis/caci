@@ -34,6 +34,8 @@ export interface ApprovalInput {
   readonly audiences: readonly AudienceInput[];
   readonly editions: readonly EditionInput[];
   readonly types: readonly TypeInput[];
+  /** The numbers of the closings in the preview that are to stay open (R-031 D14). */
+  readonly leaveOpen: readonly number[];
   /** Absent: the editions the facts need are started without a date. */
   readonly newEditions?: readonly NewEditionInput[];
 }
@@ -46,9 +48,9 @@ const bad = (field: string, message: string): Result<never, CaciError> => err(ca
  * standing: true, from? } or { fact, edition }], types?: [{ fact, type, open? }], newEditions?: [{ edition, date? }] }`, strict.
  */
 export function readApproval(input: unknown): Result<ApprovalInput, CaciError> {
-  if (input === undefined || input === null) return ok({ choices: [], audiences: [], editions: [], types: [] });
+  if (input === undefined || input === null) return ok({ choices: [], audiences: [], editions: [], types: [], leaveOpen: [] });
   if (!isObject(input)) return bad('choices', 'the approval must be an object');
-  for (const key of Object.keys(input)) if (!['choices', 'audiences', 'editions', 'types', 'newEditions'].includes(key)) return bad(key, `unknown field ${JSON.stringify(key)}`);
+  for (const key of Object.keys(input)) if (!['choices', 'audiences', 'editions', 'types', 'newEditions', 'leaveOpen'].includes(key)) return bad(key, `unknown field ${JSON.stringify(key)}`);
   const choices: ConflictChoice[] = [];
   if (input.choices !== undefined) {
     if (!Array.isArray(input.choices) || input.choices.length > 20) return bad('choices', 'choices must be a list of at most 20 { conflict, use }');
@@ -119,5 +121,14 @@ export function readApproval(input: unknown): Result<ApprovalInput, CaciError> {
       newEditions.push({ edition, ...(date === undefined ? {} : { date }) });
     }
   }
-  return ok({ choices, audiences, editions, types, ...(newEditions === undefined ? {} : { newEditions }) });
+  const leaveOpen: number[] = [];
+  if (input.leaveOpen !== undefined) {
+    if (!Array.isArray(input.leaveOpen) || input.leaveOpen.length > 40) return bad('leaveOpen', 'leaveOpen must be a list of at most 40 numbers');
+    for (const n of input.leaveOpen as unknown[]) {
+      if (typeof n !== 'number' || !Number.isSafeInteger(n)) return bad('leaveOpen', 'leaveOpen must hold the numbers of closings in the preview');
+      if (leaveOpen.includes(n)) return bad('leaveOpen', `closing ${n} is given more than once`);
+      leaveOpen.push(n);
+    }
+  }
+  return ok({ choices, audiences, editions, types, leaveOpen, ...(newEditions === undefined ? {} : { newEditions }) });
 }

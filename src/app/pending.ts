@@ -4,6 +4,7 @@ import { appError, type AppError } from './errors.js';
 import type { FactAudienceChoice } from './audience.js';
 import type { FactEditionChoice } from './editions.js';
 import type { FactTypeChoice } from './type-links.js';
+import type { Closing } from './closings.js';
 import type { Conflict } from './conflicts.js';
 import type { ProposalSummary } from './summary.js';
 
@@ -31,6 +32,13 @@ export interface PendingProposal {
    */
   readonly conflicts?: readonly Conflict[];
   readonly withNew?: { readonly mutation: Mutation; readonly summary: ProposalSummary };
+  /**
+   * The open facts approving closes for everyone (R-031 D13 to D15), unless the person leaves one open. Their operations are not in
+   * `mutation`: they are made when it is approved, in the same write. Absent for none.
+   */
+  readonly closes?: readonly Closing[];
+  /** The open facts the note may settle, when the person filing it may not close them (R-031 D15): they stay as they are. Absent for none. */
+  readonly maySettle?: readonly Closing[];
   /** Each new fact's type (R-031 D16), in the order of the facts. */
   readonly types: readonly FactTypeChoice[];
   /** Who each new fact is for (R-030 D13), in the order of the facts. Absent in a brain whose members see everything. */

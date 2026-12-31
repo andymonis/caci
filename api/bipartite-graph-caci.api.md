@@ -8,6 +8,11 @@
 export interface ApprovedView {
     // (undocumented)
     readonly applied: number;
+    readonly closed?: readonly {
+        readonly id: string;
+        readonly title: string;
+        readonly summary: string;
+    }[];
     // (undocumented)
     readonly id: string;
     // Warning: (ae-forgotten-export) The symbol "ProposalSummary" needs to be exported by the entry point index.d.ts
@@ -273,6 +278,17 @@ export interface CleanReport {
     readonly checked: number;
     readonly complete: boolean;
     readonly removed: number;
+}
+
+// @public
+export interface ClosingView {
+    // (undocumented)
+    readonly closing: number;
+    readonly onlyWithNew?: true;
+    // (undocumented)
+    readonly summary: string;
+    // (undocumented)
+    readonly title: string;
 }
 
 // @public
@@ -559,6 +575,7 @@ export function parseVerbs(text: string): Result<Verbs, readonly string[]>;
 // @public
 export interface ProposalView {
     readonly audiences?: readonly AudienceView[];
+    readonly closes?: readonly ClosingView[];
     readonly conflicts?: readonly ConflictView[];
     // (undocumented)
     readonly createdAt: number;
@@ -568,6 +585,10 @@ export interface ProposalView {
     readonly expiresAt: number;
     // (undocumented)
     readonly id: string;
+    readonly maySettle?: readonly {
+        readonly title: string;
+        readonly summary: string;
+    }[];
     // (undocumented)
     readonly mode: 'demo' | 'anthropic';
     readonly newEditions?: readonly string[];

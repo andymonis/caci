@@ -26,3 +26,4 @@ export { audienceKey, chooseAudiences, describeAudiences, peopleNamed, takeFor, 
 export type { Audience, FactAudienceChoice, FilingPeople, NamedPerson } from './audience.js';
 export { describeEditions, editionOptions, editionsToStart, isEditionOp, levelKey, sameLevel, takeEditions, withEditions } from './editions.js';
 export type { EditionFiling, FactEditionChoice } from './editions.js';
+export type { Closing } from './closings.js';

@@ -126,6 +126,19 @@ export interface ProposalView {
   readonly newEditions?: readonly string[];
   /** The editions a fact may be given instead, oldest first (R-029 D5). Only for a circle that repeats. */
   readonly editionOptions?: readonly string[];
+  /** What approving closes for everyone (R-031 D14), numbered from 1; `{ leaveOpen: [1] }` leaves one open. Absent when it closes nothing. */
+  readonly closes?: readonly ClosingView[];
+  /** What the note may settle, for a person who may not close it (R-031 D15): it stays open. Absent for none. */
+  readonly maySettle?: readonly { readonly title: string; readonly summary: string }[];
+}
+
+/** One open fact that approving closes, as the person sees it before approving. */
+export interface ClosingView {
+  readonly closing: number;
+  readonly title: string;
+  readonly summary: string;
+  /** It closes only if the note's value is chosen in a conflict. */
+  readonly onlyWithNew?: true;
 }
 
 /** One new fact's type, as a person sees it before approving. */
@@ -289,6 +302,8 @@ export interface ApprovedView {
   readonly summary: ProposalSummary;
   /** Categories removed afterwards because the notes this one replaced were the only ones in them (R-014). Absent when there were none. */
   readonly tidied?: readonly { readonly id: string; readonly name?: string }[];
+  /** The open facts it closed for everyone (R-031 D13). Absent when there were none. */
+  readonly closed?: readonly { readonly id: string; readonly title: string; readonly summary: string }[];
 }
 
 /** A fact reference from a stored scope and id. */
@@ -470,6 +485,8 @@ export function viewOf(proposal: PendingProposal, mode: 'demo' | 'anthropic', sc
     ...(proposal.conflicts === undefined || proposal.conflicts.length === 0
       ? {}
       : { conflicts: Object.freeze(proposal.conflicts.map((c, i) => Object.freeze({ conflict: i + 1, kind: c.kind, current: Object.freeze({ title: c.current.title, summary: c.current.summary }), proposed: Object.freeze({ title: c.proposed.title, summary: c.proposed.summary }) }))) }),
+    ...(proposal.closes === undefined ? {} : { closes: Object.freeze(proposal.closes.map((c, i) => Object.freeze({ closing: i + 1, title: c.title, summary: c.summary, ...(c.onlyWithNew === true ? { onlyWithNew: true as const } : {}) }))) }),
+    ...(proposal.maySettle === undefined ? {} : { maySettle: Object.freeze(proposal.maySettle.map((c) => Object.freeze({ title: c.title, summary: c.summary }))) }),
     types: Object.freeze(proposal.types.map((c, i) => typeView(proposal, c, i + 1))),
     ...(proposal.audiences === undefined ? {} : { audiences: Object.freeze(proposal.audiences.map((c, i) => audienceView(proposal, c, i + 1))) }),
     ...(proposal.editions === undefined ? {} : { editions: Object.freeze(proposal.editions.map((c, i) => editionView(proposal, c, i + 1))) }),
@@ -518,7 +535,7 @@ function sourceWordsIn(ledger: LedgerStore, scope: LedgerScope): (ids: readonly 
 }
 
 /** What a person was shown would change in the brain besides the new facts: what is replaced, and what conflicts. */
-const consequences = (p: PendingProposal): string => JSON.stringify([p.summary.removed.map((x) => x.id), (p.conflicts ?? []).map((c) => [c.kind, c.current.id, c.proposed.id])]);
+const consequences = (p: PendingProposal): string => JSON.stringify([p.summary.removed.map((x) => x.id), (p.closes ?? []).map((c) => c.id), (p.maySettle ?? []).map((c) => c.id), (p.conflicts ?? []).map((c) => [c.kind, c.current.id, c.proposed.id])]);
 
 export function createCaciController(init: CaciControllerInit): CaciController {
   const { users, capture, graphAdapter } = init;
@@ -587,7 +604,7 @@ export function createCaciController(init: CaciControllerInit): CaciController {
   }
 
   /** Records what an approved write changed. Never throws and never undoes the change: a failure only calls the hook. */
-  async function recordChanges(userId: string, h: Held, done: { readonly proposal: PendingProposal; readonly tidied: ReadonlyArray<{ readonly id: string; readonly name?: string }> }): Promise<void> {
+  async function recordChanges(userId: string, h: Held, done: { readonly proposal: PendingProposal; readonly tidied: ReadonlyArray<{ readonly id: string; readonly name?: string }>; readonly closed: ReadonlyArray<{ readonly id: string; readonly title: string; readonly summary: string }> }): Promise<void> {
     const ledger = init.ledger;
     if (ledger === undefined) return;
     try {
@@ -607,6 +624,7 @@ export function createCaciController(init: CaciControllerInit): CaciController {
         ...([...words].length > 8000 ? [] : [{ action: 'added' as const, kind: 'input' as const, subject: proposal.id, text: words }]),
         ...done.tidied.filter((c) => !isIndexCategoryId(c.id)).map((c) => ({ action: 'removed' as const, kind: 'category' as const, subject: c.id, ...(c.name === undefined ? {} : { title: capText(c.name, TITLE_MAX) }) })),
         ...proposal.summary.removed.map((r) => ({ action: 'superseded' as const, kind: 'item' as const, subject: r.id, title: r.title, summary: r.summary })),
+        ...done.closed.map((c) => ({ action: 'closed' as const, kind: 'item' as const, subject: c.id, title: c.title, summary: c.summary })),
         ...proposal.summary.updatedCategories.map((id) => ({ action: 'updated' as const, kind: 'category' as const, subject: id, ...textOf('category', id) })),
         ...proposal.summary.newCategories.map((id) => ({ action: 'added' as const, kind: 'category' as const, subject: id, ...textOf('category', id) })),
         ...proposal.summary.newItems.map((id) => ({ action: 'added' as const, kind: 'item' as const, subject: id, ...textOf('item', id) })),
@@ -738,6 +756,13 @@ export function createCaciController(init: CaciControllerInit): CaciController {
     return r?.ok === true && !r.value.whole ? caciError('FORBIDDEN', 'only an owner or a manager can file notes in this circle') : undefined;
   }
 
+  /** Whether the person may close a fact for everyone where this proposal goes (R-031 D5), from their role now. */
+  async function mayCloseNow(token: unknown, h: Held): Promise<boolean> {
+    if (h.circle === undefined) return true;
+    const r = await scopes?.resolve(token, h.circle.scope, 'capture');
+    return r?.ok === true && isOrganiser(r.value.role);
+  }
+
   async function mayFileNow(token: unknown, id: string, h: Held): Promise<CaciError | undefined> {
     if (h.circle === undefined) return undefined;
     const r = scopes === undefined ? undefined : await scopes.resolve(token, h.circle.scope, 'capture');
@@ -837,10 +862,11 @@ export function createCaciController(init: CaciControllerInit): CaciController {
     return consequences(before) === consequences(after.value) ? undefined : caciError('PREVIEW_CHANGED', 'that changes what this note replaces or conflicts with: read the preview again, then approve');
   }
 
-  /** A person's types for some new facts (R-031 D16): applied by the capture controller, which writes nothing. It never changes what the note replaces. */
+  /** A person's types for some new facts (R-031 D16): applied by the capture controller, which writes nothing. Making one open, or not, can change what the note closes. */
   async function changeTypes(id: string, changes: readonly TypeInput[]): Promise<CaciError | undefined> {
-    const facts = capture.get(id)?.types;
-    if (facts === undefined) return expired();
+    const before = capture.get(id);
+    if (before === undefined) return expired();
+    const facts = before.types;
     const wrong = (message: string): CaciError => caciError('INVALID_INPUT', message, { field: 'types' });
     const next: FactTypeChoice[] = [];
     for (const c of changes) {
@@ -849,7 +875,8 @@ export function createCaciController(init: CaciControllerInit): CaciController {
       next.push({ item, type: c.type, ...(c.open === true ? { open: true as const } : {}) });
     }
     const after = await capture.reviseTypes(id, next);
-    return after.ok ? undefined : (gone(after.error) ?? after.error);
+    if (!after.ok) return gone(after.error) ?? after.error;
+    return consequences(before) === consequences(after.value) ? undefined : caciError('PREVIEW_CHANGED', 'that changes what this note replaces or closes: read the preview again, then approve');
   }
 
   async function changeAudiences(id: string, h: Held, changes: readonly AudienceInput[]): Promise<CaciError | undefined> {
@@ -928,6 +955,7 @@ export function createCaciController(init: CaciControllerInit): CaciController {
     if (error.source !== 'app') return undefined;
     if (error.error.code === 'PROPOSAL_NOT_FOUND') return notFound();
     if (error.error.code === 'PROPOSAL_EXPIRED') return expired();
+    if (error.error.code === 'PREVIEW_CHANGED') return caciError('PREVIEW_CHANGED', error.error.message);
     return undefined;
   };
 
@@ -1474,8 +1502,14 @@ export function createCaciController(init: CaciControllerInit): CaciController {
         }
       }
       // everything that can be refused is refused before an entry is made
+      const badOpen = capture.checkChoices(mine.value.id, [], given.value.leaveOpen);
+      if (badOpen !== undefined) return err(caciError('INVALID_INPUT', badOpen.message, { field: 'leaveOpen' }));
       const problem = capture.checkChoices(mine.value.id, given.value.choices);
       if (problem !== undefined) return err(caciError('INVALID_INPUT', problem.message, { field: 'choices' }));
+      // R-031 TY-03, TY-05: the role read again, and what it closes looked at again; the write itself looks once more, under the lock
+      const checked = await capture.recheckClosings(mine.value.id, await mayCloseNow(token, mine.value.held), given.value.leaveOpen);
+      // one that is gone or out of time is left to the approval below, which can tell which
+      if (!checked.ok && !(checked.error.source === 'app' && checked.error.error.code === 'PROPOSAL_NOT_FOUND')) return err(gone(checked.error) ?? checked.error);
       const entriesFailed = await makeEntries(mine.value.id, mine.value.held);
       if (entriesFailed !== undefined) return err(entriesFailed);
       // R-029 D7, ED-AC-09: an edition the note starts is made only now, before its facts; making it again on a retry changes nothing
@@ -1489,16 +1523,16 @@ export function createCaciController(init: CaciControllerInit): CaciController {
           return err(storage());
         }
       }
-      const done = await capture.approve(mine.value.id, given.value.choices);
+      const done = await capture.approve(mine.value.id, given.value.choices, given.value.leaveOpen);
       if (!done.ok && done.error.source === 'app' && done.error.error.code === 'INVALID_INPUT') return err(caciError('INVALID_INPUT', done.error.error.message, { field: 'choices' }));
       if (done.ok) {
         held.delete(mine.value.id);
         await recordChanges(mine.value.userId, mine.value.held, done.value);
-        return ok(Object.freeze({ id: mine.value.id, applied: done.value.written.applied, summary: done.value.proposal.summary, ...(done.value.tidied.length === 0 ? {} : { tidied: done.value.tidied }) }));
+        return ok(Object.freeze({ id: mine.value.id, applied: done.value.written.applied, summary: done.value.proposal.summary, ...(done.value.tidied.length === 0 ? {} : { tidied: done.value.tidied }), ...(done.value.closed.length === 0 ? {} : { closed: Object.freeze(done.value.closed.map((c) => Object.freeze({ id: c.id, title: c.title, summary: c.summary }))) }) }));
       }
       const reason = gone(done.error);
       if (reason !== undefined) {
-        held.delete(mine.value.id);
+        if (reason.source !== 'caci' || reason.error.code !== 'PREVIEW_CHANGED') held.delete(mine.value.id); // its new preview is still waiting
         return err(reason);
       }
       return done; // a failed write: the proposal is still pending, and is still counted
@@ -1539,6 +1573,7 @@ export function createCaciController(init: CaciControllerInit): CaciController {
       let circle: Held['circle'];
       let people: FilingPeople | undefined;
       let edition: EditionFiling | undefined;
+      let mayClose = true; // R-031 D5: in a circle only an owner or a manager closes a fact for everyone
       let reader: ResolvedScope['reader'] | undefined; // what this person may read of a circle (R-031 D23)
       // whose change log holds the words of the notes, when this person may read them: as for `source` (R-030 D17)
       let log: LedgerScope | undefined = { kind: 'personal', userId };
@@ -1548,6 +1583,7 @@ export function createCaciController(init: CaciControllerInit): CaciController {
         if (!resolved.ok) return err((resolved.error.code === 'NOT_FOUND' ? await readsOnly(token, parsed.value) : undefined) ?? scopeProblem(resolved.error));
         graphId = resolved.value.graphId;
         reader = resolved.value.reader;
+        mayClose = isOrganiser(resolved.value.role);
         circle = Object.freeze({ scope: resolved.value.scope, graphId, provenance: resolved.value.provenance });
         log = resolved.value.whole ? { kind: 'circle', circleId: parsed.value.circleId } : undefined;
         if (resolved.value.visibility !== 'shared') {
@@ -1585,7 +1621,7 @@ export function createCaciController(init: CaciControllerInit): CaciController {
       reserved.set(reservation, userId);
       const usageScope: UsageScope = circle === undefined ? { kind: 'personal' } : { kind: 'circle', circleId: (circle.provenance as { circleId: string }).circleId };
       const call = init.usage?.begin({ userId, capability: 'categorise', scope: usageScope });
-      const proposeOptions = { ...(circle === undefined ? {} : { stamp: { contributedBy: userId } }), ...(people === undefined ? {} : { people }), ...(reader === undefined ? {} : { reader }), ...(call === undefined ? {} : { categorise: { trace: call.trace } }), ...(typeof input.timeZone === 'string' ? { timeZone: input.timeZone } : {}), ...(edition === undefined ? {} : { edition }), ...(init.sourceWords !== true || init.ledger === undefined || log === undefined ? {} : { wordsOf: sourceWordsIn(init.ledger, log) }) };
+      const proposeOptions = { ...(circle === undefined ? {} : { stamp: { contributedBy: userId } }), ...(people === undefined ? {} : { people }), ...(reader === undefined ? {} : { reader }), ...(mayClose ? {} : { mayClose }), ...(call === undefined ? {} : { categorise: { trace: call.trace } }), ...(typeof input.timeZone === 'string' ? { timeZone: input.timeZone } : {}), ...(edition === undefined ? {} : { edition }), ...(init.sourceWords !== true || init.ledger === undefined || log === undefined ? {} : { wordsOf: sourceWordsIn(init.ledger, log) }) };
       try {
         let made;
         try {

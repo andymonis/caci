@@ -1,6 +1,7 @@
 import { err, ok, parseMutation, query, write, type GraphError, type GraphOptions, type JsonValue, type Mutation, type Result, type StorageAdapter, type WriteOutput } from '../graph_store/index.js';
-import { canBeClosed, FACT_TYPES, factEditionProblems, factTypeOf, isClosedFact, isDay, isFactType, type FactType, isIndexCategoryId, isTimeZone, localDay, type CategoriseOptions, type Llm, type LlmError, type OpenFact } from '../llm/index.js';
-import { readCandidatesAndHistory, readOpenFacts, wordsOf, type Candidate, type CandidateOptions, type EarlierFact, type OpenCandidate } from './candidates.js';
+import { canBeClosed, FACT_TYPES, isOpenFact, factEditionProblems, factTypeOf, isClosedFact, isDay, isFactType, type FactType, isIndexCategoryId, isTimeZone, localDay, type CategoriseOptions, type Llm, type LlmError, type OpenFact } from '../llm/index.js';
+import { closingsOf, closingWrites, describeClosings, markHeldBack, replacerOf, replacingCloses, type Closing } from './closings.js';
+import { readCandidatesAndHistory, openCandidate, readOpenFacts, wordsOf, type Candidate, type CandidateOptions, type EarlierFact, type OpenCandidate } from './candidates.js';
 import { audienceKey, chooseAudiences, describeAudiences, takeFor, withAudiences, type FactAudienceChoice, type FilingPeople } from './audience.js';
 import { describeConflicts, findConflicts, keepCurrent, proposedFacts } from './conflicts.js';
 import { appError, type AppError } from './errors.js';
@@ -76,6 +77,8 @@ export interface ProposeOptions {
   readonly wordsOf?: (ids: readonly string[]) => Promise<ReadonlyMap<string, string>>;
   /** What the person filing may read (R-031 D21, D23): the open facts shown to the model are read through it. Left out, all of the brain. */
   readonly reader?: (adapter: StorageAdapter) => StorageAdapter;
+  /** False for a person who may not close a fact for everyone (R-031 D5, D15): what the note settles is said, and left open. Default true. */
+  readonly mayClose?: boolean;
 }
 
 /** What a successful approval returns. */
@@ -86,6 +89,8 @@ export interface Approved {
   readonly written: WriteOutput;
   /** Categories removed afterwards because the notes this one replaced were the only ones in them (R-014 D9). Empty for none. */
   readonly tidied: readonly TidiedCategory[];
+  /** The open facts it closed for everyone (R-031 D13). Empty for none. */
+  readonly closed: readonly Closing[];
 }
 
 /** A category that was removed because it was left with no notes. */
@@ -115,11 +120,18 @@ export interface Controller {
    */
   /**
    * Writes a pending proposal. With conflicts (R-027 D15) the default keeps the current facts; `choices` may pick the note's new
-   * value for any of them, by number from 1. A bad choice is `INVALID_INPUT` and leaves the proposal pending.
+   * value for any of them, by number from 1. A bad choice is `INVALID_INPUT` and leaves the proposal pending. What it closes (R-031 D13)
+   * goes in the same write, but for the `leaveOpen` ones, by number from 1. When one of those has changed since the preview, nothing is
+   * written and the answer is `PREVIEW_CHANGED`, with a new preview held in its place (TY-03).
    */
-  approve(proposalId: string, choices?: readonly ConflictChoice[]): Promise<Result<Approved, ControllerError>>;
+  approve(proposalId: string, choices?: readonly ConflictChoice[], leaveOpen?: readonly number[]): Promise<Result<Approved, ControllerError>>;
   /** What `approve` would refuse about these choices, without taking or writing anything; `undefined` when they are acceptable. */
-  checkChoices(proposalId: string, choices: readonly ConflictChoice[]): AppError | undefined;
+  checkChoices(proposalId: string, choices: readonly ConflictChoice[], leaveOpen?: readonly number[]): AppError | undefined;
+  /**
+   * Checks what a pending proposal would close again, before it is approved: whether the person may still close (`mayClose`, R-031 D5, TY-05)
+   * and whether any of it has changed. If so its preview is made again and the answer is `PREVIEW_CHANGED`. **Writes nothing.**
+   */
+  recheckClosings(proposalId: string, mayClose: boolean, leaveOpen?: readonly number[]): Promise<Result<PendingProposal, ControllerError>>;
   /**
    * Changes who some new facts of a pending proposal are for (R-030 D13) and makes its preview again, from what the model answered before:
    * what is replaced and what conflicts depends on it. The proposal keeps its id and its expiry. **Writes nothing** and asks no model.
@@ -213,6 +225,8 @@ interface Draft extends Pick<NewProposal, 'id' | 'graphId' | 'itemId' | 'note' |
   readonly asserted: boolean;
   readonly mutation: Mutation;
   readonly replaced: readonly Candidate[];
+  /** Whether the person may close a fact for everyone (R-031 D5). */
+  readonly mayClose: boolean;
   /** The open facts the model says this note settles (R-031 D13), as they were when it was asked. */
   readonly settles: readonly OpenCandidate[];
   readonly candidates: readonly Candidate[];
@@ -315,18 +329,21 @@ export function createController(init: ControllerInit): Controller {
     // In a brain that repeats (R-029 D8) a fact replaces only one at its own level: standing with standing, an edition with the same one.
     const forPeople = (c: Candidate) => newFacts.filter((f) => audienceKey(f.data) === c.audience);
     const forSame = (c: Candidate) => forPeople(c).filter((f) => sameLevel(c.level, levelKey(f.data)));
-    const replaced = draft.replaced.filter((c) => forSame(c).length > 0);
+    // R-031 D15: an open fact replaced by one that is not open is closed, not made history, so it can be left open and opened again
+    const settling = draft.replaced.filter((c) => replacingCloses(c, forSame(c)));
+    const replaced = draft.replaced.filter((c) => forSame(c).length > 0 && !settling.includes(c));
+    // a fact both settled and replaced by an open one stays open through that one (TY-06)
+    const settled = closingsOf([...draft.settles.filter((c) => !replaced.some((r) => r.id === c.id)), ...settling], newFacts);
     const keptApart = draft.replaced.filter((c) => forPeople(c).length === 0);
     const keptLevel = draft.replaced.filter((c) => forPeople(c).length > 0 && forSame(c).length === 0);
     if (replaced.length > 0) {
-      const keyOf = (data: unknown): string | undefined => (typeof data === 'object' && data !== null && typeof (data as { key?: unknown }).key === 'string' ? (data as { key: string }).key : undefined);
       const at = now();
       const supersede = replaced.map((c) => ({
         op: 'upsertNode' as const,
         partition: 'item' as const,
         id: c.id,
         mode: 'merge' as const,
-        data: { state: 'superseded', supersededBy: (c.key === undefined ? undefined : forSame(c).find((f) => keyOf(f.data) === c.key)?.id) ?? (forSame(c)[0] as { id: string }).id, supersededAt: at },
+        data: { state: 'superseded', supersededBy: (replacerOf(c, forSame(c)) as { id: string }).id, supersededAt: at },
       }));
       const checked = parseMutation({ ...mutation, ops: [...mutation.ops, ...supersede] }, graphOptions);
       if (!checked.ok) return graph(checked.error);
@@ -357,6 +374,8 @@ export function createController(init: ControllerInit): Controller {
       if (!keptSummary.ok) return app(keptSummary.error);
       chosen = { mutation: kept, summary: keptSummary.value };
     }
+    const closes = draft.mayClose ? markHeldBack(settled.closes, chosen.mutation) : [];
+    const maySettle = draft.mayClose ? [] : settled.closes;
 
     const titleOf = (item: string): string => {
       const data = newFacts.find((f) => f.id === item)?.data as Record<string, unknown> | undefined;
@@ -375,10 +394,13 @@ export function createController(init: ControllerInit): Controller {
         (asserted ? '\nMarked as confirmed (!): its facts replace what they replace without asking.' : '') +
         (audiences === undefined ? '' : `\n${describeAudiences(audiences, titleOf)}`) +
         (editions === undefined ? '' : `\n${describeEditions(editions, titleOf, starts)}`) +
+        describeClosings(closes, maySettle, settled.otherEdition) +
         (keptApart.length === 0 ? '' : `\nNot replaced, because they are for other people than the new facts:\n${keptApart.map((c) => `  - ${c.summary.replace(/\s+/g, ' ').trim() || c.id}`).join('\n')}`) +
         (keptLevel.length === 0 ? '' : `\nNot replaced, because they are about another edition, or standing where the new facts are not (or the other way round):\n${keptLevel.map((c) => `  - ${c.summary.replace(/\s+/g, ' ').trim() || c.id}`).join('\n')}`) +
         (conflicts.length === 0 ? '' : `\n${describeConflicts(conflicts)}`),
       ...(conflicts.length === 0 ? {} : { conflicts: Object.freeze(conflicts), withNew: Object.freeze({ mutation, summary: summary.value }) }),
+      ...(closes.length === 0 ? {} : { closes: Object.freeze(closes) }),
+      ...(maySettle.length === 0 ? {} : { maySettle: Object.freeze(maySettle) }),
       types: Object.freeze(typesOf(mutation)),
       ...(audiences === undefined ? {} : { audiences: Object.freeze(audiences.map((c) => Object.freeze({ ...c }))) }),
       ...(editions === undefined ? {} : { editions: Object.freeze(editions.map((c) => Object.freeze({ ...c }))) }),
@@ -485,6 +507,7 @@ export function createController(init: ControllerInit): Controller {
         id, graphId, itemId, asserted, mutation, candidates, history,
         note: note.value,
         replaced: proposed.value.replaces.map((n) => candidates[n - 1] as Candidate),
+        mayClose: options?.mayClose !== false,
         settles: proposed.value.closes.map((n) => stillOpen.value[n - 1] as OpenCandidate),
         ...(rationale === undefined ? {} : { rationale }),
         usage, model, attempts,
@@ -637,7 +660,9 @@ export function createController(init: ControllerInit): Controller {
   }
 
   /** Checks the choices against the proposal: each `{ conflict, use }` names one of its conflicts, by number from 1, once. */
-  function checkChoices(proposal: PendingProposal, choices: readonly ConflictChoice[]): AppError | undefined {
+  function checkChoices(proposal: PendingProposal, choices: readonly ConflictChoice[], leaveOpen: readonly number[] = []): AppError | undefined {
+    const closings = proposal.closes?.length ?? 0;
+    if (leaveOpen.some((k) => !Number.isSafeInteger(k) || k < 1 || k > closings)) return appError('INVALID_INPUT', closings === 0 ? 'this proposal closes nothing' : `leaveOpen must hold numbers from 1 to ${closings}`);
     const n = proposal.conflicts?.length ?? 0;
     const seen = new Set<number>();
     for (const c of choices) {
@@ -649,10 +674,66 @@ export function createController(init: ControllerInit): Controller {
     return undefined;
   }
 
-  async function approve(proposalId: string, choices: readonly ConflictChoice[] = []): Promise<Result<Approved, ControllerError>> {
+  /**
+   * The open facts a proposal would close, or replace by another open one, that are not as they were when it was made: gone, closed, replaced
+   * or worded otherwise since (TY-03). Those left open are not looked at.
+   */
+  async function changedSince(proposal: PendingProposal, draft: Draft, leaveOpen: readonly number[]): Promise<Result<Set<string>, GraphError>> {
+    const closing = (proposal.closes ?? []).filter((_, i) => !leaveOpen.includes(i + 1)).map((c) => c.id);
+    const marked = new Set(proposal.mutation.ops.filter((op) => op.op === 'upsertNode' && op.partition === 'item' && (op.data as Record<string, unknown> | undefined)?.['state'] === 'superseded').map((op) => (op as { id: string }).id));
+    const replacing = draft.replaced.filter((c) => c.open === true && marked.has(c.id)).map((c) => c.id);
+    const ids = [...new Set([...closing, ...replacing])];
+    if (ids.length === 0) return ok(new Set());
+    const r = await query(adapter, { version: 1, graphId: proposal.graphId, from: { partition: 'item', ids }, traverse: { depth: 0 }, return: { shape: 'nodes', includeData: true } }, graphOptions);
+    if (!r.ok) return r;
+    if (!('nodes' in r.value)) return err({ code: 'STORAGE_ERROR', message: 'a fact listing did not return nodes' });
+    const nodes = new Map(r.value.nodes.map((n) => [n.id, n.data]));
+    const changed = ids.filter((id) => {
+      if (!nodes.has(id)) return closing.includes(id); // a replaced fact deleted since is simply not marked, as before
+      const data = nodes.get(id);
+      if (!isCurrentFact(data) || !isOpenFact(data)) return true;
+      const was = draft.settles.find((c) => c.id === id) ?? draft.replaced.find((c) => c.id === id);
+      const is = openCandidate(id, data);
+      return was === undefined || was.title !== is.title || was.summary !== is.summary || was.level !== is.level;
+    });
+    return ok(new Set(changed));
+  }
+
+  const PREVIEW_CHANGED = appError('PREVIEW_CHANGED', 'something this note closes has changed: read the preview again, then approve');
+  /** The preview made again without the facts in `without`, held in place of `proposal`. */
+  async function previewAgain(proposal: PendingProposal, draft: Draft, without: ReadonlySet<string>, mayClose: boolean): Promise<Result<PendingProposal, ControllerError>> {
+    const next: Draft = { ...draft, mayClose, settles: draft.settles.filter((c) => !without.has(c.id)), replaced: draft.replaced.filter((c) => !without.has(c.id)) };
+    const built = await assemble(next, proposal.audiences, proposal.editions, proposal.types);
+    if (!built.ok) return built;
+    const again: PendingProposal = Object.freeze({ ...built.value, createdAt: proposal.createdAt, expiresAt: proposal.expiresAt });
+    drafts.set(again, next);
+    return ok(again);
+  }
+
+  async function recheckClosings(proposalId: string, mayClose: boolean, leaveOpen: readonly number[] = []): Promise<Result<PendingProposal, ControllerError>> {
+    try {
+      const proposal = store.get(proposalId);
+      const draft = proposal === undefined ? undefined : drafts.get(proposal);
+      if (proposal === undefined || draft === undefined) return app(appError('PROPOSAL_NOT_FOUND', `no pending proposal ${proposalId}: it is unknown, or it was already approved or rejected`));
+      const changed = await changedSince(proposal, draft, leaveOpen);
+      if (!changed.ok) return graph(changed.error);
+      // the right to close can be lost since the preview; gained, it waits for the next note, as this preview showed none
+      const may = draft.mayClose && mayClose;
+      if (changed.value.size === 0 && (may === draft.mayClose || proposal.closes === undefined)) return ok(proposal);
+      const again = await previewAgain(proposal, draft, changed.value, may);
+      if (!again.ok) return again;
+      if (store.get(proposalId) !== proposal) return app(appError('PROPOSAL_NOT_FOUND', `no pending proposal ${proposalId}: it was approved, rejected or changed at the same moment`));
+      store.restore(again.value);
+      return app(PREVIEW_CHANGED);
+    } catch {
+      return app(appError('UNEXPECTED', 'what the proposal closes could not be checked; it is as it was'));
+    }
+  }
+
+  async function approve(proposalId: string, choices: readonly ConflictChoice[] = [], leaveOpen: readonly number[] = []): Promise<Result<Approved, ControllerError>> {
     const peek = store.get(proposalId);
     if (peek !== undefined) {
-      const bad = checkChoices(peek, choices);
+      const bad = checkChoices(peek, choices, leaveOpen);
       if (bad !== undefined) return app(bad); // refused before anything is taken, so the proposal can be approved again
     }
     const taken = store.take(proposalId);
@@ -663,12 +744,26 @@ export function createController(init: ControllerInit): Controller {
       return chosen;
     }
     const proposal = chosen.value;
-    return alone(proposal.graphId, () => apply(taken.proposal, proposal));
+    return alone(proposal.graphId, () => apply(taken.proposal, proposal, leaveOpen));
   }
 
   /** Writes what was approved; `held` is put back when nothing was written. */
-  async function apply(held: PendingProposal, proposal: PendingProposal): Promise<Result<Approved, ControllerError>> {
+  async function apply(held: PendingProposal, proposal: PendingProposal, leaveOpen: readonly number[]): Promise<Result<Approved, ControllerError>> {
     try {
+      // R-031 TY-03: under this graph's lock, so nothing can change what it closes between this look and the write
+      const draft = drafts.get(held);
+      if (draft !== undefined) {
+        const changed = await changedSince(proposal, draft, leaveOpen);
+        if (!changed.ok) {
+          store.restore(held);
+          return graph(changed.error);
+        }
+        if (changed.value.size > 0) {
+          const again = await previewAgain(held, draft, changed.value, draft.mayClose);
+          store.restore(again.ok ? again.value : held);
+          return again.ok ? app(PREVIEW_CHANGED) : again;
+        }
+      }
       // A replaced fact is kept, superseded, with its links (R-027 D9), so no category is left empty and nothing is tidied.
       // A fact deleted since the preview (by a verb, or another approval) is not brought back: marking it would make a new,
       // empty, unlinked item, so only the facts that still exist are marked.
@@ -683,12 +778,14 @@ export function createController(init: ControllerInit): Controller {
         const gone = new Set(marks.filter((id) => !there.value.items.includes(id)));
         if (gone.size > 0) mutation = { ...mutation, ops: mutation.ops.filter((op) => !(op.op === 'upsertNode' && op.partition === 'item' && gone.has(op.id) && typeof op.data === 'object' && op.data !== null && op.data['state'] === 'superseded')) };
       }
+      const closing = closingWrites((proposal.closes ?? []).filter((_, i) => !leaveOpen.includes(i + 1)), mutation, now());
+      if (closing.ops.length > 0) mutation = { ...mutation, ops: [...mutation.ops, ...closing.ops] };
       const written = await write(adapter, mutation, graphOptions);
       if (!written.ok) {
         store.restore(held);
         return graph(written.error);
       }
-      return ok(Object.freeze({ proposal, written: written.value, tidied: Object.freeze([] as TidiedCategory[]) }));
+      return ok(Object.freeze({ proposal, written: written.value, tidied: Object.freeze([] as TidiedCategory[]), closed: Object.freeze(closing.closed) }));
     } catch {
       store.restore(held);
       return app(appError('UNEXPECTED', 'approve failed unexpectedly; the proposal was kept'));
@@ -804,13 +901,13 @@ export function createController(init: ControllerInit): Controller {
     return ok(out);
   }
 
-  const refusal = (proposalId: string, choices: readonly ConflictChoice[]): AppError | undefined => {
+  const refusal = (proposalId: string, choices: readonly ConflictChoice[], leaveOpen?: readonly number[]): AppError | undefined => {
     const proposal = store.get(proposalId);
-    return proposal === undefined ? undefined : checkChoices(proposal, choices);
+    return proposal === undefined ? undefined : checkChoices(proposal, choices, leaveOpen);
   };
 
   return Object.freeze({
-    propose, approve, checkChoices: refusal, revise, reviseEditions, reviseTypes, reject, get: (proposalId: string) => store.get(proposalId),
+    propose, approve, checkChoices: refusal, recheckClosings, revise, reviseEditions, reviseTypes, reject, get: (proposalId: string) => store.get(proposalId),
     remove: (graphId, itemId) => alone(graphId, () => remove(graphId, itemId)),
     retype: (graphId, itemId, to) => alone(graphId, () => retype(graphId, itemId, to)),
     setClosed: (graphId, itemId, to) => alone(graphId, () => setClosed(graphId, itemId, to)),

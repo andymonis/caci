@@ -73,11 +73,23 @@ describe('propose and approve', () => {
 
   it('and choosing the new one takes it out', async () => {
     const confirmed = EXISTING.map((op) => (op.op === 'upsertNode' && op.id === 'old' ? fact('old', { ...TOILETS.data, confirmed: true }) : op));
-    const s = await setup({ existing: confirmed, script: [REPLACE({})] });
+    const s = await setup({ existing: confirmed, script: [REPLACE({ type: 'task' })] });
     const r = await s.controller.propose('notes', { kind: 'text', text: 'Six toilets are needed, not ordered yet.' });
     if (!r.ok) throw new Error(JSON.stringify(r.error));
     expect((await s.controller.approve(r.value.id, [{ conflict: 1, use: 'new' }])).ok).toBe(true);
-    expect(await edgesOf(s)).toEqual(['note-1>toilets', 'old>fact-type-task', 'old>toilets']);
+    expect(await edgesOf(s)).toEqual(['note-1>fact-type-open', 'note-1>fact-type-task', 'note-1>toilets', 'old>fact-type-task', 'old>toilets']);
+  });
+
+  it('one replaced by a fact that is not open is closed, not made history: no conflict, and it can be left open (R-031 D15)', async () => {
+    const confirmed = EXISTING.map((op) => (op.op === 'upsertNode' && op.id === 'old' ? fact('old', { ...TOILETS.data, confirmed: true }) : op));
+    for (const leaveOpen of [[], [1]]) {
+      const s = await setup({ existing: confirmed, script: [REPLACE({})] });
+      const r = await s.controller.propose('notes', { kind: 'text', text: 'Bogs-are-us are providing the toilets.' });
+      if (!r.ok) throw new Error(JSON.stringify(r.error));
+      expect([r.value.conflicts, r.value.summary.removed, r.value.closes?.map((c) => [c.id, c.by])]).toEqual([undefined, [], [['old', ['note-1']]]]);
+      expect((await s.controller.approve(r.value.id, [], leaveOpen)).ok).toBe(true);
+      expect(await edgesOf(s)).toEqual(['note-1>toilets', ...(leaveOpen.length === 0 ? [] : ['old>fact-type-open']), 'old>fact-type-task', 'old>toilets']);
+    }
   });
 
   it('a fact deleted since the preview is not brought back by leaving the index', async () => {

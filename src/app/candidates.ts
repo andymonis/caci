@@ -231,6 +231,13 @@ export async function readCandidatesAndHistory(adapter: StorageAdapter, graphId:
   return ok({ candidates: rankCandidates(note, rows, options), history, counts });
 }
 
+/** An open fact as it is shown; built again later, it tells whether the fact has changed since. */
+export function openCandidate(id: string, data: JsonObject | undefined): OpenCandidate {
+  const level = levelKey(data);
+  const text = (name: string, max: number): string => (typeof data?.[name] === 'string' ? clip(data[name], max) : '');
+  return { id, title: text('title', TITLE_CLIP), summary: text('summary', SUMMARY_CLIP), type: factTypeOf(data), ...(level === undefined ? {} : { level }) };
+}
+
 /** The newest facts still open in one graph (R-031 D21), through their index, so an old one is found however many facts were filed since. Writes nothing. */
 export async function readOpenFacts(adapter: StorageAdapter, graphId: string, graphOptions?: GraphOptions): Promise<Result<OpenCandidate[], GraphError>> {
   const found: OpenCandidate[] = [];
@@ -242,9 +249,7 @@ export async function readOpenFacts(adapter: StorageAdapter, graphId: string, gr
     for (const node of r.value.nodes) {
       // the data decides, not the index
       if (node.partition !== 'item' || !isCurrentFact(node.data) || !isOpenFact(node.data) || found.length >= MAX_OPEN_SHOWN) continue;
-      const level = levelKey(node.data);
-      const text = (name: string, max: number): string => (typeof node.data?.[name] === 'string' ? clip(node.data[name], max) : '');
-      found.push({ id: node.id, title: text('title', TITLE_CLIP), summary: text('summary', SUMMARY_CLIP), type: factTypeOf(node.data), ...(level === undefined ? {} : { level }) });
+      found.push(openCandidate(node.id, node.data));
     }
     cursor = found.length >= MAX_OPEN_SHOWN ? null : r.value.nextCursor;
   } while (cursor !== null);

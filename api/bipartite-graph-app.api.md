@@ -19,7 +19,7 @@ export interface AddedFact {
 }
 
 // @public
-export const APP_ERROR_CODES: readonly ["INVALID_INPUT", "UNSUPPORTED_INPUT", "NORMALISER_FAILED", "TOO_MANY_PENDING", "PROPOSAL_NOT_FOUND", "PROPOSAL_EXPIRED", "UNEXPECTED"];
+export const APP_ERROR_CODES: readonly ["INVALID_INPUT", "UNSUPPORTED_INPUT", "NORMALISER_FAILED", "TOO_MANY_PENDING", "PROPOSAL_NOT_FOUND", "PROPOSAL_EXPIRED", "PREVIEW_CHANGED", "UNEXPECTED"];
 
 // @public (undocumented)
 export interface AppError {
@@ -37,6 +37,7 @@ export type AppErrorCode = (typeof APP_ERROR_CODES)[number];
 
 // @public
 export interface Approved {
+    readonly closed: readonly Closing[];
     readonly proposal: PendingProposal;
     readonly tidied: readonly TidiedCategory[];
     // Warning: (ae-forgotten-export) The symbol "WriteOutput" needs to be exported by the entry point index.d.ts
@@ -94,6 +95,18 @@ export interface Closed {
     readonly item: RemovedFact;
 }
 
+// @public
+export interface Closing {
+    readonly by: readonly string[];
+    // (undocumented)
+    readonly id: string;
+    readonly onlyWithNew?: true;
+    // (undocumented)
+    readonly summary: string;
+    // (undocumented)
+    readonly title: string;
+}
+
 // @public (undocumented)
 export interface Conflict {
     readonly current: Candidate;
@@ -115,11 +128,12 @@ export type ConflictKind = 'confirmed' | 'restates';
 
 // @public (undocumented)
 export interface Controller {
-    approve(proposalId: string, choices?: readonly ConflictChoice[]): Promise<Result<Approved, ControllerError>>;
-    checkChoices(proposalId: string, choices: readonly ConflictChoice[]): AppError | undefined;
+    approve(proposalId: string, choices?: readonly ConflictChoice[], leaveOpen?: readonly number[]): Promise<Result<Approved, ControllerError>>;
+    checkChoices(proposalId: string, choices: readonly ConflictChoice[], leaveOpen?: readonly number[]): AppError | undefined;
     get(proposalId: string): PendingProposal | undefined;
     // Warning: (ae-forgotten-export) The symbol "Result" needs to be exported by the entry point index.d.ts
     propose(graphId: string, input: unknown, options?: ProposeOptions): Promise<Result<PendingProposal, ControllerError>>;
+    recheckClosings(proposalId: string, mayClose: boolean, leaveOpen?: readonly number[]): Promise<Result<PendingProposal, ControllerError>>;
     reject(proposalId: string): Result<PendingProposal, ControllerError>;
     remove(graphId: string, itemId: string): Promise<Result<Removed | null, ControllerError>>;
     retype(graphId: string, itemId: string, to: {
@@ -405,6 +419,7 @@ export interface PendingProposal {
     // (undocumented)
     readonly attempts: 1 | 2;
     readonly audiences?: readonly FactAudienceChoice[];
+    readonly closes?: readonly Closing[];
     readonly conflicts?: readonly Conflict[];
     readonly context: {
         readonly categoriesRead: number;
@@ -420,6 +435,7 @@ export interface PendingProposal {
     // (undocumented)
     readonly id: string;
     readonly itemId: string;
+    readonly maySettle?: readonly Closing[];
     // (undocumented)
     readonly model: string;
     // (undocumented)
@@ -483,6 +499,7 @@ export interface ProposeOptions {
     // Warning: (ae-forgotten-export) The symbol "CategoriseOptions" needs to be exported by the entry point index.d.ts
     readonly categorise?: CategoriseOptions;
     readonly edition?: EditionFiling;
+    readonly mayClose?: boolean;
     readonly people?: FilingPeople;
     readonly reader?: (adapter: StorageAdapter) => StorageAdapter;
     readonly stamp?: {
@@ -625,8 +642,8 @@ export function wordsOf(text: string): Set<string>;
 
 // Warnings were encountered during analysis:
 //
-// dist/app/controller.d.ts:17:5 - (ae-forgotten-export) The symbol "GraphError" needs to be exported by the entry point index.d.ts
-// dist/app/controller.d.ts:20:5 - (ae-forgotten-export) The symbol "LlmError" needs to be exported by the entry point index.d.ts
+// dist/app/controller.d.ts:18:5 - (ae-forgotten-export) The symbol "GraphError" needs to be exported by the entry point index.d.ts
+// dist/app/controller.d.ts:21:5 - (ae-forgotten-export) The symbol "LlmError" needs to be exported by the entry point index.d.ts
 
 // (No @packageDocumentation comment for this package)
 
