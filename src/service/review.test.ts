@@ -8,6 +8,7 @@ import { describe, expect, it } from 'vitest';
 
 const root = new URL('../../', import.meta.url);
 const REFERENCE = /`((?:src|web|dev|deploy)\/[\w/.-]+\.(?:ts|mjs))` — "([^"]+)"/g;
+const REFERENCE_ONCE = new RegExp(REFERENCE.source);
 
 const SPECS = [
   { name: 'R-002', file: 'specs/R-002-user-accounts.md', minReferences: 45, minThreats: 14, criteria: 12, prefix: 'UA-AC-', criteriaHeading: '### Where each criterion is checked', minRisks: 8 },
@@ -36,11 +37,22 @@ const SPECS = [
   { name: 'R-022', file: 'specs/R-022-agent-access.md', minReferences: 30, minThreats: 10, criteria: 12, prefix: 'AG-AC-', criteriaHeading: '### Where each criterion is checked', minRisks: 11 },
 ] as const;
 
-// R-031 is half built (Y1), so its review names tests for that half only; the full checks above come with Y2
-describe('the review of Y1 in the R-031 spec', () => {
-  const references = [...readFileSync(new URL('specs/R-031-types.md', root), 'utf8').matchAll(REFERENCE)].map((m) => [m[1] as string, m[2] as string] as const);
-  it('points at a good number of tests', () => {
-    expect(references.length).toBeGreaterThanOrEqual(20);
+// R-031 is reviewed in its two halves, Y1 and Y2; its last criteria (the paid run, and `/summary`, which D30 puts off) are not tests
+describe('the reviews of Y1 and Y2 in the R-031 spec', () => {
+  const spec = readFileSync(new URL('specs/R-031-types.md', root), 'utf8');
+  const references = [...spec.matchAll(REFERENCE)].map((m) => [m[1] as string, m[2] as string] as const);
+  it('point at a good number of tests', () => {
+    expect(references.length).toBeGreaterThanOrEqual(45);
+  });
+  it('the review of Y2 names every threat of the spec, each with a test', () => {
+    const rows = (from: string, to: string): string[] => spec.slice(spec.indexOf(from), spec.indexOf(to)).split('\n').filter((l) => l.startsWith('| ') && !l.startsWith('| Threat') && !/^\| (TY-|ID)/.test(l));
+    const reviewed = new Map(rows('## Review of Y2', '## Residual risks').map((l) => [l.split(' | ')[0], l]));
+    const threats = rows('## Threats and controls', '## Review of Y1').map((l) => l.split(' | ')[0] as string);
+    expect(threats.length).toBeGreaterThanOrEqual(6);
+    for (const t of threats) expect(reviewed.get(t) ?? '', t).toMatch(REFERENCE_ONCE);
+  });
+  it.each(['04', '05', '06', '07', '08', '10'])('TY-AC-%s is checked by a test', (id) => {
+    expect(spec.slice(spec.indexOf('## Review of Y2')).split('\n').find((l) => l.startsWith(`| TY-AC-${id} |`)) ?? '').toMatch(REFERENCE_ONCE);
   });
   it.each(references)('%s still has a test called "%s"', (file, fragment) => {
     expect(readFileSync(new URL(file, root), 'utf8'), `${file} no longer has "${fragment}"`).toContain(fragment);

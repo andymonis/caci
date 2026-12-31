@@ -226,6 +226,28 @@ describe('someone who may not close (D5, D15, TY-05)', () => {
   });
 });
 
+describe('when the role cannot be read (T-479)', () => {
+  it('nothing is written and the preview keeps what it closes, so a moment\'s failure is not taken for a lost right', async () => {
+    const s = await setup();
+    const p = await s.propose('ann');
+    const real = s.w.circleStore.membershipOf.bind(s.w.circleStore);
+    for (const failing of [1, 2]) {
+      let reads = 0;
+      s.w.circleStore.membershipOf = async (...args) => {
+        reads += 1;
+        if (reads === failing) throw new Error('busy');
+        return real(...args);
+      };
+      expect((await s.approve('ann', p.id)).ok, `read ${failing}`).toBe(false);
+      expect(reads, `read ${failing}`).toBe(failing);
+      s.w.circleStore.membershipOf = real;
+      expect(must(await s.w.caci.get(s.w.tokens.ann, p.id)).closes, `read ${failing}`).toHaveLength(1);
+      expect((await s.brain()).data(TOILETS), `read ${failing}`).not.toHaveProperty('state');
+    }
+    expect(must(await s.approve('ann', p.id)).closed).toHaveLength(1);
+  });
+});
+
 describe('a circle that repeats (D23, TY-AC-10)', () => {
   const seeds: Seed[] = [
     { id: at(1), summary: 'Toilets need to be resolved for 2027', type: 'task', edition: '2027' },

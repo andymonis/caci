@@ -110,7 +110,7 @@ When two fit: money asked for, owed or paid makes it a `payment` (a plain price 
 | TY-AC-13 | On the paid run, nothing is closed that the notes do not settle. Wrong types and categories named after a kind are counted and explained to the owner. |
 | TY-AC-14 | Given the owner's five yoga messages sent one at a time, `/summary` gives Friday, 7pm, 45 minutes, the village hub at Christ Church, a water bottle and the mats, and says the day changed from Thursday. |
 
-## Threats and controls (what Y1 built is reviewed below, with its tests)
+## Threats and controls (reviewed below, with their tests)
 
 | Threat | Control |
 |--------|---------|
@@ -123,7 +123,7 @@ When two fit: money asked for, owed or paid makes it a `payment` (a plain price 
 
 ## Review of Y1 (T-469, 2026-12-30)
 
-Only what Y1 built; the threats of closing (D12 to D15) are reviewed with Y2. A test holds each name below.
+Only what Y1 built; the threats of closing (D12 to D15) are in the review of Y2, below. A test holds each name below.
 
 | Threat | Covered by |
 |--------|------------|
@@ -141,12 +141,41 @@ Only what Y1 built; the threats of closing (D12 to D15) are reviewed with Y2. A 
 | TY-AC-01 | `src/service/types-end-to-end.test.ts` — "a team files its issues, corrects a kind before and after filing, and finds each in its list with no model, after a restart too"; on Opus: the eight issues are open tasks, the definition and the place notes |
 | TY-AC-02 | `src/caci/fact-list.test.ts` — "twenty requests filed under different subjects are all in one list (TY-AC-02)"; on Opus: twenty requests, twenty open payments |
 | TY-AC-03 | `src/caci/fact-list.test.ts` — "in 5,000 facts every open task is reached by paging, the oldest included, once each" |
-| TY-AC-08 | For types: `src/caci/fact-types.test.ts` — "a member and an observer are refused, for a real fact and a made-up one alike; nothing changes". Closing and reopening: Y2 |
+| TY-AC-08 | For types: `src/caci/fact-types.test.ts` — "a member and an observer are refused, for a real fact and a made-up one alike; nothing changes". Closing and reopening: the review of Y2 |
 | TY-AC-09 | `src/caci/fact-list.test.ts` — "in an individual circle a member gets what is for them, and neither the total nor a page hints at the rest" |
 | TY-AC-11 | `src/service/types-end-to-end.test.ts` — "a team files its issues, corrects a kind before and after filing, and finds each in its list with no model, after a restart too" |
 | TY-AC-12 | For the list: `src/service/types-end-to-end.test.ts` — "a team files its issues, corrects a kind before and after filing, and finds each in its list with no model, after a restart too" |
 
 **Not covered, with the reason.** The paid runs are one repeat of invented notes in shared circles: filing in an **individual** circle has not been run on Opus since types, though its reply schema changed most. C1's choir corrections ran on 2026-12-30 with the model comparison: 4 of 4 on Opus.
+
+## Review of Y2 (T-479, 2026-12-31)
+
+Every threat above that closing adds or touches, and two found while building. A test holds each name.
+
+| Threat | Covered by |
+|--------|------------|
+| The model closes something not settled, and work is forgotten | Told to leave it open when unsure: `src/llm/capabilities/categorise/closes.test.ts` — "the rules say progress is not closing, one person paying is not everyone, and to leave it open when unsure (D13)". Shown first, ticked, and can be left open: `src/caci/closing-by-note.test.ts` — "one left open stays open, and the facts are still filed (TY-04)"; `web/chat-page.test.mjs` — "a note that would close something stops at a preview, ticked; one left open is sent so (R-031 D14); a note that closes nothing does not stop"; `web/capture-page.test.mjs` — "each is listed, ticked; one unticked is sent as left open; and what was closed is said". Reversible: `src/caci/fact-closing.test.ts` — "opening it again leaves the fact and its links exactly as before it was closed, and is logged". Measured: `dev/brain-eval/closings.test.mjs` — "a closing without support is FAILED in the report, and one left open is a miss" |
+| A wrong type hides a thing from its list, and the list is trusted | As in Y1. A check says how many are open even when it shows fewer: `src/caci/open-in-checks.test.ts` — "at most 100 of one brain, the newest, before any other undated fact, with the true count" |
+| Words in a note tell the model to close everything | A model that obeys closes nothing by itself: `src/service/closing-end-to-end.test.ts` — "a note that says to close everything: a model that obeys closes nothing by itself, only what it was shown can be named, and a member"; only numbers it was shown: `src/llm/capabilities/categorise/closes.test.ts` — "anything else refuses the whole reply, saying why"; an open fact's own words cannot end its block: `src/llm/capabilities/categorise/closes.test.ts` — "the list comes last in the context, numbered, with its type and edition, and escaped" |
+| Someone without the right closes a team's task | By button: `src/caci/fact-closing.test.ts` — "a member and an observer are refused, for a real fact and a made-up one alike; nothing changes"; by a note, naming it or replacing it: `src/caci/closing-by-note.test.ts` — "filed, closes nothing, and the preview says who can"; the right lost before approving: `src/caci/closing-by-note.test.ts` — "a manager made a member between the preview and the approval: nothing is written, and the new preview says who can close it"; every role over HTTP: `src/service/closing-end-to-end.test.ts` — "each role may do what it may and no more; it lasts a restart" |
+| A list or a link shows a hidden fact | What settled a fact is said only to someone who may read both: `src/caci/individual-view.test.ts` — "a closed fact says what settled it only to someone who may read that too (R-031 D23)"; filing is shown only what the person may read: `src/caci/open-for-filing.test.ts` — "only what the person filing may read"; nor does a count tell: `src/caci/open-in-checks.test.ts` — "a member of an individual circle is told only of those they may read" |
+| Two people act at once | `src/caci/closing-by-note.test.ts` — "two people approve notes that settle the same task at once: it is closed once, and the other sees a new preview"; `src/caci/closing-by-note.test.ts` — "what it closes was closed meanwhile: nothing is written, the new preview no longer closes it, and approving that files the note"; `src/caci/fact-closing.test.ts` — "closing a closed fact changes nothing and says so, also when two people press at once" |
+| An agent closes or reopens | A key that may resolve is refused: `src/agent/tools-resolve.test.ts` — "is refused in a circle and in the person\'s own brain, for an owner\'s token too, and nothing changes" |
+| A closed fact is taken for one still to be done, or for one that never was | Left out of checks, found by a question and marked: `src/caci/closed-facts.test.ts` — "a question finds it, marked closed with its date and what settled it, and its raw fields are not repeated"; `src/caci/closed-facts.test.ts` — "no check has it, dated or not, overdue or not, for the owner or a member" |
+
+| ID | Checked by |
+|----|------------|
+| TY-AC-04 | `web/verbs-journey.test.mjs` — "a manager presses Done on toilets" |
+| TY-AC-05 | `src/service/closing-end-to-end.test.ts` — "a note from the owner closes one task" |
+| TY-AC-06 | `dev/brain-eval/closings.test.mjs` — "files every note, closes the plainly settled tasks, and nothing the notes do not settle (TY-AC-05, 06, 07, 10)" |
+| TY-AC-07 | `web/circle-chat-page.test.mjs` — "a member's note files at once and the thread says who can close what it may settle (R-031 D15)"; `src/service/closing-end-to-end.test.ts` — "a note from the owner closes one task" |
+| TY-AC-08 | `src/service/closing-end-to-end.test.ts` — "each role may do what it may and no more; it lasts a restart"; no button: `web/chat-verbs-page.test.mjs` — "only for someone who may, and never on the rest (R-031 D17)" |
+| TY-AC-10 | `src/caci/closing-by-note.test.ts` — "a circle that repeats (D23, TY-AC-10)" |
+| TY-AC-12 | For the Pulse: `src/caci/open-in-checks.test.ts` — "an open task older than 5,000 facts is in the Pulse, and its closing takes it out" |
+
+**Found and fixed while reviewing.** A storage failure while the role was read again at approval was taken for a lost right, and an owner's preview would have quietly stopped closing anything: `src/caci/closing-by-note.test.ts` — "nothing is written and the preview keeps what it closes".
+
+**Listed, not fixed.** The role is read just before the write, not inside it: someone demoted in the same instant may still close, and Undo puts it back. The order of closing is held within one running service, which is how CaCi is deployed; two services on one database are not supported.
 
 ## Residual risks
 

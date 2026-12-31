@@ -757,10 +757,12 @@ export function createCaciController(init: CaciControllerInit): CaciController {
   }
 
   /** Whether the person may close a fact for everyone where this proposal goes (R-031 D5), from their role now. */
-  async function mayCloseNow(token: unknown, h: Held): Promise<boolean> {
-    if (h.circle === undefined) return true;
+  async function mayCloseNow(token: unknown, h: Held): Promise<Result<boolean, CaciError>> {
+    if (h.circle === undefined) return ok(true);
     const r = await scopes?.resolve(token, h.circle.scope, 'capture');
-    return r?.ok === true && isOrganiser(r.value.role);
+    // cannot tell: refuse for now, or an owner's preview would lose its closings for a moment's failure
+    if (r?.ok === false && r.error.code === 'STORAGE_ERROR') return err(storage());
+    return ok(r?.ok === true && isOrganiser(r.value.role));
   }
 
   async function mayFileNow(token: unknown, id: string, h: Held): Promise<CaciError | undefined> {
@@ -1507,7 +1509,9 @@ export function createCaciController(init: CaciControllerInit): CaciController {
       const problem = capture.checkChoices(mine.value.id, given.value.choices);
       if (problem !== undefined) return err(caciError('INVALID_INPUT', problem.message, { field: 'choices' }));
       // R-031 TY-03, TY-05: the role read again, and what it closes looked at again; the write itself looks once more, under the lock
-      const checked = await capture.recheckClosings(mine.value.id, await mayCloseNow(token, mine.value.held), given.value.leaveOpen);
+      const may = await mayCloseNow(token, mine.value.held);
+      if (!may.ok) return may;
+      const checked = await capture.recheckClosings(mine.value.id, may.value, given.value.leaveOpen);
       // one that is gone or out of time is left to the approval below, which can tell which
       if (!checked.ok && !(checked.error.source === 'app' && checked.error.error.code === 'PROPOSAL_NOT_FOUND')) return err(gone(checked.error) ?? checked.error);
       const entriesFailed = await makeEntries(mine.value.id, mine.value.held);
