@@ -1,6 +1,6 @@
 # Types: What Kind of Thing a Fact Is, and Done — Specification
 
-**ID:** R-031. **Status: confirmed by the owner 2026-12-30, with its plan (Y1 and Y2, T-456 to T-480) and the two earlier decisions it changes; proposed 2026-12-26; D30 to D33 settled 2026-12-29. Y1, the types and the lists, is built (T-456 to T-469, T-484); Y2, Done, is not.** It replaces the first draft of this spec, "Open Issues and Done" (2026-12-24), and takes it in. D1 to D6, D29 and the principle are the owner's (2026-12-24 to 29); the rest is proposed. Its companion is Amendment 1 of [R-025](R-025-verbs-and-resolution.md) (a readable Pulse, and "not for me, this time"), whose Part 1 is built first, as the buttons here live in its Details. **The payment ledger is not in this spec**; it gets its own afterwards.
+**ID:** R-031. **Status: confirmed by the owner 2026-12-30, with its plan (Y1 and Y2, T-456 to T-480) and the two earlier decisions it changes; proposed 2026-12-26; D30 to D33 settled 2026-12-29. Y1, the types and the lists (T-456 to T-469, T-484), and Y2, Done (T-470 to T-480), are built; `/summary` is put off (D30).** It replaces the first draft of this spec, "Open Issues and Done" (2026-12-24), and takes it in. D1 to D6, D29 and the principle are the owner's (2026-12-24 to 29); the rest is proposed. Its companion is Amendment 1 of [R-025](R-025-verbs-and-resolution.md) (a readable Pulse, and "not for me, this time"), whose Part 1 is built first, as the buttons here live in its Details. **The payment ledger is not in this spec**; it gets its own afterwards.
 
 ## Principle (owner, 2026-12-24)
 
@@ -172,6 +172,7 @@ Every threat above that closing adds or touches, and two found while building. A
 | TY-AC-08 | `src/service/closing-end-to-end.test.ts` — "each role may do what it may and no more; it lasts a restart"; no button: `web/chat-verbs-page.test.mjs` — "only for someone who may, and never on the rest (R-031 D17)" |
 | TY-AC-10 | `src/caci/closing-by-note.test.ts` — "a circle that repeats (D23, TY-AC-10)" |
 | TY-AC-12 | For the Pulse: `src/caci/open-in-checks.test.ts` — "an open task older than 5,000 facts is in the Pulse, and its closing takes it out" |
+| TY-AC-13 | The paid run (T-480, 2026-12-31, Opus 5.5, one repeat): the five facts the notes of `what-a-note-settles` settle were closed, and nothing else; 42 of 42 types; no category named after a kind |
 
 **Found and fixed while reviewing.** A storage failure while the role was read again at approval was taken for a lost right, and an owner's preview would have quietly stopped closing anything: `src/caci/closing-by-note.test.ts` — "nothing is written and the preview keeps what it closes".
 

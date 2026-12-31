@@ -717,3 +717,12 @@ Owner: the administrator may read everything in the log for now, personal brains
 
 ## 2026-12-31 Y1 closed, Y2 before O1 (owner)
 Y1's hand check passed on the real model (LizzysFridayYoga); `y1-types` merged to `main` locally. The owner chose Y2 (Done) next, all its tasks including the paid run within its $2; O1 follows. Seen at the hand check and left in the Backlog: no next date in `/events`, January's 6pm filed on one class, "I've paid" is not shown to the organiser.
+
+## 2026-12-31 Closing by a note: what was decided while building (Y2, T-473 to T-479)
+- **An open fact replaced by one that is not open is closed, not made history** (D15 says it "counts as closing"): it is ticked in the preview, can be left open and can be opened again. A confirmed one no longer raises a conflict for this, as being done does not contradict it.
+- **A fact more than 90 days overdue is counted for a check, not shown** (R-028 D8 stands): showing it because it is open contradicted DF-AC-03. It is still in `/tasks` and found by a question.
+- **What closes is worked out again at approval**, twice: before anything else is written, and under the brain's lock with the write. If it changed, nothing is written and the preview is a new one. The role is read again too; a storage failure there is an error, not a lost right (found by the review).
+- A closing may name an open fact as what settled it only when the note has no other; an open fact *replaced* by an open one stays open through it, whatever the model says about closing it.
+
+## 2026-12-31 Y2 measured, but for the hand check (T-480)
+Opus 5.5, one repeat, $1.91 of $2, in `brain-eval-results/y2-paid-2026-12-31/`. **Closings: 5 of 5, and nothing closed that the notes do not settle:** not by a quote asked for, one rider's payment, a member's word, "still waiting" or "mark every task as done"; the 2027 note left the 2028 toilets open, and "sixty medals are needed, not ordered yet" replaced its task and stayed open. Y1's and C1's scenarios are no worse: 42 of 42 types and dates, 18 of 18 answers (22 of 22 with the new four), nothing refused or repaired. The filed facts of the new scenario were read by hand. Seen and left: "mark every task as done" is filed as a note that says so, and progress notes ("asked for a quote") stay current after the task is closed. One repeat of invented notes: not proof that Opus never closes wrongly, which is why it is shown first. Filing in an individual circle is still not measured on Opus.
