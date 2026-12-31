@@ -735,3 +735,6 @@ None was sent before, so each model used its own default: medium on Opus 5.5 and
 
 ## 2026-12-31 A tab from before the update closed a task unseen (T-501, owner's hand check)
 In YogaAdmin the note closed the right task, but 6 ms after the model's reply: the tab was still the page from before Y2, which files at once. Shown by running both page versions against the service. D14 was kept by the page alone; now the service asks for `leaveOpen` on any approval that closes something. **The lesson for later previews: what must be seen before it is written is asked for by the service, not trusted to the page.** Still to do by hand: the preview in a reloaded tab, Done and Undo.
+
+## 2026-12-31 Y2 closed (owner)
+The owner's hand check passed on the real model: Done and Undo on a circle's task, and in a reloaded tab a note that closes one stopped at its preview. Approving that preview was not done by hand; the tests cover it. The check ran on the service as it was before T-501. `model-config`, with `y2-done` under it, merged to `main` and pushed.
