@@ -126,7 +126,7 @@ export interface ProposalView {
   readonly newEditions?: readonly string[];
   /** The editions a fact may be given instead, oldest first (R-029 D5). Only for a circle that repeats. */
   readonly editionOptions?: readonly string[];
-  /** What approving closes for everyone (R-031 D14), numbered from 1; `{ leaveOpen: [1] }` leaves one open. Absent when it closes nothing. */
+  /** What approving closes for everyone (R-031 D14), numbered from 1. Approving it must say what to leave open: `{ leaveOpen: [1] }`, or `[]` to close them all. Absent when it closes nothing. */
   readonly closes?: readonly ClosingView[];
   /** What the note may settle, for a person who may not close it (R-031 D15): it stays open. Absent for none. */
   readonly maySettle?: readonly { readonly title: string; readonly summary: string }[];
@@ -1480,6 +1480,9 @@ export function createCaciController(init: CaciControllerInit): CaciController {
       if (!given.ok) return given;
       const refused = await stillAllowed(token, mine.value.id, mine.value.held);
       if (refused !== undefined) return err(refused);
+      // R-031 D14: nothing is closed unseen. A page that shows what a note closes says what to leave open, if only `[]`; one loaded before it could does not
+      if (given.value.leaveOpen === undefined && (capture.get(mine.value.id)?.closes ?? []).length > 0) return err(caciError('INVALID_INPUT', 'this note would close something you have not been shown: reload the page and send it again', { field: 'leaveOpen' }));
+      const leaveOpen = given.value.leaveOpen ?? [];
       // the types first (R-031 D16): if a change below makes the preview another one, it already shows them
       if (given.value.types.length > 0) {
         const changed = await changeTypes(mine.value.id, given.value.types);
@@ -1504,14 +1507,14 @@ export function createCaciController(init: CaciControllerInit): CaciController {
         }
       }
       // everything that can be refused is refused before an entry is made
-      const badOpen = capture.checkChoices(mine.value.id, [], given.value.leaveOpen);
+      const badOpen = capture.checkChoices(mine.value.id, [], leaveOpen);
       if (badOpen !== undefined) return err(caciError('INVALID_INPUT', badOpen.message, { field: 'leaveOpen' }));
       const problem = capture.checkChoices(mine.value.id, given.value.choices);
       if (problem !== undefined) return err(caciError('INVALID_INPUT', problem.message, { field: 'choices' }));
       // R-031 TY-03, TY-05: the role read again, and what it closes looked at again; the write itself looks once more, under the lock
       const may = await mayCloseNow(token, mine.value.held);
       if (!may.ok) return may;
-      const checked = await capture.recheckClosings(mine.value.id, may.value, given.value.leaveOpen);
+      const checked = await capture.recheckClosings(mine.value.id, may.value, leaveOpen);
       // one that is gone or out of time is left to the approval below, which can tell which
       if (!checked.ok && !(checked.error.source === 'app' && checked.error.error.code === 'PROPOSAL_NOT_FOUND')) return err(gone(checked.error) ?? checked.error);
       const entriesFailed = await makeEntries(mine.value.id, mine.value.held);
@@ -1527,7 +1530,7 @@ export function createCaciController(init: CaciControllerInit): CaciController {
           return err(storage());
         }
       }
-      const done = await capture.approve(mine.value.id, given.value.choices, given.value.leaveOpen);
+      const done = await capture.approve(mine.value.id, given.value.choices, leaveOpen);
       if (!done.ok && done.error.source === 'app' && done.error.error.code === 'INVALID_INPUT') return err(caciError('INVALID_INPUT', done.error.error.message, { field: 'choices' }));
       if (done.ok) {
         held.delete(mine.value.id);

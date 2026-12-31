@@ -35,7 +35,8 @@ export interface ApprovalInput {
   readonly editions: readonly EditionInput[];
   readonly types: readonly TypeInput[];
   /** The numbers of the closings in the preview that are to stay open (R-031 D14). */
-  readonly leaveOpen: readonly number[];
+  /** Absent when the caller did not say: it may not know that the note closes anything (R-031 D14). */
+  readonly leaveOpen?: readonly number[];
   /** Absent: the editions the facts need are started without a date. */
   readonly newEditions?: readonly NewEditionInput[];
 }
@@ -48,7 +49,7 @@ const bad = (field: string, message: string): Result<never, CaciError> => err(ca
  * standing: true, from? } or { fact, edition }], types?: [{ fact, type, open? }], newEditions?: [{ edition, date? }] }`, strict.
  */
 export function readApproval(input: unknown): Result<ApprovalInput, CaciError> {
-  if (input === undefined || input === null) return ok({ choices: [], audiences: [], editions: [], types: [], leaveOpen: [] });
+  if (input === undefined || input === null) return ok({ choices: [], audiences: [], editions: [], types: [] });
   if (!isObject(input)) return bad('choices', 'the approval must be an object');
   for (const key of Object.keys(input)) if (!['choices', 'audiences', 'editions', 'types', 'newEditions', 'leaveOpen'].includes(key)) return bad(key, `unknown field ${JSON.stringify(key)}`);
   const choices: ConflictChoice[] = [];
@@ -130,5 +131,5 @@ export function readApproval(input: unknown): Result<ApprovalInput, CaciError> {
       leaveOpen.push(n);
     }
   }
-  return ok({ choices, audiences, editions, types, leaveOpen, ...(newEditions === undefined ? {} : { newEditions }) });
+  return ok({ choices, audiences, editions, types, ...(input.leaveOpen === undefined ? {} : { leaveOpen }), ...(newEditions === undefined ? {} : { newEditions }) });
 }

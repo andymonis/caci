@@ -74,7 +74,8 @@ async function setup(options: { seeds?: Seed[]; yearly?: boolean; captureAdapter
     answer.value = given;
     return must(await w.caci.propose(w.tokens[who], { text, scope }));
   };
-  return { w, scope, circleId, ledger, brain, propose, approve: (who: string, id: string, input?: unknown) => w.caci.approve(w.tokens[who], id, input) };
+  return { w, scope, circleId, ledger, brain, propose, // a page that shows closings always says which to leave open, if none
+    approve: (who: string, id: string, input: object = {}) => w.caci.approve(w.tokens[who], id, { leaveOpen: [], ...input }) };
 }
 /** An adapter that counts the transactions that write, and can fail inside one. */
 function watched() {
@@ -131,6 +132,18 @@ describe('a note that settles something, from an owner or a manager', () => {
     expect(log).toHaveLength(1);
     const stored = (await s.ledger.list(s.scope as never, { limit: 100, cursor: null })).items.find((e) => e.action === 'closed');
     expect([stored?.subject, stored?.actor]).toEqual([TOILETS, idOf(s.w, 'dan')]);
+  });
+
+  it('approved by a page that did not say what to leave open, as one loaded before closings does: refused, nothing written, and it can still be approved', async () => {
+    const s = await setup();
+    const p = await s.propose('ann');
+    const before = await s.brain();
+    for (const input of [undefined, {}, { choices: [] }]) {
+      const r = await s.w.caci.approve(s.w.tokens.ann, p.id, input);
+      expect(r).toMatchObject({ ok: false, error: { error: { code: 'INVALID_INPUT', field: 'leaveOpen', message: expect.stringContaining('reload the page') } } });
+    }
+    expect((await s.brain()).facts).toEqual(before.facts);
+    expect(must(await s.approve('ann', p.id)).closed).toHaveLength(1);
   });
 
   it('one left open stays open, and the facts are still filed (TY-04); a number that is not there is refused by name', async () => {

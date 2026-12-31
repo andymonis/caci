@@ -762,12 +762,12 @@ describe('what approving closes, in the preview (R-031 D14, D15)', () => {
     expect(rows(page, 'capture-closes')).toEqual([]);
   });
 
-  it('all left ticked sends nothing more; someone who may not close is told who can; an odd answer is not shown as a proposal', async () => {
+  it('all left ticked says it was shown and nothing is left open; someone who may not close is told who can; an odd answer is not shown as a proposal', async () => {
     const plain = await start({ 'POST /api/capture/propose': proposed({ closes }), [`POST /api/capture/proposals/${P}/approve`]: written });
     await propose(plain.page);
     plain.page.el('capture-approve').fire('click');
     await settle();
-    expect(plain.svc.calls.find((c) => c.key.endsWith('/approve')).body).toBeUndefined();
+    expect(plain.svc.calls.find((c) => c.key.endsWith('/approve')).body).toEqual({ leaveOpen: [] });
     const member = await start({ 'POST /api/capture/propose': proposed({ maySettle: [{ title: 'T', summary: 'Toilets need to be resolved.' }] }) });
     await propose(member.page);
     expect(member.page.el('capture-closes').hidden).toBe(true);

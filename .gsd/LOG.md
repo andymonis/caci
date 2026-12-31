@@ -732,3 +732,6 @@ Opus 5.5, one repeat, $1.91 of $2, in `brain-eval-results/y2-paid-2026-12-31/`. 
 
 ## 2026-12-31 Effort is set, medium by default (T-500, owner)
 None was sent before, so each model used its own default: medium on Opus 5.5 and 5.6, but high on Sonnet 5.5. Now the service always sends it, medium unless `controls/models.json` says otherwise, so **nothing changes for Opus 5.5 and the paid runs still stand**. The evaluation tools still send none.
+
+## 2026-12-31 A tab from before the update closed a task unseen (T-501, owner's hand check)
+In YogaAdmin the note closed the right task, but 6 ms after the model's reply: the tab was still the page from before Y2, which files at once. Shown by running both page versions against the service. D14 was kept by the page alone; now the service asks for `leaveOpen` on any approval that closes something. **The lesson for later previews: what must be seen before it is written is asked for by the service, not trusted to the page.** Still to do by hand: the preview in a reloaded tab, Done and Undo.

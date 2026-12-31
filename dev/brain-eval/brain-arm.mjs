@@ -271,7 +271,7 @@ export async function runBrainArm({ lib, controls, scenario, fileWith, answerWit
     let tidied = 0;
     if (!proposed.ok) error = { stage: 'propose', source: proposed.error.source, code: proposed.error.error?.code ?? null, message: proposed.error.error?.message ?? null };
     else {
-      const approved = await filerCaci.approve(token, proposed.value.id);
+      const approved = await filerCaci.approve(token, proposed.value.id, { leaveOpen: [] });
       if (!approved.ok) error = { stage: 'approve', source: approved.error.source, code: approved.error.error?.code ?? null, message: approved.error.error?.message ?? null };
       else {
         tidied = approved.value.tidied?.length ?? 0;

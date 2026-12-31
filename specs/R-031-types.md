@@ -176,6 +176,8 @@ Every threat above that closing adds or touches, and two found while building. A
 
 **Found and fixed while reviewing.** A storage failure while the role was read again at approval was taken for a lost right, and an owner's preview would have quietly stopped closing anything: `src/caci/closing-by-note.test.ts` — "nothing is written and the preview keeps what it closes".
 
+**Found by the owner's hand check (T-501).** A browser tab loaded before Y2 approved at once a note that closed a task: only the page kept D14. Now the service refuses an approval that does not say what to leave open: `src/caci/closing-by-note.test.ts` — "approved by a page that did not say what to leave open, as one loaded before closings does: refused, nothing written, and it can still be approved".
+
 **Listed, not fixed.** The role is read just before the write, not inside it: someone demoted in the same instant may still close, and Undo puts it back. The order of closing is held within one running service, which is how CaCi is deployed; two services on one database are not supported.
 
 ## Residual risks

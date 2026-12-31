@@ -175,7 +175,7 @@ export async function runSharedArm({ lib, controls, scenario, fileWith, answerWi
       for (let attempt = 1; ; attempt++) {
         // a name with no entry gets one, as the organiser would say
         const audiences = (view.audiences ?? []).filter((a) => a.unknownName !== undefined).map((a) => ({ fact: a.fact, audience: 'entry', name: a.unknownName }));
-        done = await filerCaci.approve(token, view.id, audiences.length === 0 ? undefined : { audiences });
+        done = await filerCaci.approve(token, view.id, { leaveOpen: [], ...(audiences.length === 0 ? {} : { audiences }) });
         const code = done.ok ? undefined : done.error.error?.code;
         const again = code !== 'PREVIEW_CHANGED' || attempt === 3 ? undefined : await filerCaci.get(token, view.id);
         if (again?.ok !== true) break;

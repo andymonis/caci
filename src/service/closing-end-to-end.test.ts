@@ -71,7 +71,7 @@ async function ride() {
     expect(r.status, JSON.stringify(r.json)).toBe(201);
     return r.json.proposal as { id: string; closes?: Array<{ closing: number; summary: string }>; maySettle?: Array<{ summary: string }> };
   };
-  const approve = (who: Call, proposal: string, body: unknown = {}) => who('POST', `/api/capture/proposals/${proposal}/approve`, body);
+  const approve = (who: Call, proposal: string, body: unknown = { leaveOpen: [] }) => who('POST', `/api/capture/proposals/${proposal}/approve`, body);
   const file = async (who: Call, text: string) => expect((await approve(who, (await propose(who, text)).id)).status).toBe(200);
   const list = async (who: Call, type = 'task', all = '') => (await who('GET', `/api/facts?type=${type}&scope=circle:${id}${all}`)).json.items as Array<{ id: string; summary: string }>;
   const words = async (who: Call, type = 'task') => (await list(who, type)).map((f) => f.summary).sort();
@@ -117,6 +117,9 @@ describe('done, for everyone, over HTTP', () => {
     expect(settled.closes?.map((c) => c.summary)).toEqual(['Toilets need to be resolved.']);
     expect(await words(member)).toEqual(both); // nothing yet
     expect((await member('POST', `/api/capture/proposals/${settled.id}/approve`, {})).status).toBe(404); // someone else's proposal
+    const unseen = await approve(owner, settled.id, {}); // a page loaded before closings
+    expect([unseen.status, unseen.json.error.message]).toEqual([422, expect.stringContaining('reload the page')]);
+    expect(await words(member)).toEqual(both);
     expect((await approve(owner, settled.id)).json.written.closed).toMatchObject([{ id: toilets }]);
     await restart();
     for (const who of [owner, member, observer]) expect(await words(who)).toEqual(['Medals need to be ordered.']);

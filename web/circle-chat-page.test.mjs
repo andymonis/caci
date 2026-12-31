@@ -471,7 +471,7 @@ describe('Send in a circle that repeats (R-029 D5, D7, ED-AC-09)', () => {
     expect(page.el('circle-preview-closes').children.map((r) => r.querySelector('[data-slot="text"]').textContent)).toEqual(['This closes: Toilets need to be resolved']);
     page.el('circle-preview-approve').fire('click');
     await settle();
-    expect(approvals(svc)).toEqual([undefined]);
+    expect(approvals(svc)).toEqual([{ leaveOpen: [] }]);
     expect(thread(page).at(-1).lines).toContain('Closed: Toilets need to be resolved');
 
     const again = await start({ 'POST /api/capture/propose': { status: 201, body: { proposal: held } }, [APPROVE]: { status: 409, body: { error: { code: 'PREVIEW_CHANGED', message: 'something this note closes has changed' } } }, 'GET /api/capture/proposals/prop-aaa-1': { status: 200, body: { proposal: { ...held, closes: undefined } } } });

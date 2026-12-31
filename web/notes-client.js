@@ -492,7 +492,7 @@ export function createNotesClient({ fetchFn }) {
     /** Writes a proposal; `choices` (R-027 D15), when given, picks the note's value for conflicts: `[{ conflict, use: 'new' | 'current' }]`. `audiences` (R-030 D13) says who a fact is for: `[{ fact, audience, entry? or name? }]`. */
     /** `editions` (R-029 D5) changes facts' levels: `[{ fact, standing: true } or { fact, edition }]`; `newEditions` dates the editions approving starts: `[{ edition, date }]`; `types` (R-031 D16) corrects what kind of thing a fact is: `[{ fact, type, open? }]`; `leaveOpen` (R-031 D14) numbers the closings that are to stay open. */
     approve: (id, choices, audiences, editions, newEditions, types, leaveOpen) => {
-      const body = { ...(filled(choices) ? { choices } : {}), ...(filled(audiences) ? { audiences } : {}), ...(filled(editions) ? { editions } : {}), ...(filled(newEditions) ? { newEditions } : {}), ...(filled(types) ? { types } : {}), ...(filled(leaveOpen) ? { leaveOpen } : {}) };
+      const body = { ...(filled(choices) ? { choices } : {}), ...(filled(audiences) ? { audiences } : {}), ...(filled(editions) ? { editions } : {}), ...(filled(newEditions) ? { newEditions } : {}), ...(filled(types) ? { types } : {}), ...(Array.isArray(leaveOpen) ? { leaveOpen } : {}) };
       return call({ method: 'POST', proposal: [id], path: (p) => `/api/capture/proposals/${p}/approve`, ...(Object.keys(body).length > 0 ? { body } : {}), parse: writtenOf, fields: ['choices', 'audiences', 'editions', 'newEditions', 'types', 'leaveOpen'] });
     },
     reject: (id) => call({ method: 'POST', proposal: [id], path: (p) => `/api/capture/proposals/${p}/reject`, parse: () => true }),

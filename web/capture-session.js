@@ -130,7 +130,8 @@ export function createCaptureSession({ client, onSignedOut, onWritten, timeZone 
       return exclusive(async (mine) => {
         const some = (list) => Array.isArray(list) && list.length > 0;
         // R-029: a fact's level and the dates of editions it starts travel with the rest; with nothing to send, a plain approval
-        const r = some(leaveOpen) ? await client.approve(held.id, choices, audiences, editions, newEditions, types, leaveOpen) : some(types) ? await client.approve(held.id, choices, audiences, editions, newEditions, types) : some(editions) || some(newEditions) ? await client.approve(held.id, choices, audiences, editions, newEditions) : some(audiences) ? await client.approve(held.id, choices, audiences) : some(choices) ? await client.approve(held.id, choices) : await client.approve(held.id);
+        // R-031 D14: `leaveOpen`, even empty, tells the service that what the note closes was shown here
+        const r = some(held.closes) ? await client.approve(held.id, choices, audiences, editions, newEditions, types, leaveOpen ?? []) : some(types) ? await client.approve(held.id, choices, audiences, editions, newEditions, types) : some(editions) || some(newEditions) ? await client.approve(held.id, choices, audiences, editions, newEditions) : some(audiences) ? await client.approve(held.id, choices, audiences) : some(choices) ? await client.approve(held.id, choices) : await client.approve(held.id);
         if (mine !== epoch) return DROPPED;
         if (!r.ok && r.error.kind === 'changed') {
           const again = await client.getProposal(held.id);

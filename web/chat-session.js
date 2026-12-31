@@ -447,7 +447,8 @@ export function createChatSession({ notes, ledger, facts, onSignedOut, timeZone 
       if (pending === null) return Object.freeze({ ok: false, kind: 'invalid', message: 'There is nothing to approve.' });
       const held = pending;
       return exclusive(async (mine) => {
-        let done = leaveOpen === undefined || leaveOpen.length === 0 ? await notes.approve(held.id, [], audiences, editions, newEditions, types) : await notes.approve(held.id, [], audiences, editions, newEditions, types, leaveOpen);
+        // R-031 D14: `leaveOpen`, even empty, tells the service that what the note closes was shown here
+        let done = (held.closes ?? []).length === 0 ? await notes.approve(held.id, [], audiences, editions, newEditions, types) : await notes.approve(held.id, [], audiences, editions, newEditions, types, leaveOpen ?? []);
         if (mine !== epoch) return DROPPED;
         if (done.ok) {
           pending = null;
